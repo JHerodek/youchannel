@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from youchannel_engine.core.config import Settings
 from youchannel_engine.db.migrate import migrate_database
 from youchannel_engine.db.models import Item, Job
-from youchannel_engine.jobs.queue import JobState
+from youchannel_engine.jobs.queue import JobQueue, JobState
 from youchannel_engine.main import create_app
 from youchannel_engine.openapi_export import exporta
 
@@ -219,3 +219,38 @@ def test_rnf06_openapi_exporta_as_rotas_sem_segredo(tmp_path: Path) -> None:
     )
     assert TOKEN not in destino.read_text(encoding="utf-8")
     assert "exportacao" not in destino.read_text(encoding="utf-8")
+
+
+def _job_na_fila(app: FastAPI) -> int:
+    return JobQueue(app.state.engine).enqueue(None, "transcrever", now=T0)
+
+
+def test_rf02_api_pausa_retoma_e_cancela(client: TestClient, app: FastAPI) -> None:
+    job_id = _job_na_fila(app)
+    pausado = client.post(f"/api/v1/jobs/{job_id}/pausar", headers=AUTH)
+    assert pausado.status_code == 200
+    assert pausado.json()["state"] == "pausado"
+    retomado = client.post(f"/api/v1/jobs/{job_id}/retomar", headers=AUTH)
+    assert retomado.json()["state"] == "na_fila"
+    cancelado = client.post(f"/api/v1/jobs/{job_id}/cancelar", headers=AUTH)
+    assert cancelado.json()["state"] == "cancelado"
+
+
+def test_rf02_api_repetir_job_cancelado(client: TestClient, app: FastAPI) -> None:
+    job_id = _job_na_fila(app)
+    client.post(f"/api/v1/jobs/{job_id}/cancelar", headers=AUTH)
+    repetido = client.post(f"/api/v1/jobs/{job_id}/repetir", headers=AUTH)
+    assert repetido.status_code == 200
+    assert repetido.json()["state"] == "na_fila"
+    assert repetido.json()["attempts"] == 0
+
+
+def test_rf02_api_acao_invalida_responde_409(client: TestClient, app: FastAPI) -> None:
+    job_id = _job_na_fila(app)
+    resposta = client.post(f"/api/v1/jobs/{job_id}/repetir", headers=AUTH)
+    assert resposta.status_code == 409
+
+
+def test_rf02_api_acao_em_job_inexistente_responde_404(client: TestClient) -> None:
+    resposta = client.post("/api/v1/jobs/999/cancelar", headers=AUTH)
+    assert resposta.status_code == 404

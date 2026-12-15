@@ -1,40 +1,6 @@
 import { _electron as electron, expect, test } from '@playwright/test'
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-
-// Vídeo e pasta gerados aqui, sem mídia real no repositório (.claude/rules/testing.md).
-function pastaComVideoSintetico(): string {
-  const pasta = mkdtempSync(join(tmpdir(), 'yc-e2e-'))
-  execFileSync(
-    'ffmpeg',
-    [
-      '-y',
-      '-loglevel',
-      'error',
-      '-f',
-      'lavfi',
-      '-i',
-      'testsrc=duration=2:size=320x240:rate=10',
-      '-f',
-      'lavfi',
-      '-i',
-      'sine=frequency=440:duration=2',
-      '-shortest',
-      '-c:v',
-      'libx264',
-      '-pix_fmt',
-      'yuv420p',
-      '-c:a',
-      'aac',
-      join(pasta, 'aula.mp4'),
-    ],
-    { timeout: 60_000 },
-  )
-  writeFileSync(join(pasta, 'notas.txt'), 'não é vídeo')
-  return pasta
-}
+import { pastaComVideoSintetico } from './helpers'
 
 test('rf01_escolher_pasta: importa a pasta escolhida pelo seletor e lista o que foi ignorado', async () => {
   const pasta = pastaComVideoSintetico()

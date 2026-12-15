@@ -5,6 +5,7 @@ import logoEscuro from '../../../resources/brand/logo-fundo-escuro.webp'
 import { TEXTOS } from './lib/strings'
 import { useTemaEscuro } from './hooks/useTemaEscuro'
 import { ImportPage } from './features/import/ImportPage'
+import { QueuePage } from './features/queue/QueuePage'
 
 const TEXTO_DO_MOTOR: Record<EngineStatus['state'], string> = {
   starting: TEXTOS.motorIniciando,
@@ -76,6 +77,7 @@ export function App() {
         {TEXTO_DO_MOTOR[motor.state]}
       </p>
       <ImportPage />
+      <QueuePage />
     </main>
   )
 }

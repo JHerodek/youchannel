@@ -23,4 +23,33 @@ export const TEXTOS = {
     falhou: 'A importação falhou.',
     erroEnvio: 'Não foi possível iniciar a importação. Confira se o motor está pronto.',
   },
+  fila: {
+    titulo: 'Fila',
+    vazia: 'Nenhum item na fila.',
+    erroLista: 'Não foi possível atualizar a fila. Tentando de novo…',
+    erroAcao: 'Não foi possível concluir a ação. Veja se o item ainda está nesse estado.',
+    tentativas: (quantidade: number): string =>
+      quantidade === 1 ? '1 tentativa' : `${quantidade} tentativas`,
+    progresso: (percentual: number): string => `${percentual}%`,
+    acoes: {
+      pausar: 'Pausar',
+      retomar: 'Retomar',
+      cancelar: 'Cancelar',
+      repetir: 'Repetir',
+    },
+    estados: {
+      na_fila: 'Na fila',
+      em_execucao: 'Em execução',
+      aguardando_quota: 'Aguardando quota',
+      pausado: 'Pausado',
+      concluido: 'Concluído',
+      falhou: 'Falhou',
+      cancelado: 'Cancelado',
+    },
+    tipos: {
+      importar: 'Importação',
+      transcrever: 'Transcrição',
+      publicar: 'Publicação',
+    },
+  },
 } as const

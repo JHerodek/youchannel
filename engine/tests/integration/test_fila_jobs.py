@@ -18,7 +18,11 @@ from youchannel_engine.core.config import Settings
 from youchannel_engine.db.migrate import migrate_database
 from youchannel_engine.db.models import Item, Job
 from youchannel_engine.db.session import create_sqlite_engine, database_path
-from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
+from youchannel_engine.jobs.errors import (
+    QuotaExceededError,
+    TemporaryJobError,
+    TransicaoInvalidaError,
+)
 from youchannel_engine.jobs.queue import JobQueue, JobState
 from youchannel_engine.jobs.worker import JobContext, Worker, WorkerPool
 from youchannel_engine.main import create_app
@@ -258,3 +262,51 @@ def test_rf02_parar_pool_sem_iniciar_nao_trava(engine: Engine) -> None:
     started = time.monotonic()
     pool.stop(timeout=0.5)
     assert time.monotonic() - started < 1.0
+
+
+def test_rf02_pausar_e_retomar_job_na_fila(engine: Engine) -> None:
+    fila = JobQueue(engine)
+    job_id = fila.enqueue(None, "transcrever", now=T0)
+    fila.pause(job_id, now=T0)
+    assert _job(engine, job_id)[0] == JobState.PAUSADO
+    # Job pausado não é reservado pelo worker.
+    assert fila.claim_next(now=T0 + MINUTO) is None
+    fila.resume(job_id, now=T0 + MINUTO)
+    assert _job(engine, job_id) == (JobState.NA_FILA, 0, T0 + MINUTO)
+    assert fila.claim_next(now=T0 + MINUTO) is not None
+
+
+def test_rf02_nao_pausa_job_em_execucao(engine: Engine) -> None:
+    fila = JobQueue(engine)
+    job_id = fila.enqueue(None, "transcrever", now=T0)
+    fila.claim_next(now=T0)
+    with pytest.raises(TransicaoInvalidaError):
+        fila.pause(job_id, now=T0)
+    with pytest.raises(TransicaoInvalidaError):
+        fila.cancel(job_id, now=T0)
+    assert _job(engine, job_id)[0] == JobState.EM_EXECUCAO
+
+
+def test_rf02_cancelar_tira_da_fila_e_repetir_zera_tentativas(engine: Engine) -> None:
+    fila = JobQueue(engine)
+    job_id = fila.enqueue(None, "transcrever", now=T0)
+    fila.cancel(job_id, now=T0)
+    assert _job(engine, job_id) == (JobState.CANCELADO, 0, None)
+    assert fila.claim_next(now=T0 + MINUTO) is None
+    fila.retry(job_id, now=T0 + MINUTO)
+    assert _job(engine, job_id) == (JobState.NA_FILA, 0, T0 + MINUTO)
+
+
+def test_rf02_repetir_so_vale_para_falho_ou_cancelado(engine: Engine) -> None:
+    fila = JobQueue(engine)
+    job_id = fila.enqueue(None, "transcrever", now=T0)
+    with pytest.raises(TransicaoInvalidaError):
+        fila.retry(job_id, now=T0)
+    with pytest.raises(TransicaoInvalidaError):
+        fila.resume(job_id, now=T0)
+
+
+def test_rf02_acao_em_job_inexistente_levanta_lookup(engine: Engine) -> None:
+    fila = JobQueue(engine)
+    with pytest.raises(LookupError):
+        fila.cancel(999, now=T0)

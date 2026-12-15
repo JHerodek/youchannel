@@ -1,10 +1,12 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent, webUtils } from 'electron'
 import {
+  type AcaoDaFila,
   type AppVersionResult,
   type EngineStatus,
   type ImportacaoAceita,
   IPC_CHANNELS,
   type JobResumo,
+  type ListaDeJobs,
   type YouChannelApi,
 } from '../shared/ipc'
 
@@ -19,6 +21,9 @@ const api: YouChannelApi = {
     ipcRenderer.invoke(IPC_CHANNELS.escolherItensParaImportar),
   buscarJob: (jobId: number): Promise<JobResumo> =>
     ipcRenderer.invoke(IPC_CHANNELS.buscarJob, jobId),
+  listarJobs: (): Promise<ListaDeJobs> => ipcRenderer.invoke(IPC_CHANNELS.listarJobs),
+  acaoNoJob: (jobId: number, acao: AcaoDaFila): Promise<JobResumo> =>
+    ipcRenderer.invoke(IPC_CHANNELS.acaoNoJob, jobId, acao),
   // webUtils lê o caminho real do arquivo arrastado; o File do navegador não o expõe mais.
   caminhoDoArquivo: (arquivo: File): string => webUtils.getPathForFile(arquivo),
   onEngineStatusChanged: (listener) => {

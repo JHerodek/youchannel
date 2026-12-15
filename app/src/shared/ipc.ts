@@ -9,6 +9,8 @@ export const IPC_CHANNELS = {
   importarCaminhos: 'videos:import',
   escolherItensParaImportar: 'videos:choose-items',
   buscarJob: 'jobs:get',
+  listarJobs: 'jobs:list',
+  acaoNoJob: 'jobs:action',
 } as const
 
 export interface AppVersionResult {
@@ -39,12 +41,23 @@ export interface ResultadoDeImportacao {
 /** Visão de um job da fila, sem os campos internos que o renderer não usa. */
 export interface JobResumo {
   id: number
+  itemId: number | null
   kind: string
   state: string
   progress: number
+  attempts: number
   error: string | null
   result: ResultadoDeImportacao | null
 }
+
+export interface ListaDeJobs {
+  items: JobResumo[]
+  total: number
+}
+
+/** Ações que a tela Fila pode pedir ao motor (RF-02). */
+export const ACOES_DA_FILA = ['pausar', 'retomar', 'cancelar', 'repetir'] as const
+export type AcaoDaFila = (typeof ACOES_DA_FILA)[number]
 
 // API exposta ao renderer pelo preload (contextBridge). Nada de Node aqui.
 export interface YouChannelApi {
@@ -55,6 +68,8 @@ export interface YouChannelApi {
   importarCaminhos: (caminhos: string[]) => Promise<ImportacaoAceita>
   escolherItensParaImportar: () => Promise<string[]>
   buscarJob: (jobId: number) => Promise<JobResumo>
+  listarJobs: () => Promise<ListaDeJobs>
+  acaoNoJob: (jobId: number, acao: AcaoDaFila) => Promise<JobResumo>
   /** Caminho real de um arquivo ou pasta arrastado (Electron `webUtils`; não passa pelo IPC). */
   caminhoDoArquivo: (arquivo: File) => string
 }
@@ -88,4 +103,17 @@ export function validaJobId(args: readonly unknown[]): number {
     throw new Error('ID de job inválido')
   }
   return id
+}
+
+/** Valida `jobs:action`: ID do job e uma ação conhecida da fila. */
+export function validaAcaoNaFila(args: readonly unknown[]): { jobId: number; acao: AcaoDaFila } {
+  if (args.length !== 2) throw new Error('jobs:action espera o ID do job e a ação')
+  const [jobId, acao] = args
+  if (typeof jobId !== 'number' || !Number.isSafeInteger(jobId) || jobId <= 0) {
+    throw new Error('ID de job inválido')
+  }
+  if (typeof acao !== 'string' || !(ACOES_DA_FILA as readonly string[]).includes(acao)) {
+    throw new Error('ação de fila inválida')
+  }
+  return { jobId, acao: acao as AcaoDaFila }
 }

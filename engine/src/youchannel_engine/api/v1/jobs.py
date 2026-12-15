@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import func, select
 
-from youchannel_engine.api.v1.deps import SessionDep
+from youchannel_engine.api.v1.deps import QueueDep, SessionDep
 from youchannel_engine.api.v1.schemas import JobOut, ListaJobs
 from youchannel_engine.db.models import Job
+from youchannel_engine.jobs.errors import TransicaoInvalidaError
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 Limite = Annotated[int, Query(ge=1, le=200)]
@@ -42,3 +44,37 @@ def detalhar(job_id: int, session: SessionDep) -> JobOut:
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
     return JobOut.model_validate(job)
+
+
+def _acao(job_id: int, session: SessionDep, operacao: Callable[[int], None]) -> JobOut:
+    """Executa uma ação da fila e devolve o job atualizado (RF-02)."""
+    try:
+        operacao(job_id)
+    except LookupError as erro:
+        raise HTTPException(status_code=404, detail="Job not found") from erro
+    except TransicaoInvalidaError as erro:
+        raise HTTPException(status_code=409, detail=str(erro)) from erro
+    session.expire_all()
+    job = session.get(Job, job_id)
+    assert job is not None
+    return JobOut.model_validate(job)
+
+
+@router.post("/{job_id}/pausar", response_model=JobOut)
+def pausar(job_id: int, session: SessionDep, fila: QueueDep) -> JobOut:
+    return _acao(job_id, session, fila.pause)
+
+
+@router.post("/{job_id}/retomar", response_model=JobOut)
+def retomar(job_id: int, session: SessionDep, fila: QueueDep) -> JobOut:
+    return _acao(job_id, session, fila.resume)
+
+
+@router.post("/{job_id}/cancelar", response_model=JobOut)
+def cancelar(job_id: int, session: SessionDep, fila: QueueDep) -> JobOut:
+    return _acao(job_id, session, fila.cancel)
+
+
+@router.post("/{job_id}/repetir", response_model=JobOut)
+def repetir(job_id: int, session: SessionDep, fila: QueueDep) -> JobOut:
+    return _acao(job_id, session, fila.retry)

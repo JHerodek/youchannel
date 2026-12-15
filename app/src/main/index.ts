@@ -9,6 +9,7 @@ import { AppLog, pastaDeLogs } from './logging/app-log'
 import {
   registerEngineHandlers,
   registerImportHandlers,
+  registerQueueHandlers,
   registerIpcHandlers,
   registerLogsHandlers,
 } from './ipc'
@@ -80,6 +81,10 @@ void app.whenReady().then(() => {
   registerLogsHandlers(ipcMain, async () => {
     const erro = await shell.openPath(pastaDeLogs(app.getPath('appData')))
     if (erro) throw new Error(erro)
+  })
+  registerQueueHandlers(ipcMain, {
+    listar: () => motorPronto().listarJobs(),
+    acao: (jobId, acao) => motorPronto().acaoNoJob(jobId, acao),
   })
   registerImportHandlers(ipcMain, {
     importar: (caminhos) => motorPronto().importar(caminhos),
