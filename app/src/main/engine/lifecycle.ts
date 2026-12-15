@@ -20,6 +20,7 @@ export interface EngineDeps {
 
 export interface EngineHandle {
   port: number
+  token: string
   stop: () => void
 }
 
@@ -49,7 +50,7 @@ export async function startEngine(
       throw new EngineStartError(`engine exited before becoming healthy (code ${exit.code})`)
     }
     if (await deps.checkHealth(port, token)) {
-      return { port, stop: () => proc.kill() }
+      return { port, token, stop: () => proc.kill() }
     }
     if (deps.now() >= deadline) {
       proc.kill()

@@ -6,13 +6,25 @@ import { type EngineHandle, startEngine } from './engine/lifecycle'
 import { EngineStatusStore } from './engine/status'
 import { createSystemEngineDeps } from './engine/system'
 import { AppLog, pastaDeLogs } from './logging/app-log'
-import { registerEngineHandlers, registerIpcHandlers, registerLogsHandlers } from './ipc'
+import {
+  registerEngineHandlers,
+  registerImportHandlers,
+  registerIpcHandlers,
+  registerLogsHandlers,
+} from './ipc'
+import { EngineHttp } from './engine/http'
 import { TEXTOS_MAIN } from './textos'
 import { UpdaterController } from './updater/updater'
 import { buildSecureWebPreferences } from './window-options'
 
 const engineStatus = new EngineStatusStore()
 let engine: EngineHandle | undefined
+let motor: EngineHttp | undefined
+
+function motorPronto(): EngineHttp {
+  if (!motor) throw new Error('o motor ainda não está pronto')
+  return motor
+}
 
 function createWindow(): void {
   const window = new BrowserWindow({
@@ -44,6 +56,7 @@ async function startMotor(logs: AppLog): Promise<void> {
         (linha, segredos) => logs.escrever('erro', `motor: ${linha}`, segredos),
       ),
     )
+    motor = new EngineHttp({ baseUrl: `http://127.0.0.1:${engine.port}`, token: engine.token })
     engineStatus.set({ state: 'ready' })
   } catch (error) {
     console.error(error)
@@ -67,6 +80,16 @@ void app.whenReady().then(() => {
   registerLogsHandlers(ipcMain, async () => {
     const erro = await shell.openPath(pastaDeLogs(app.getPath('appData')))
     if (erro) throw new Error(erro)
+  })
+  registerImportHandlers(ipcMain, {
+    importar: (caminhos) => motorPronto().importar(caminhos),
+    buscarJob: (jobId) => motorPronto().buscarJob(jobId),
+    escolherItens: async () => {
+      const escolha = await dialog.showOpenDialog({
+        properties: ['openFile', 'openDirectory', 'multiSelections'],
+      })
+      return escolha.canceled ? [] : escolha.filePaths
+    },
   })
   createWindow()
   void startMotor(logs)

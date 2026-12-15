@@ -1,8 +1,10 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, type IpcRendererEvent, webUtils } from 'electron'
 import {
   type AppVersionResult,
   type EngineStatus,
+  type ImportacaoAceita,
   IPC_CHANNELS,
+  type JobResumo,
   type YouChannelApi,
 } from '../shared/ipc'
 
@@ -11,6 +13,14 @@ const api: YouChannelApi = {
   getVersion: (): Promise<AppVersionResult> => ipcRenderer.invoke(IPC_CHANNELS.getVersion),
   getEngineStatus: (): Promise<EngineStatus> => ipcRenderer.invoke(IPC_CHANNELS.engineGetStatus),
   openLogsFolder: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.openLogsFolder),
+  importarCaminhos: (caminhos: string[]): Promise<ImportacaoAceita> =>
+    ipcRenderer.invoke(IPC_CHANNELS.importarCaminhos, caminhos),
+  escolherItensParaImportar: (): Promise<string[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.escolherItensParaImportar),
+  buscarJob: (jobId: number): Promise<JobResumo> =>
+    ipcRenderer.invoke(IPC_CHANNELS.buscarJob, jobId),
+  // webUtils lê o caminho real do arquivo arrastado; o File do navegador não o expõe mais.
+  caminhoDoArquivo: (arquivo: File): string => webUtils.getPathForFile(arquivo),
   onEngineStatusChanged: (listener) => {
     const handler = (_event: IpcRendererEvent, status: EngineStatus): void => listener(status)
     ipcRenderer.on(IPC_CHANNELS.engineStatusChanged, handler)
