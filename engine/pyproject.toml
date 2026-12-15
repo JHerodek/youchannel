@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "Motor local do YouChannel: API em 127.0.0.1, fila em SQLite, FFmpeg, Whisper e publicadores"
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.20.1",
     "fastapi>=0.168.1",
+    "sqlalchemy>=2.1.10",
     "uvicorn>=0.57.0",
 ]
 
