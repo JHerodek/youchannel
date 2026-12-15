@@ -1,0 +1,5 @@
+# Configuração do electron-builder. O alvo NSIS, o publish no GitHub Releases e o empacotamento
+# do motor entram com F1-3-T01 e F1-3-T02.
+productName: YouChannel
+win:
+  icon: resources/icon.ico

@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { EngineStatus } from '../../shared/ipc'
+import logoClaro from '../../../resources/brand/logo-fundo-claro.webp'
+import logoEscuro from '../../../resources/brand/logo-fundo-escuro.webp'
 import { TEXTOS } from './lib/strings'
+import { useTemaEscuro } from './hooks/useTemaEscuro'
 
 const TEXTO_DO_MOTOR: Record<EngineStatus['state'], string> = {
   starting: TEXTOS.motorIniciando,
@@ -12,6 +15,7 @@ export function App() {
   const [versao, setVersao] = useState<string | null>(null)
   const [falhou, setFalhou] = useState(false)
   const [motor, setMotor] = useState<EngineStatus>({ state: 'starting' })
+  const temaEscuro = useTemaEscuro()
 
   useEffect(() => {
     let ativo = true
@@ -42,6 +46,11 @@ export function App() {
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-2 p-8">
+      <img
+        src={temaEscuro ? logoEscuro : logoClaro}
+        alt={TEXTOS.logoAlt}
+        className="mb-4 w-72 max-w-full"
+      />
       <h1 className="text-2xl font-semibold">{TEXTOS.titulo}</h1>
       {versao !== null && <p className="text-sm text-neutral-500">{TEXTOS.versao(versao)}</p>}
       {falhou && <p className="text-sm text-red-600">{TEXTOS.erroVersao}</p>}
