@@ -1,0 +1,261 @@
+"""Adaptador do YouTube Data API v3: upload retomável, agendamento nativo e status (RF-08,
+RF-27, RN-11). Só API oficial (RN-12).
+
+Protocolo (doc oficial, `docs/INTEGRACOES.md`): inicia-se a sessão com POST `uploadType=resumable`
+(a URL vem no cabeçalho `Location`); os bytes vão em PUT com `Content-Range`; a rede responde
+308 com `Range` até o último byte confirmado e 200/201 com o recurso ao terminar. Para retomar,
+um PUT vazio com `Content-Range: bytes */TAMANHO` devolve o ponto confirmado.
+
+Agendamento nativo: `status.publishAt` só vale com `privacyStatus` `private` no envio (doc).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, BinaryIO
+
+from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
+from youchannel_engine.publishers.base import (
+    EstadoPublicacao,
+    PedidoPublicacao,
+    ResultadoEnvio,
+    Retomada,
+)
+
+UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos"
+API_URL = "https://www.googleapis.com/youtube/v3/videos"
+CHUNK_BYTES = 8 * 1024 * 1024  # múltiplo de 256 KiB, como a doc recomenda em conexões instáveis
+TIMEOUT_SECONDS = 120.0
+MIME_VIDEO = "video/mp4"
+CATEGORIA_PADRAO = "22"
+MOTIVOS_QUOTA = frozenset({"quotaExceeded", "uploadLimitExceeded", "dailyLimitExceeded"})
+_RANGE = re.compile(r"bytes=0-(\d+)")
+
+Resposta = tuple[int, Mapping[str, str], bytes]
+Transporte = Callable[[str, str, dict[str, str], bytes, float], Resposta]
+
+
+class PublisherRejectedError(Exception):
+    """A rede recusou o pedido (dados ou permissão). Falha definitiva, sem nova tentativa."""
+
+
+class SessaoExpiradaError(Exception):
+    """A URL de upload não existe mais: é preciso iniciar outra sessão."""
+
+
+def transporte_urllib(
+    metodo: str, url: str, cabecalhos: dict[str, str], corpo: bytes, timeout: float
+) -> Resposta:
+    dados = corpo if metodo in ("POST", "PUT") else None
+    pedido = urllib.request.Request(url, data=dados, headers=cabecalhos, method=metodo)
+    try:
+        with urllib.request.urlopen(pedido, timeout=timeout) as resposta:  # noqa: S310 - URL HTTPS fixa
+            return resposta.status, dict(resposta.headers), resposta.read()
+    except urllib.error.HTTPError as erro:
+        # 308 (Resume Incomplete) também chega aqui: não é erro para o protocolo.
+        return erro.code, dict(erro.headers), erro.read()
+    except (urllib.error.URLError, TimeoutError) as erro:
+        raise TemporaryJobError(f"falha de rede com o YouTube: {erro}") from erro
+
+
+def _cabecalho(cabecalhos: Mapping[str, str], nome: str) -> str:
+    return {k.lower(): v for k, v in cabecalhos.items()}.get(nome.lower(), "")
+
+
+def _motivo(dados: bytes) -> str:
+    try:
+        erros = json.loads(dados)["error"]["errors"]
+        return str(erros[0]["reason"])
+    except (ValueError, KeyError, IndexError, TypeError):
+        return ""
+
+
+def _erro_da_rede(status: int, dados: bytes) -> Exception:
+    """Mapeia o erro para as falhas da RN-06: 401 e 5xx temporários, quota fora da tentativa."""
+    motivo = _motivo(dados)
+    if status == 401:
+        return TemporaryJobError(
+            "token do YouTube recusado (HTTP 401): o main renova e tenta de novo"
+        )
+    if status == 429 or (status == 403 and motivo in MOTIVOS_QUOTA):
+        return QuotaExceededError("quota do YouTube esgotada", None)
+    if status >= 500 or status == 408:
+        return TemporaryJobError(f"YouTube indisponível (HTTP {status})")
+    return PublisherRejectedError(
+        f"YouTube recusou o pedido (HTTP {status}, motivo {motivo or 'desconhecido'})"
+    )
+
+
+def _recurso(pedido: PedidoPublicacao, publicar_em: datetime | None) -> dict[str, Any]:
+    status: dict[str, Any] = {
+        "privacyStatus": pedido.privacidade,
+        "selfDeclaredMadeForKids": False,
+    }
+    if publicar_em is not None:
+        if publicar_em.tzinfo is None:
+            raise ValueError("publicar_em precisa ter fuso (RN-09: datas em UTC)")
+        status["privacyStatus"] = "private"  # exigido pela doc para publishAt
+        status["publishAt"] = publicar_em.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {
+        "snippet": {
+            "title": pedido.titulo,
+            "description": pedido.descricao,
+            "tags": list(pedido.tags),
+            "categoryId": CATEGORIA_PADRAO,
+        },
+        "status": status,
+    }
+
+
+class YouTubePublisher:
+    network = "youtube"
+
+    def __init__(
+        self, transporte: Transporte | None = None, chunk_bytes: int = CHUNK_BYTES
+    ) -> None:
+        self._transporte: Transporte = transporte or transporte_urllib
+        self._chunk_bytes = chunk_bytes
+
+    def upload(
+        self,
+        token: str,
+        pedido: PedidoPublicacao,
+        arquivo: Path,
+        retomada: Retomada | None = None,
+    ) -> ResultadoEnvio:
+        return self._publica(token, pedido, arquivo, None, retomada or Retomada())
+
+    def schedule(
+        self,
+        token: str,
+        pedido: PedidoPublicacao,
+        arquivo: Path,
+        publicar_em: datetime,
+        retomada: Retomada | None = None,
+    ) -> ResultadoEnvio:
+        return self._publica(token, pedido, arquivo, publicar_em, retomada or Retomada())
+
+    def status(self, token: str, external_id: str) -> EstadoPublicacao:
+        cabecalhos = {"Authorization": f"Bearer {token}"}
+        url = f"{API_URL}?part=status,processingDetails&id={external_id}"
+        status, _cab, dados = self._transporte("GET", url, cabecalhos, b"", TIMEOUT_SECONDS)
+        if status != 200:
+            raise _erro_da_rede(status, dados)
+        itens = json.loads(dados).get("items", [])
+        if not itens:
+            return EstadoPublicacao(existe=False)
+        item = itens[0]
+        return EstadoPublicacao(
+            existe=True,
+            privacidade=item["status"].get("privacyStatus"),
+            processamento=item.get("processingDetails", {}).get("processingStatus"),
+            publica_em=item["status"].get("publishAt"),
+        )
+
+    def _publica(
+        self,
+        token: str,
+        pedido: PedidoPublicacao,
+        arquivo: Path,
+        publicar_em: datetime | None,
+        retomada: Retomada,
+    ) -> ResultadoEnvio:
+        # RN-11: vídeo já recebido da rede nunca é enviado de novo.
+        if retomada.video_id is not None:
+            return ResultadoEnvio(retomada.video_id)
+        tamanho = arquivo.stat().st_size
+        with arquivo.open("rb") as origem:
+            recurso = self._envia_completo(token, pedido, publicar_em, origem, tamanho, retomada)
+        video_id = str(recurso["id"])
+        retomada.ao_receber_video(video_id)
+        return ResultadoEnvio(video_id)
+
+    def _envia_completo(
+        self,
+        token: str,
+        pedido: PedidoPublicacao,
+        publicar_em: datetime | None,
+        origem: BinaryIO,
+        tamanho: int,
+        retomada: Retomada,
+    ) -> dict[str, Any]:
+        # RF-27: retoma a sessão guardada, do ponto confirmado pela rede.
+        if retomada.sessao is not None:
+            try:
+                return self._envia(token, retomada.sessao, origem, tamanho)
+            except SessaoExpiradaError:
+                pass  # nada foi criado na rede a partir dela: começa outra sessão
+        sessao = self._inicia_sessao(token, pedido, publicar_em, tamanho)
+        retomada.ao_criar_sessao(sessao)
+        return self._envia(token, sessao, origem, tamanho)
+
+    def _inicia_sessao(
+        self,
+        token: str,
+        pedido: PedidoPublicacao,
+        publicar_em: datetime | None,
+        tamanho: int,
+    ) -> str:
+        cabecalhos = {
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json; charset=UTF-8",
+            "X-Upload-Content-Type": MIME_VIDEO,
+            "X-Upload-Content-Length": str(tamanho),
+        }
+        corpo = json.dumps(_recurso(pedido, publicar_em)).encode("utf-8")
+        url = f"{UPLOAD_URL}?uploadType=resumable&part=snippet,status"
+        status, cabs, dados = self._transporte("POST", url, cabecalhos, corpo, TIMEOUT_SECONDS)
+        if status != 200:
+            raise _erro_da_rede(status, dados)
+        local = _cabecalho(cabs, "location")
+        if not local:
+            raise TemporaryJobError("o YouTube não devolveu a URL da sessão de upload")
+        return local
+
+    def _envia(self, token: str, sessao: str, origem: BinaryIO, tamanho: int) -> dict[str, Any]:
+        atual = self._progresso(token, sessao, tamanho)
+        while isinstance(atual, int):
+            if atual >= tamanho:
+                raise TemporaryJobError("sessão de upload sem confirmação final do YouTube")
+            origem.seek(atual)
+            bloco = origem.read(min(self._chunk_bytes, tamanho - atual))
+            fim = atual + len(bloco) - 1
+            cabecalhos = {
+                "Authorization": f"Bearer {token}",
+                "Content-Length": str(len(bloco)),
+                "Content-Range": f"bytes {atual}-{fim}/{tamanho}",
+            }
+            resposta = self._transporte("PUT", sessao, cabecalhos, bloco, TIMEOUT_SECONDS)
+            atual = self._interpreta(resposta)
+        return atual
+
+    def _progresso(self, token: str, sessao: str, tamanho: int) -> int | dict[str, Any]:
+        cabecalhos = {
+            "Authorization": f"Bearer {token}",
+            "Content-Length": "0",
+            "Content-Range": f"bytes */{tamanho}",
+        }
+        return self._interpreta(self._transporte("PUT", sessao, cabecalhos, b"", TIMEOUT_SECONDS))
+
+    def _interpreta(self, resposta: Resposta) -> int | dict[str, Any]:
+        """Devolve o próximo byte a enviar (308) ou o recurso final (200/201)."""
+        status, cabs, dados = resposta
+        if status == 308:
+            intervalo = _cabecalho(cabs, "range")
+            if not intervalo:
+                return 0  # nenhum byte confirmado ainda
+            casamento = _RANGE.fullmatch(intervalo)
+            if casamento is None:
+                raise TemporaryJobError(f"cabeçalho Range inesperado do YouTube: {intervalo}")
+            return int(casamento.group(1)) + 1
+        if status in (200, 201):
+            return dict(json.loads(dados))
+        if status == 404:
+            raise SessaoExpiradaError()
+        raise _erro_da_rede(status, dados)

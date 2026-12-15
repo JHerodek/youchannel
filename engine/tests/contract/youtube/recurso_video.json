@@ -1,0 +1,7 @@
+{
+  "kind": "youtube#video",
+  "etag": "contrato-f2-3-t03",
+  "id": "c0ntr4tVid01",
+  "snippet": {"title": "Título de teste", "categoryId": "22"},
+  "status": {"uploadStatus": "uploaded", "privacyStatus": "private", "publishAt": "2026-12-20T15:00:00Z"}
+}
