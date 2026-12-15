@@ -1,0 +1,226 @@
+"""Modelos SQLAlchemy do banco por instalação (EF seção 10).
+
+Convenções:
+- identificadores em inglês; textos da interface ficam fora do banco;
+- datas em UTC pelo tipo `UtcDateTime` (RN-09);
+- tokens OAuth e chave do LLM nunca entram aqui (RN-08);
+- estados são textos validados pela aplicação nas tarefas que os usam (fila em F2-1-T02).
+
+Toda mudança de modelo precisa de uma migração Alembic com `downgrade` em
+`engine/migrations/versions/`; `test_rn09_modelos_batem_com_migracao` confere isso.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    Integer,
+    MetaData,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from youchannel_engine.db.types import UtcDateTime
+
+NAMING_CONVENTION = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+
+class Base(DeclarativeBase):
+    # Nomes explícitos evitam que o Alembic gere alterações diferentes em cada banco.
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+class Item(Base):
+    """Vídeo bruto importado (RF-01)."""
+
+    __tablename__ = "items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_path: Mapped[str] = mapped_column(String(1024))
+    file_hash: Mapped[str] = mapped_column(String(64), index=True)
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    width: Mapped[int | None] = mapped_column(Integer)
+    height: Mapped[int | None] = mapped_column(Integer)
+    state: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
+
+
+class Transcript(Base):
+    """Transcrição de um item, com segmentos e palavras (RF-03)."""
+
+    __tablename__ = "transcripts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id", ondelete="CASCADE"), index=True)
+    language: Mapped[str] = mapped_column(String(16))
+    text: Mapped[str] = mapped_column(Text)
+    segments: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
+
+
+class Derivative(Base):
+    """Arquivo derivado do item: corte, 9:16, legendado, thumbnail ou capa."""
+
+    __tablename__ = "derivatives"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    path: Mapped[str] = mapped_column(String(1024))
+    params: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
+
+
+class ItemMetadata(Base):
+    """Metadados de SEO de um item para uma rede (RF-04).
+
+    Chamada `item_metadata` na tabela porque `metadata` é atributo reservado do
+    SQLAlchemy.
+    """
+
+    __tablename__ = "item_metadata"
+    __table_args__ = (
+        UniqueConstraint("item_id", "network", name="uq_item_metadata_item_id_network"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id", ondelete="CASCADE"), index=True)
+    network: Mapped[str] = mapped_column(String(32))
+    title: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text)
+    hashtags: Mapped[list[str]] = mapped_column(JSON)
+    tags: Mapped[list[str]] = mapped_column(JSON)
+    adjusted: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
+
+
+class Account(Base):
+    """Conta conectada a uma rede. O token fica no cofre do sistema (RN-08)."""
+
+    __tablename__ = "accounts"
+    __table_args__ = (
+        UniqueConstraint("network", "external_id", name="uq_accounts_network_external_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    network: Mapped[str] = mapped_column(String(32))
+    display_name: Mapped[str] = mapped_column(String(255))
+    external_id: Mapped[str] = mapped_column(String(255))
+    state: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
+
+
+class Publication(Base):
+    """Publicação agendada de um item numa conta (RF-08 a RF-10)."""
+
+    __tablename__ = "publications"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id", ondelete="CASCADE"), index=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
+    derivative_id: Mapped[int | None] = mapped_column(
+        ForeignKey("derivatives.id", ondelete="SET NULL")
+    )
+    metadata_id: Mapped[int | None] = mapped_column(
+        ForeignKey("item_metadata.id", ondelete="SET NULL")
+    )
+    network: Mapped[str] = mapped_column(String(32))
+    scheduled_for: Mapped[datetime | None] = mapped_column(UtcDateTime())
+    state: Mapped[str] = mapped_column(String(32))
+    external_id: Mapped[str | None] = mapped_column(String(255))
+    url: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
+
+
+class PublicationAttempt(Base):
+    """Tentativa de envio de uma publicação (log de RF-14)."""
+
+    __tablename__ = "publication_attempts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    publication_id: Mapped[int] = mapped_column(
+        ForeignKey("publications.id", ondelete="CASCADE"), index=True
+    )
+    started_at: Mapped[datetime] = mapped_column(UtcDateTime())
+    finished_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
+    result: Mapped[str] = mapped_column(String(32))
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    error_message: Mapped[str | None] = mapped_column(Text)
+
+
+class Job(Base):
+    """Job da fila persistida em SQLite (RF-02, RN-06)."""
+
+    __tablename__ = "jobs"
+    __table_args__ = (
+        CheckConstraint("progress BETWEEN 0 AND 100", name="progress_range"),
+        Index("ix_jobs_state_next_run_at", "state", "next_run_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    state: Mapped[str] = mapped_column(String(32))
+    progress: Mapped[int] = mapped_column(Integer, default=0)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_run_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
+
+
+class Setting(Base):
+    """Configuração chave-valor da instalação (RF-22)."""
+
+    __tablename__ = "settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
+
+
+class PeakHour(Base):
+    """Horário de pico de uma rede por dia da semana (RF-11, RN-16)."""
+
+    __tablename__ = "peak_hours"
+    __table_args__ = (
+        UniqueConstraint("network", "weekday", "hour", name="uq_peak_hours_network_weekday_hour"),
+        CheckConstraint("weekday BETWEEN 0 AND 6", name="weekday_range"),
+        CheckConstraint("hour BETWEEN 0 AND 23", name="hour_range"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    network: Mapped[str] = mapped_column(String(32))
+    weekday: Mapped[int] = mapped_column(Integer)
+    hour: Mapped[int] = mapped_column(Integer)
+
+
+class CrosspostRule(Base):
+    """Regra de cross-posting: redes em ordem e intervalo entre elas (RF-12, RN-10)."""
+
+    __tablename__ = "crosspost_rules"
+    __table_args__ = (CheckConstraint("interval_minutes >= 0", name="interval_non_negative"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(128))
+    networks: Mapped[list[str]] = mapped_column(JSON)
+    interval_minutes: Mapped[int] = mapped_column(Integer, default=0)
