@@ -1,4 +1,4 @@
-"""Baixa o FFmpeg (build Windows, shared) para app/resources/ffmpeg, fora do git (RP-03).
+"""Baixa o FFmpeg (build Windows, GPL) para app/resources/ffmpeg, fora do git (RP-03).
 
 Uso (no CI Windows, em F1-3-T02):
     python scripts/fetch-ffmpeg.py --url <url-do-zip> --sha256 <hash-fixado>
@@ -34,7 +34,7 @@ def verificar_sha256(arquivo: Path, esperado: str) -> None:
 
 
 def instalar_de_zip(zip_path: Path, destino: Path) -> None:
-    """Copia a pasta `bin/` do FFmpeg (exe e DLLs do build shared) e a licença para `destino`."""
+    """Copia a pasta `bin/` do FFmpeg (exe e eventuais DLLs) e a licença para `destino`."""
     with zipfile.ZipFile(zip_path) as zf, tempfile.TemporaryDirectory() as tmp:
         zf.extractall(tmp)
         ffmpeg_exe = next(Path(tmp).rglob("ffmpeg.exe"), None)
@@ -48,7 +48,7 @@ def instalar_de_zip(zip_path: Path, destino: Path) -> None:
         if destino.exists():
             shutil.rmtree(destino)
         destino.mkdir(parents=True)
-        # O build shared depende das DLLs ao lado dos executáveis; ffplay fica de fora.
+        # Copia tudo de bin/ (no build shared, as DLLs vão junto); ffplay fica de fora.
         for arquivo in pasta_bin.iterdir():
             if arquivo.is_file() and arquivo.name != "ffplay.exe":
                 shutil.copy2(arquivo, destino / arquivo.name)
