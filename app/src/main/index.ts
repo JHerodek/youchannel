@@ -31,12 +31,15 @@ function createWindow(): void {
 }
 
 async function startMotor(logs: AppLog): Promise<void> {
-  // Em dev, o app fica em app/ e o motor em ../engine; o empacotamento muda isso em F1-3-T01.
-  const engineDir = join(app.getAppPath(), '..', 'engine')
   try {
     engine = await startEngine(
-      createSystemEngineDeps(engineDir, (linha, segredos) =>
-        logs.escrever('erro', `motor: ${linha}`, segredos),
+      createSystemEngineDeps(
+        {
+          isPackaged: app.isPackaged,
+          devEngineDir: join(app.getAppPath(), '..', 'engine'),
+          resourcesPath: process.resourcesPath,
+        },
+        (linha, segredos) => logs.escrever('erro', `motor: ${linha}`, segredos),
       ),
     )
     engineStatus.set({ state: 'ready' })

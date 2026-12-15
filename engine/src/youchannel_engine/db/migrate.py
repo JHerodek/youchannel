@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -14,8 +15,19 @@ from youchannel_engine import __version__
 from youchannel_engine.db.backup import create_backup, prune_backups, restore_backup
 from youchannel_engine.db.session import create_sqlite_engine, database_path
 
-ENGINE_ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_INI = ENGINE_ROOT / "alembic.ini"
+
+def engine_root() -> Path:
+    """Pasta com `alembic.ini` e `migrations/`.
+
+    No código-fonte é `engine/`. Empacotado com PyInstaller (onedir), é a pasta de
+    recursos do bundle (RP-03).
+    """
+    if getattr(sys, "frozen", False):
+        return Path(sys._MEIPASS)  # type: ignore[attr-defined]
+    return Path(__file__).resolve().parents[3]
+
+
+ENGINE_ROOT = engine_root()
 
 
 class MigrationError(RuntimeError):
@@ -23,7 +35,7 @@ class MigrationError(RuntimeError):
 
 
 def _alembic_config(db_path: Path, script_location: Path | None) -> Config:
-    config = Config(str(DEFAULT_INI))
+    config = Config(str(engine_root() / "alembic.ini"))
     if script_location is not None:
         # Escapa "%" porque o configparser do Alembic interpola valores.
         config.set_main_option("script_location", str(script_location).replace("%", "%%"))
