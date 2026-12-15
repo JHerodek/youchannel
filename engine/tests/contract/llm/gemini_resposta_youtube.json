@@ -1,0 +1,20 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "role": "model",
+        "parts": [
+          {
+            "text": "{\"title\": \"Como montar um servidor caseiro em 10 minutos\", \"description\": \"Neste vídeo mostro o passo a passo para montar um servidor caseiro.\", \"hashtags\": [\"#servidor\", \"#linux\"], \"tags\": [\"servidor caseiro\", \"linux\"]}"
+          }
+        ]
+      },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "usageMetadata": {
+    "promptTokenCount": 120,
+    "candidatesTokenCount": 80
+  }
+}

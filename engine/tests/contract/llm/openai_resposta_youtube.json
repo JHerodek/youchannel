@@ -1,0 +1,19 @@
+{
+  "id": "chatcmpl_gravado_0001",
+  "object": "chat.completion",
+  "model": "modelo-gravado",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "{\"title\": \"Como montar um servidor caseiro em 10 minutos\", \"description\": \"Neste vídeo mostro o passo a passo para montar um servidor caseiro.\", \"hashtags\": [\"#servidor\", \"#linux\"], \"tags\": [\"servidor caseiro\", \"linux\"]}"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 120,
+    "completion_tokens": 80
+  }
+}
