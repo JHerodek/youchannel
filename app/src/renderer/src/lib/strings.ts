@@ -3,4 +3,7 @@ export const TEXTOS = {
   titulo: 'YouChannel',
   versao: (versao: string): string => `Versão ${versao}`,
   erroVersao: 'Não foi possível ler a versão do app.',
+  motorIniciando: 'Iniciando o motor…',
+  motorPronto: 'Motor pronto',
+  motorFalhou: 'O motor não iniciou. Feche o app e abra de novo.',
 } as const

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { EngineStatus, YouChannelApi } from '../../src/shared/ipc'
 import { App } from '../../src/renderer/src/App'
 import { TEXTOS } from '../../src/renderer/src/lib/strings'
 
@@ -9,9 +10,32 @@ afterEach(() => {
   Reflect.deleteProperty(window, 'youchannel')
 })
 
+function instalarApi(overrides: Partial<YouChannelApi> = {}): {
+  emitirStatus: (status: EngineStatus) => void
+} {
+  let listener: ((status: EngineStatus) => void) | undefined
+  const api: YouChannelApi = {
+    getVersion: vi.fn().mockResolvedValue({ version: '0.1.0' }),
+    getEngineStatus: vi.fn().mockResolvedValue({ state: 'starting' }),
+    onEngineStatusChanged: vi.fn((novo) => {
+      listener = novo
+      return () => {
+        listener = undefined
+      }
+    }),
+    ...overrides,
+  }
+  window.youchannel = api
+  return {
+    emitirStatus: (status) => {
+      listener?.(status)
+    },
+  }
+}
+
 describe('RNF-11: tela mínima do app com textos centralizados', () => {
   it('mostra o título e a versão vinda do main pelo preload', async () => {
-    window.youchannel = { getVersion: vi.fn().mockResolvedValue({ version: '0.1.0' }) }
+    instalarApi()
 
     render(<App />)
 
@@ -19,11 +43,78 @@ describe('RNF-11: tela mínima do app com textos centralizados', () => {
     expect(await screen.findByText(TEXTOS.versao('0.1.0'))).toBeTruthy()
   })
 
-  it('mostra erro em português quando o canal falha', async () => {
-    window.youchannel = { getVersion: vi.fn().mockRejectedValue(new Error('boom')) }
+  it('mostra erro em português quando o canal de versão falha', async () => {
+    instalarApi({ getVersion: vi.fn().mockRejectedValue(new Error('boom')) })
 
     render(<App />)
 
     await waitFor(() => expect(screen.getByText(TEXTOS.erroVersao)).toBeTruthy())
+  })
+})
+
+describe('RNF-03: a tela mostra o estado do motor', () => {
+  it('mostra "Motor pronto" quando o motor já está pronto na consulta', async () => {
+    instalarApi({ getEngineStatus: vi.fn().mockResolvedValue({ state: 'ready' }) })
+
+    render(<App />)
+
+    expect(await screen.findByText(TEXTOS.motorPronto)).toBeTruthy()
+  })
+
+  it('começa em "Iniciando o motor…" e atualiza quando o evento de mudança chega', async () => {
+    const { emitirStatus } = instalarApi()
+
+    render(<App />)
+
+    expect(await screen.findByText(TEXTOS.motorIniciando)).toBeTruthy()
+    act(() => emitirStatus({ state: 'ready' }))
+    expect(await screen.findByText(TEXTOS.motorPronto)).toBeTruthy()
+  })
+
+  it('mostra a falha do motor em português', async () => {
+    instalarApi({ getEngineStatus: vi.fn().mockResolvedValue({ state: 'failed' }) })
+
+    render(<App />)
+
+    expect(await screen.findByText(TEXTOS.motorFalhou)).toBeTruthy()
+  })
+})
+
+describe('RNF-03: caminhos de falha e desmontagem da tela do motor', () => {
+  it('mostra falha quando a consulta do estado do motor é rejeitada', async () => {
+    instalarApi({ getEngineStatus: vi.fn().mockRejectedValue(new Error('canal fechado')) })
+
+    render(<App />)
+
+    expect(await screen.findByText(TEXTOS.motorFalhou)).toBeTruthy()
+  })
+
+  it('ignora respostas e eventos que chegam depois de a tela ser desmontada', async () => {
+    let resolverConsulta: (status: EngineStatus) => void = () => undefined
+    let listenerAtual: ((status: EngineStatus) => void) | undefined
+    window.youchannel = {
+      getVersion: vi.fn().mockResolvedValue({ version: '0.1.0' }),
+      getEngineStatus: vi.fn(
+        () =>
+          new Promise<EngineStatus>((resolve) => {
+            resolverConsulta = resolve
+          }),
+      ),
+      onEngineStatusChanged: vi.fn((novo) => {
+        listenerAtual = novo
+        return () => undefined
+      }),
+    }
+
+    const { unmount } = render(<App />)
+    unmount()
+
+    // Depois de desmontar, nada pode tentar atualizar o estado (sem aviso de React).
+    resolverConsulta({ state: 'ready' })
+    listenerAtual?.({ state: 'failed' })
+    await Promise.resolve()
+
+    expect(screen.queryByText(TEXTOS.motorPronto)).toBeNull()
+    expect(screen.queryByText(TEXTOS.motorFalhou)).toBeNull()
   })
 })

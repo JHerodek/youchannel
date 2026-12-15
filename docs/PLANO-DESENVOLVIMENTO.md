@@ -1,7 +1,7 @@
 # Plano de desenvolvimento — YouChannel
 
 ## 1. Estado do plano
-**Aprovado com a EF v1.0 em 2026-12-15.** Fonte dos requisitos: `docs/ESPECIFICACAO-FUNCIONAL.md` (quando EF e plano divergem, vale a EF). Próxima tarefa: F1-2-T01.
+**Aprovado com a EF v1.0 em 2026-12-15.** Fonte dos requisitos: `docs/ESPECIFICACAO-FUNCIONAL.md` (quando EF e plano divergem, vale a EF). Próxima tarefa: F1-2-T02.
 
 ## 2. Objetivo e escopo
 **Objetivo:** lançar o MVP de um app desktop (Windows) que recebe vídeos brutos, processa tudo localmente com IA e agenda a publicação multiplataforma, até uma release pública verificada no GitHub Releases.
@@ -137,7 +137,7 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 - [~] F1-1-T04 — Lint, formatação, tipos e cobertura mínima de 80% nas duas partes (ruff, mypy --strict, pytest-cov; ESLint, Prettier, tsc, Vitest coverage). P0. [PREENCHER]. Depende de: F1-1-T02, F1-1-T03. Requisitos: RNF-10. Arquivos: `engine/pyproject.toml`, `app/eslint.config.*`, `app/.prettierrc`, `app/vitest.config.ts`. Aceite: `make lint` e `make test` verdes; cobertura abaixo de 80% falha. — entregue (PR #7)
 - [~] F1-1-T05 — CI Linux (`ci.yml`): install, lint, testes com cobertura e e2e Electron com xvfb em todo PR. P0. [PREENCHER]. Depende de: F1-1-T04. Requisitos: fundação. Arquivos: `.github/workflows/ci.yml`. Aceite: workflow verde no PR. — entregue (PR #8)
 #### Fase 1-2 — Motor dentro do app
-- [ ] F1-2-T01 — Ciclo de vida do motor no main: escolhe porta livre, gera token, inicia o motor (em dev, `uv run`; empacotado, o executável), espera o health check até 15 s, mostra erro claro se falhar e encerra o motor ao sair. P0. [PREENCHER]. Depende de: F1-1-T05. Requisitos: RNF-03, RNF-06, RP-03. Arquivos: `app/src/main/engine/`. Aceite: testes Vitest do ciclo (sucesso, timeout, morte do processo) e e2e "motor pronto".
+- [~] F1-2-T01 — Ciclo de vida do motor no main: escolhe porta livre, gera token, inicia o motor (em dev, `uv run`; empacotado, o executável), espera o health check até 15 s, mostra erro claro se falhar e encerra o motor ao sair. P0. [PREENCHER]. Depende de: F1-1-T05. Requisitos: RNF-03, RNF-06, RP-03. Arquivos: `app/src/main/engine/`. Aceite: testes Vitest do ciclo (sucesso, timeout, morte do processo) e e2e "motor pronto". — entregue (PR a abrir)
 - [ ] F1-2-T02 — SQLite por instalação + SQLAlchemy + Alembic; backup antes de migrar em `backups/` (5 últimos), restauração em caso de falha; migração inicial com `downgrade`. P0. [PREENCHER]. Depende de: F1-1-T05. Requisitos: RP-04. Arquivos: `engine/alembic.ini`, `engine/migrations/`, `engine/src/youchannel_engine/db/`. Aceite: `test_rp04_backup_antes_de_migrar`, `test_rp04_restaura_em_falha`, upgrade/downgrade num SQLite de teste.
 - [ ] F1-2-T03 — Logs locais do app e do motor em `%APPDATA%/YouChannel/logs`, rotação 10 MB × 5, filtro que remove tokens e chaves; ação "Abrir pasta de logs". P0. [PREENCHER]. Depende de: F1-2-T01. Requisitos: RP-05. Arquivos: `engine/src/youchannel_engine/core/logging.py`, `app/src/main/logging/`. Aceite: `test_rp05_rotacao` e `test_rp05_sem_segredos_no_log`.
 #### Fase 1-3 — Empacotamento e release

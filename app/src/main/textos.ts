@@ -1,0 +1,6 @@
+// Textos em pt-BR do processo main (caixas de erro do sistema), centralizados (RNF-11).
+export const TEXTOS_MAIN = {
+  motorFalhouTitulo: 'YouChannel',
+  motorFalhouMensagem:
+    'O motor local não respondeu em 15 segundos. Feche o app e abra de novo; se o problema continuar, reinstale o app.',
+} as const

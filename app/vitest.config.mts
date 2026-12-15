@@ -9,9 +9,11 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
-      // Pontos de entrada do Electron e do React são cobertos pelo e2e (F1-1-T05), não por unidade.
+      // Pontos de entrada do Electron e do React, e o wiring real com processo, porta e HTTP:
+      // quem cobre são o e2e (app/tests/e2e) e o smoke, não a unidade.
       exclude: [
         'src/main/index.ts',
+        'src/main/engine/system.ts',
         'src/preload/index.ts',
         'src/renderer/src/main.tsx',
         'src/renderer/src/env.d.ts',

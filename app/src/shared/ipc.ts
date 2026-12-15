@@ -3,18 +3,25 @@
 
 export const IPC_CHANNELS = {
   getVersion: 'app:get-version',
+  engineGetStatus: 'engine:get-status',
+  engineStatusChanged: 'engine:status-changed',
 } as const
 
 export interface AppVersionResult {
   version: string
 }
 
+// Estado do motor local visto pelo renderer. "starting" até o health check responder.
+export type EngineStatus = { state: 'starting' } | { state: 'ready' } | { state: 'failed' }
+
 // API exposta ao renderer pelo preload (contextBridge). Nada de Node aqui.
 export interface YouChannelApi {
   getVersion: () => Promise<AppVersionResult>
+  getEngineStatus: () => Promise<EngineStatus>
+  onEngineStatusChanged: (listener: (status: EngineStatus) => void) => () => void
 }
 
-/** O canal app:get-version não recebe argumentos; qualquer argumento é rejeitado no main. */
+/** Os canais de consulta não recebem argumentos; qualquer argumento é rejeitado no main. */
 export function hasNoArguments(args: readonly unknown[]): boolean {
   return args.length === 0
 }
