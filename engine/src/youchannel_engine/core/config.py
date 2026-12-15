@@ -11,6 +11,7 @@ HOST = "127.0.0.1"
 ENV_PORT = "YOUCHANNEL_PORT"
 ENV_SESSION_TOKEN = "YOUCHANNEL_SESSION_TOKEN"
 ENV_DATA_DIR = "YOUCHANNEL_DATA_DIR"
+ENV_FFPROBE = "YOUCHANNEL_FFPROBE"
 APP_DIR_NAME = "YouChannel"
 
 
@@ -35,6 +36,8 @@ class Settings:
     port: int
     session_token: str
     data_dir: Path = field(default_factory=default_data_dir)
+    # Caminho do ffprobe. No app empacotado, aponta para o binário dentro do instalador.
+    ffprobe: str = "ffprobe"
 
     def __post_init__(self) -> None:
         if not 1 <= self.port <= 65535:
@@ -54,4 +57,10 @@ class Settings:
             raise ConfigError(f"{ENV_PORT} must be an integer, got {raw_port!r}") from exc
         raw_dir = env.get(ENV_DATA_DIR, "")
         data_dir = Path(raw_dir) if raw_dir else default_data_dir(env)
-        return cls(port=port, session_token=env.get(ENV_SESSION_TOKEN, ""), data_dir=data_dir)
+        ffprobe = env.get(ENV_FFPROBE, "") or "ffprobe"
+        return cls(
+            port=port,
+            session_token=env.get(ENV_SESSION_TOKEN, ""),
+            data_dir=data_dir,
+            ffprobe=ffprobe,
+        )

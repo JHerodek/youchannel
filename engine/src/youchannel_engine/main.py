@@ -17,12 +17,16 @@ from youchannel_engine.db.migrate import MigrationError, migrate_database
 from youchannel_engine.db.session import create_sqlite_engine, database_path
 from youchannel_engine.jobs.queue import JobQueue
 from youchannel_engine.jobs.worker import Handler, WorkerPool
+from youchannel_engine.pipeline.importer.handler import criar_handler_importar
 
 
 def create_app(settings: Settings, handlers: Mapping[str, Handler] | None = None) -> FastAPI:
     """`handlers` liga o tipo de job à função que o executa."""
     engine = create_sqlite_engine(database_path(settings.data_dir))
-    tipos: Mapping[str, Handler] = handlers if handlers is not None else {}
+    tipos: dict[str, Handler] = {
+        "importar": criar_handler_importar(engine, ffprobe=settings.ffprobe),
+        **(handlers or {}),
+    }
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:

@@ -170,6 +170,10 @@ class JobQueue:
             next_run_at=proxima,
         )
 
+    def save_result(self, job_id: int, result: dict[str, Any]) -> None:
+        """Grava o resultado do job. O estado só muda ao concluir (`complete`)."""
+        self._atualiza(job_id, _agora(None), result=result)
+
     def fail_definitive(self, job_id: int, message: str, now: datetime | None = None) -> None:
         self._atualiza(
             job_id,

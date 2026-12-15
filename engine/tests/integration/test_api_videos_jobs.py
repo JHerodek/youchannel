@@ -135,6 +135,7 @@ def test_rf01_detalhar_video(client: TestClient, app: FastAPI) -> None:
     assert corpo["width"] == 1920
     assert corpo["height"] == 1080
     assert corpo["state"] == "importado"
+    assert corpo["warnings"] == []
 
 
 def test_rn09_datas_da_api_saem_em_utc(client: TestClient, app: FastAPI) -> None:

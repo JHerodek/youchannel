@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import PurePosixPath, PureWindowsPath
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -38,6 +39,7 @@ class ItemOut(BaseModel):
     width: int | None
     height: int | None
     state: str
+    warnings: list[str]
     created_at: datetime
 
 
@@ -59,6 +61,7 @@ class JobOut(BaseModel):
     attempts: int
     next_run_at: datetime | None
     error: str | None
+    result: dict[str, Any] | None
     created_at: datetime
     updated_at: datetime
 
