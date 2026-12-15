@@ -19,6 +19,17 @@ function instalarApi(overrides: Partial<YouChannelApi> = {}): {
     getVersion: vi.fn().mockResolvedValue({ version: '0.1.0' }),
     getEngineStatus: vi.fn().mockResolvedValue({ state: 'starting' }),
     openLogsFolder: vi.fn().mockResolvedValue(undefined),
+    importarCaminhos: vi.fn().mockResolvedValue({ jobId: 1 }),
+    escolherItensParaImportar: vi.fn().mockResolvedValue([]),
+    buscarJob: vi.fn().mockResolvedValue({
+      id: 1,
+      kind: 'importar',
+      state: 'na_fila',
+      progress: 0,
+      error: null,
+      result: null,
+    }),
+    caminhoDoArquivo: vi.fn().mockReturnValue(''),
     onEngineStatusChanged: vi.fn((novo) => {
       listener = novo
       return () => {
@@ -98,6 +109,17 @@ describe('RNF-03: caminhos de falha e desmontagem da tela do motor', () => {
     window.youchannel = {
       getVersion: vi.fn().mockResolvedValue({ version: '0.1.0' }),
       openLogsFolder: vi.fn().mockResolvedValue(undefined),
+      importarCaminhos: vi.fn().mockResolvedValue({ jobId: 1 }),
+      escolherItensParaImportar: vi.fn().mockResolvedValue([]),
+      buscarJob: vi.fn().mockResolvedValue({
+        id: 1,
+        kind: 'importar',
+        state: 'na_fila',
+        progress: 0,
+        error: null,
+        result: null,
+      }),
+      caminhoDoArquivo: vi.fn().mockReturnValue(''),
       getEngineStatus: vi.fn(
         () =>
           new Promise<EngineStatus>((resolve) => {
