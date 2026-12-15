@@ -1,0 +1,243 @@
+"""Despacho no horário (RF-15, RN-07).
+
+- Redes com agendamento nativo comprovado (YouTube, `publishAt`): a publicação é enviada
+  antecipadamente, até 24 h antes do horário; a regra de atraso não se aplica (RN-07).
+- Demais redes: a publicação é enfileirada quando o horário chega. Atraso de até 2 h publica
+  na hora e registra o atraso no payload do job; acima de 2 h não publica e vai a `atrasado`,
+  à espera de "Publicar agora" ou "Remarcar" (RN-07).
+
+Estados da publicação usados aqui: agendado, enfileirada, publicando, publicado, atrasado,
+aguardando_quota, falhou. A EF só fixa `publicado` (RF-08).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any, cast
+
+from sqlalchemy import Engine, select, update
+from sqlalchemy.orm import Session
+
+from youchannel_engine.db.models import Derivative, ItemMetadata, Publication
+from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
+from youchannel_engine.jobs.queue import JobQueue
+from youchannel_engine.jobs.worker import Handler, JobContext
+from youchannel_engine.publishers.base import (
+    PedidoPublicacao,
+    Privacidade,
+    Publisher,
+    Retomada,
+)
+from youchannel_engine.publishers.youtube import PublisherRejectedError
+
+AGENDADO = "agendado"
+ENFILEIRADA = "enfileirada"
+PUBLICANDO = "publicando"
+PUBLICADO = "publicado"
+ATRASADO = "atrasado"
+AGUARDANDO_QUOTA = "aguardando_quota"
+FALHOU = "falhou"
+
+KIND_PUBLICAR = "publicar"
+REDES_COM_AGENDAMENTO_NATIVO = frozenset({"youtube"})
+JANELA_AGENDAMENTO_NATIVO = timedelta(hours=24)
+TOLERANCIA_ATRASO = timedelta(hours=2)
+_ESTADOS_PUBLICAVEIS = (AGENDADO, ENFILEIRADA, AGUARDANDO_QUOTA)
+
+
+def _utc(momento: datetime) -> datetime:
+    if momento.tzinfo is None:
+        raise ValueError("horário sem fuso (RN-09: datas em UTC)")
+    return momento
+
+
+def esta_atrasada(agendada_para: datetime, agora: datetime) -> bool:
+    """RN-07: atraso maior que 2 h exige decisão do usuário."""
+    return _utc(agora) - _utc(agendada_para) > TOLERANCIA_ATRASO
+
+
+def enfileira_vencidas(engine: Engine, queue: JobQueue, agora: datetime) -> list[int]:
+    """Enfileira as publicações no horário (ou antecipadas, para redes nativas). Devolve os IDs."""
+    _utc(agora)
+    enfileiradas: list[int] = []
+    with Session(engine) as session:
+        candidatas = session.scalars(
+            select(Publication).where(
+                Publication.state == AGENDADO, Publication.scheduled_for.is_not(None)
+            )
+        ).all()
+        for publicacao in candidatas:
+            assert publicacao.scheduled_for is not None
+            horario = _utc(publicacao.scheduled_for)
+            if publicacao.network in REDES_COM_AGENDAMENTO_NATIVO:
+                if horario > agora + JANELA_AGENDAMENTO_NATIVO:
+                    continue
+                atraso_s = 0
+            else:
+                if horario > agora:
+                    continue
+                if esta_atrasada(horario, agora):
+                    publicacao.state = ATRASADO
+                    publicacao.updated_at = agora
+                    continue
+                atraso_s = int((agora - horario).total_seconds())
+            enfileiradas.append(_enfileira(queue, publicacao, atraso_s, agora))
+        session.commit()
+    return enfileiradas
+
+
+def _enfileira(queue: JobQueue, publicacao: Publication, atraso_s: int, agora: datetime) -> int:
+    # Enfileira antes de marcar: se o processo cair entre os dois passos, o handler aceita
+    # o job duplicado sem publicar de novo (a transição é condicional).
+    queue.enqueue(
+        publicacao.item_id,
+        KIND_PUBLICAR,
+        {"publication_id": publicacao.id, "atraso_s": atraso_s},
+        now=agora,
+    )
+    publicacao.state = ENFILEIRADA
+    publicacao.updated_at = agora
+    return publicacao.id
+
+
+def publicar_agora(engine: Engine, publicacao_id: int, agora: datetime) -> None:
+    """RN-07, opção "Publicar agora" para publicação atrasada."""
+    _reagenda(engine, publicacao_id, agora, agora)
+
+
+def remarcar(engine: Engine, publicacao_id: int, novo_horario: datetime, agora: datetime) -> None:
+    """RN-07, opção "Remarcar" (o próximo pico vem da F3-3-T01)."""
+    _reagenda(engine, publicacao_id, _utc(novo_horario), agora)
+
+
+def _reagenda(engine: Engine, publicacao_id: int, horario: datetime, agora: datetime) -> None:
+    with Session(engine) as session:
+        publicacao = session.get(Publication, publicacao_id)
+        if publicacao is None:
+            raise LookupError(f"publicação {publicacao_id} não existe")
+        if publicacao.state != ATRASADO:
+            raise ValueError("só publicação atrasada pode ser publicada agora ou remarcada")
+        publicacao.state = AGENDADO
+        publicacao.scheduled_for = horario
+        publicacao.updated_at = agora
+        session.commit()
+
+
+def _marca(engine: Engine, publicacao_id: int, de: tuple[str, ...], para: str) -> int:
+    """Transição condicional: só muda se o estado atual estiver em `de`. Devolve linhas afetadas."""
+    with Session(engine) as session:
+        resultado = session.execute(
+            update(Publication)
+            .where(Publication.id == publicacao_id, Publication.state.in_(de))
+            .values(state=para)
+        )
+        session.commit()
+    return int(cast(Any, resultado).rowcount)
+
+
+def criar_handler_publicacao(
+    engine: Engine,
+    publicadores: Mapping[str, Publisher],
+    token_de: Callable[[str], str],
+    privacidade: Privacidade = "private",
+) -> Handler:
+    """Job `publicar`: envia a publicação pelo adaptador da rede (RF-08, RN-11).
+
+    `token_de` entrega o access token da rede a cada chamada (vem do main, RN-08).
+    `privacidade` é `private` por padrão: a publicação real só vai ao público por escolha do
+    usuário (EF, RN do checklist de aprovações).
+    """
+
+    def publicar(ctx: JobContext) -> None:
+        payload = ctx.payload or {}
+        publicacao_id = int(payload["publication_id"])
+        if _marca(engine, publicacao_id, _ESTADOS_PUBLICAVEIS, PUBLICANDO) == 0:
+            return  # já publicada, em andamento ou atrasada: nada a fazer (RN-11)
+        with Session(engine) as session:
+            publicacao = session.get(Publication, publicacao_id)
+            if publicacao is None:
+                raise LookupError(f"publicação {publicacao_id} não existe")
+            rede = publicacao.network
+            derivado = (
+                session.get(Derivative, publicacao.derivative_id)
+                if publicacao.derivative_id
+                else None
+            )
+            meta = (
+                session.get(ItemMetadata, publicacao.metadata_id)
+                if publicacao.metadata_id
+                else None
+            )
+            if derivado is None or meta is None:
+                _marca(engine, publicacao_id, (PUBLICANDO,), FALHOU)
+                raise ValueError("publicação sem derivado ou metadados")
+            arquivo = Path(derivado.path)
+            pedido = PedidoPublicacao(
+                titulo=meta.title,
+                descricao=" ".join([meta.description, *meta.hashtags]).strip(),
+                tags=tuple(meta.tags),
+                privacidade=privacidade,
+            )
+            agendada = publicacao.scheduled_for
+            sessao = publicacao.upload_url
+            video = publicacao.external_id
+
+        adaptador = publicadores.get(rede)
+        if adaptador is None:
+            _marca(engine, publicacao_id, (PUBLICANDO,), FALHOU)
+            raise ValueError(f"sem adaptador para a rede {rede}")
+        ctx.report_progress(10)
+
+        def guarda_sessao(url: str) -> None:
+            with Session(engine) as session:
+                session.execute(
+                    update(Publication)
+                    .where(Publication.id == publicacao_id)
+                    .values(upload_url=url)
+                )
+                session.commit()
+
+        def guarda_video(video_id: str) -> None:
+            with Session(engine) as session:
+                session.execute(
+                    update(Publication)
+                    .where(Publication.id == publicacao_id)
+                    .values(external_id=video_id)
+                )
+                session.commit()
+
+        retomada = Retomada(
+            sessao=sessao,
+            video_id=video,
+            ao_criar_sessao=guarda_sessao,
+            ao_receber_video=guarda_video,
+        )
+        token = token_de(rede)
+        agora = datetime.now(UTC)
+        try:
+            if agendada is not None and _utc(agendada) > agora:
+                resultado = adaptador.schedule(token, pedido, arquivo, agendada, retomada)
+            else:
+                resultado = adaptador.upload(token, pedido, arquivo, retomada)
+        except QuotaExceededError:
+            _marca(engine, publicacao_id, (PUBLICANDO,), AGUARDANDO_QUOTA)
+            raise
+        except TemporaryJobError:
+            _marca(engine, publicacao_id, (PUBLICANDO,), ENFILEIRADA)
+            raise
+        except PublisherRejectedError:
+            _marca(engine, publicacao_id, (PUBLICANDO,), FALHOU)
+            raise
+
+        with Session(engine) as session:
+            session.execute(
+                update(Publication)
+                .where(Publication.id == publicacao_id)
+                .values(state=PUBLICADO, external_id=resultado.external_id)
+            )
+            session.commit()
+        ctx.set_result({"publication_id": publicacao_id, "external_id": resultado.external_id})
+
+    return publicar

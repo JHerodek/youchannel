@@ -1,0 +1,286 @@
+"""Despacho no horário, regra de atraso e handler de publicação (RF-15, RN-07, RF-08, RN-11)."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session
+
+from youchannel_engine.db.models import (
+    Account,
+    Base,
+    Derivative,
+    Item,
+    ItemMetadata,
+    Job,
+    Publication,
+)
+from youchannel_engine.db.session import create_sqlite_engine
+from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
+from youchannel_engine.jobs.queue import JobQueue
+from youchannel_engine.jobs.worker import JobContext
+from youchannel_engine.publishers.base import (
+    EstadoPublicacao,
+    PedidoPublicacao,
+    ResultadoEnvio,
+    Retomada,
+)
+from youchannel_engine.publishers.youtube import PublisherRejectedError
+from youchannel_engine.scheduler.dispatch import (
+    AGENDADO,
+    AGUARDANDO_QUOTA,
+    ATRASADO,
+    ENFILEIRADA,
+    FALHOU,
+    PUBLICADO,
+    criar_handler_publicacao,
+    enfileira_vencidas,
+    publicar_agora,
+    remarcar,
+)
+
+AGORA = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
+
+
+class PublisherFalso:
+    """Adaptador de teste: registra as chamadas e responde sem rede."""
+
+    network = "tiktok"
+
+    def __init__(self, erro: Exception | None = None, sessao: str | None = None) -> None:
+        self.chamadas: list[tuple[str, str, str]] = []
+        self._erro = erro
+        self._sessao = sessao
+
+    def upload(
+        self,
+        token: str,
+        pedido: PedidoPublicacao,
+        arquivo: Path,
+        retomada: Retomada | None = None,
+    ) -> ResultadoEnvio:
+        self.chamadas.append(("upload", token, pedido.privacidade))
+        if retomada is not None and self._sessao is not None:
+            retomada.ao_criar_sessao(self._sessao)
+        if self._erro is not None:
+            raise self._erro
+        return ResultadoEnvio("vid1")
+
+    def schedule(
+        self,
+        token: str,
+        pedido: PedidoPublicacao,
+        arquivo: Path,
+        publicar_em: datetime,
+        retomada: Retomada | None = None,
+    ) -> ResultadoEnvio:
+        self.chamadas.append(("schedule", token, pedido.privacidade))
+        if self._erro is not None:
+            raise self._erro
+        return ResultadoEnvio("vid-nativo")
+
+    def status(self, token: str, external_id: str) -> EstadoPublicacao:
+        return EstadoPublicacao(existe=True)
+
+
+class _FilaFalsa:
+    def mark_progress(self, job_id: int, progresso: int) -> None:
+        return None
+
+    def save_result(self, job_id: int, resultado: dict[str, object]) -> None:
+        return None
+
+
+@pytest.fixture
+def banco(tmp_path: Path) -> Iterator[Engine]:
+    engine = create_sqlite_engine(tmp_path / "d.db")
+    Base.metadata.create_all(engine)
+    yield engine
+    engine.dispose()
+
+
+def _publicacao(
+    engine: Engine,
+    tmp_path: Path,
+    rede: str = "tiktok",
+    agendada: datetime | None = None,
+    estado: str = AGENDADO,
+) -> int:
+    """Cria item, conta, derivado, metadados e publicação. Devolve o ID da publicação."""
+    arquivo = tmp_path / f"{rede}-{estado}.mp4"
+    arquivo.write_bytes(b"video de teste")
+    with Session(engine) as session:
+        item = Item(
+            source_path=str(tmp_path / "bruto.mp4"),
+            file_hash="b" * 64,
+            state="pronto",
+            warnings=[],
+            created_at=AGORA,
+        )
+        session.add(item)
+        session.flush()
+        conta = session.scalars(
+            select(Account).where(Account.network == rede, Account.external_id == f"ext-{rede}")
+        ).one_or_none()
+        if conta is None:
+            conta = Account(
+                network=rede,
+                display_name="Conta de teste",
+                external_id=f"ext-{rede}",
+                state="conectada",
+                created_at=AGORA,
+            )
+            session.add(conta)
+            session.flush()
+        derivado = Derivative(
+            item_id=item.id, kind="9x16", path=str(arquivo), params=None, created_at=AGORA
+        )
+        session.add(derivado)
+        meta = ItemMetadata(
+            item_id=item.id,
+            network=rede,
+            title="Título",
+            description="Descrição",
+            hashtags=["#teste"],
+            tags=["teste"],
+            adjusted=False,
+            created_at=AGORA,
+        )
+        session.add(meta)
+        session.flush()
+        publicacao = Publication(
+            item_id=item.id,
+            account_id=conta.id,
+            derivative_id=derivado.id,
+            metadata_id=meta.id,
+            network=rede,
+            scheduled_for=agendada,
+            state=estado,
+            created_at=AGORA,
+            updated_at=AGORA,
+        )
+        session.add(publicacao)
+        session.commit()
+        return publicacao.id
+
+
+def _estado(engine: Engine, publicacao_id: int) -> tuple[str, str | None, str | None]:
+    with Session(engine) as session:
+        pub = session.get(Publication, publicacao_id)
+        assert pub is not None
+        return pub.state, pub.external_id, pub.upload_url
+
+
+def _jobs(engine: Engine) -> list[Job]:
+    with Session(engine) as session:
+        return list(session.scalars(select(Job)).all())
+
+
+def _ctx(engine: Engine, publicacao_id: int) -> JobContext:
+    item_id = None
+    with Session(engine) as session:
+        pub = session.get(Publication, publicacao_id)
+        assert pub is not None
+        item_id = pub.item_id
+    return JobContext(
+        job_id=1,
+        item_id=item_id,
+        kind="publicar",
+        attempts=1,
+        payload={"publication_id": publicacao_id, "atraso_s": 0},
+        _queue=_FilaFalsa(),  # type: ignore[arg-type]
+    )
+
+
+def test_rn07_atraso_ate_2h_publica(banco: Engine, tmp_path: Path) -> None:
+    pid = _publicacao(banco, tmp_path, agendada=AGORA - timedelta(hours=1))
+    ids = enfileira_vencidas(banco, JobQueue(banco), AGORA)
+
+    assert ids == [pid]
+    assert _estado(banco, pid)[0] == ENFILEIRADA
+    [job] = _jobs(banco)
+    assert job.payload == {"publication_id": pid, "atraso_s": 3600}  # atraso registrado no log
+
+
+def test_rn07_atraso_maior_pergunta(banco: Engine, tmp_path: Path) -> None:
+    pid = _publicacao(banco, tmp_path, agendada=AGORA - timedelta(hours=3))
+    assert enfileira_vencidas(banco, JobQueue(banco), AGORA) == []
+    assert _estado(banco, pid)[0] == ATRASADO
+    assert _jobs(banco) == []  # não publica sem decisão do usuário
+
+
+def test_rn07_publicar_agora_e_remarcar(banco: Engine, tmp_path: Path) -> None:
+    pid = _publicacao(banco, tmp_path, agendada=AGORA - timedelta(hours=3), estado=ATRASADO)
+
+    publicar_agora(banco, pid, AGORA)
+    assert _estado(banco, pid)[0] == AGENDADO
+    assert enfileira_vencidas(banco, JobQueue(banco), AGORA) == [pid]
+
+    with pytest.raises(ValueError, match="atrasada"):
+        remarcar(banco, pid, AGORA + timedelta(days=1), AGORA)
+
+    outra = _publicacao(banco, tmp_path, agendada=AGORA - timedelta(hours=5), estado=ATRASADO)
+    remarcar(banco, outra, AGORA + timedelta(days=1), AGORA)
+    with Session(banco) as session:
+        assert session.get(Publication, outra).scheduled_for == AGORA + timedelta(days=1)  # type: ignore[union-attr]
+
+
+def test_rf15_rede_nativa_antecipa_ate_24h(banco: Engine, tmp_path: Path) -> None:
+    perto = _publicacao(banco, tmp_path, rede="youtube", agendada=AGORA + timedelta(hours=10))
+    longe = _publicacao(banco, tmp_path, rede="youtube", agendada=AGORA + timedelta(hours=30))
+    antigo = _publicacao(banco, tmp_path, rede="youtube", agendada=AGORA - timedelta(hours=5))
+
+    ids = enfileira_vencidas(banco, JobQueue(banco), AGORA)
+
+    assert perto in ids and antigo in ids  # regra de atraso não se aplica à rede nativa (RN-07)
+    assert longe not in ids
+    assert _estado(banco, longe)[0] == AGENDADO
+
+
+def test_rf08_handler_publica_e_grava_id(banco: Engine, tmp_path: Path) -> None:
+    pid = _publicacao(banco, tmp_path, agendada=AGORA - timedelta(minutes=5), estado=ENFILEIRADA)
+    adaptador = PublisherFalso()
+    handler = criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "tok-teste")
+
+    handler(_ctx(banco, pid))
+
+    assert _estado(banco, pid)[:2] == (PUBLICADO, "vid1")
+    assert adaptador.chamadas == [("upload", "tok-teste", "private")]  # privado por padrão
+
+
+def test_rn11_job_duplicado_nao_publica_de_novo(banco: Engine, tmp_path: Path) -> None:
+    pid = _publicacao(banco, tmp_path, estado=PUBLICADO)
+    adaptador = PublisherFalso()
+    criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")(_ctx(banco, pid))
+    assert adaptador.chamadas == []
+
+
+def test_rf27_sessao_de_upload_fica_na_publicacao(banco: Engine, tmp_path: Path) -> None:
+    pid = _publicacao(banco, tmp_path, estado=ENFILEIRADA)
+    adaptador = PublisherFalso(
+        erro=TemporaryJobError("rede caiu"), sessao="https://upload.example/s1"
+    )
+    with pytest.raises(TemporaryJobError):
+        criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")(_ctx(banco, pid))
+    assert _estado(banco, pid) == (ENFILEIRADA, None, "https://upload.example/s1")
+
+
+@pytest.mark.parametrize(
+    ("erro", "estado_final"),
+    [
+        (QuotaExceededError("quota"), AGUARDANDO_QUOTA),
+        (PublisherRejectedError("recusado"), FALHOU),
+    ],
+)
+def test_erros_do_adaptador_mudam_o_estado(
+    banco: Engine, tmp_path: Path, erro: Exception, estado_final: str
+) -> None:
+    pid = _publicacao(banco, tmp_path, estado=ENFILEIRADA)
+    adaptador = PublisherFalso(erro=erro)
+    with pytest.raises(type(erro)):
+        criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")(_ctx(banco, pid))
+    assert _estado(banco, pid)[0] == estado_final
