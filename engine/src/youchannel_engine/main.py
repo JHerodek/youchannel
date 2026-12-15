@@ -9,6 +9,7 @@ from youchannel_engine import __version__
 from youchannel_engine.api.v1.router import api_router
 from youchannel_engine.core.config import HOST, ConfigError, Settings
 from youchannel_engine.core.errors import install_problem_handlers
+from youchannel_engine.core.logging import configure_logging
 from youchannel_engine.db.migrate import MigrationError, migrate_database
 
 
@@ -32,6 +33,7 @@ def run() -> None:
         settings = Settings.from_env()
     except ConfigError as exc:
         raise SystemExit(f"youchannel-engine: {exc}") from exc
+    configure_logging(settings.data_dir / "logs", [settings.session_token])
     try:
         migrate_database(settings.data_dir)
     except MigrationError as exc:

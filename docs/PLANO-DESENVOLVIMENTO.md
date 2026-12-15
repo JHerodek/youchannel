@@ -1,7 +1,7 @@
 # Plano de desenvolvimento — YouChannel
 
 ## 1. Estado do plano
-**Aprovado com a EF v1.0 em 2026-12-15; atualizado com a EF v1.1 (identidade visual) em 2026-12-15.** Fonte dos requisitos: `docs/ESPECIFICACAO-FUNCIONAL.md` (quando EF e plano divergem, vale a EF). Próxima tarefa: F1-2-T03.
+**Aprovado com a EF v1.0 em 2026-12-15; atualizado com a EF v1.1 (identidade visual) em 2026-12-15.** Fonte dos requisitos: `docs/ESPECIFICACAO-FUNCIONAL.md` (quando EF e plano divergem, vale a EF). Próxima tarefa: F1-3-T01.
 
 ## 2. Objetivo e escopo
 **Objetivo:** lançar o MVP de um app desktop (Windows) que recebe vídeos brutos, processa tudo localmente com IA e agenda a publicação multiplataforma, até uma release pública verificada no GitHub Releases.
@@ -140,7 +140,7 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 #### Fase 1-2 — Motor dentro do app
 - [x] F1-2-T01 — Ciclo de vida do motor no main: escolhe porta livre, gera token, inicia o motor (em dev, `uv run`; empacotado, o executável), espera o health check até 15 s, mostra erro claro se falhar e encerra o motor ao sair. P0. [PREENCHER]. Depende de: F1-1-T05. Requisitos: RNF-03, RNF-06, RP-03. Arquivos: `app/src/main/engine/`. Aceite: testes Vitest do ciclo (sucesso, timeout, morte do processo) e e2e "motor pronto". — concluída (PR #9, merge em 2026-12-15)
 - [~] F1-2-T02 — SQLite por instalação + SQLAlchemy + Alembic; backup antes de migrar em `backups/` (5 últimos), restauração em caso de falha; migração inicial com `downgrade`. P0. [PREENCHER]. Depende de: F1-1-T05. Requisitos: RP-04. Arquivos: `engine/alembic.ini`, `engine/migrations/`, `engine/src/youchannel_engine/db/`. Aceite: `test_rp04_backup_antes_de_migrar`, `test_rp04_restaura_em_falha`, upgrade/downgrade num SQLite de teste. — entregue (PR #11)
-- [ ] F1-2-T03 — Logs locais do app e do motor em `%APPDATA%/YouChannel/logs`, rotação 10 MB × 5, filtro que remove tokens e chaves; ação "Abrir pasta de logs". P0. [PREENCHER]. Depende de: F1-2-T01. Requisitos: RP-05. Arquivos: `engine/src/youchannel_engine/core/logging.py`, `app/src/main/logging/`. Aceite: `test_rp05_rotacao` e `test_rp05_sem_segredos_no_log`.
+- [~] F1-2-T03 — Logs locais do app e do motor em `%APPDATA%/YouChannel/logs`, rotação 10 MB × 5, filtro que remove tokens e chaves; ação "Abrir pasta de logs". P0. [PREENCHER]. Depende de: F1-2-T01. Requisitos: RP-05. Arquivos: `engine/src/youchannel_engine/core/logging.py`, `app/src/main/logging/`. Aceite: `test_rp05_rotacao` e `test_rp05_sem_segredos_no_log`. — entregue (PR #12)
 #### Fase 1-3 — Empacotamento e release
 - [ ] F1-3-T01 — Empacotar o motor com PyInstaller `onedir` e baixar o FFmpeg no build (fora do git), incluídos como recursos do app. P0. [PREENCHER]. Depende de: F1-2-T02. Requisitos: RP-03, RNF-01. Arquivos: `engine/youchannel_engine.spec`, `scripts/fetch-ffmpeg.*`, `app/electron-builder.yml`. Aceite: no runner Windows, o executável do motor sobe e responde ao health check.
 - [ ] F1-3-T02 — `release.yml` (runner Windows, tag `v*`): build, instalador NSIS, publicação no GitHub Releases e job de smoke (instala com `/S`, abre, health check 200, fecha). P0. [PREENCHER]. Depende de: F1-3-T01, F1-1-T06. Requisitos: RP-01, RP-07, RP-08. Arquivos: `.github/workflows/release.yml`, `app/electron-builder.yml`. Aceite: execução manual do workflow gera `.exe`, `latest.yml` e smoke verde.

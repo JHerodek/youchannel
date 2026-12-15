@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EngineStatus, YouChannelApi } from '../../src/shared/ipc'
 import { App } from '../../src/renderer/src/App'
@@ -11,12 +11,14 @@ afterEach(() => {
 })
 
 function instalarApi(overrides: Partial<YouChannelApi> = {}): {
+  api: YouChannelApi
   emitirStatus: (status: EngineStatus) => void
 } {
   let listener: ((status: EngineStatus) => void) | undefined
   const api: YouChannelApi = {
     getVersion: vi.fn().mockResolvedValue({ version: '0.1.0' }),
     getEngineStatus: vi.fn().mockResolvedValue({ state: 'starting' }),
+    openLogsFolder: vi.fn().mockResolvedValue(undefined),
     onEngineStatusChanged: vi.fn((novo) => {
       listener = novo
       return () => {
@@ -27,6 +29,7 @@ function instalarApi(overrides: Partial<YouChannelApi> = {}): {
   }
   window.youchannel = api
   return {
+    api,
     emitirStatus: (status) => {
       listener?.(status)
     },
@@ -94,6 +97,7 @@ describe('RNF-03: caminhos de falha e desmontagem da tela do motor', () => {
     let listenerAtual: ((status: EngineStatus) => void) | undefined
     window.youchannel = {
       getVersion: vi.fn().mockResolvedValue({ version: '0.1.0' }),
+      openLogsFolder: vi.fn().mockResolvedValue(undefined),
       getEngineStatus: vi.fn(
         () =>
           new Promise<EngineStatus>((resolve) => {
@@ -165,5 +169,25 @@ describe('RF-29: logo na tela inicial conforme o tema do sistema', () => {
 
     act(() => tema.dispararMudanca(true))
     expect(logo.getAttribute('src')).toContain('logo-fundo-escuro')
+  })
+})
+
+describe('RP-05: botão "Abrir pasta de logs" na tela inicial', () => {
+  it('pede ao main para abrir a pasta de logs ao clicar', async () => {
+    const { api } = instalarApi()
+    render(<App />)
+
+    fireEvent.click(screen.getByRole('button', { name: TEXTOS.abrirPastaDeLogs }))
+
+    expect(api.openLogsFolder).toHaveBeenCalledTimes(1)
+  })
+
+  it('mostra erro em português quando o main não consegue abrir a pasta', async () => {
+    instalarApi({ openLogsFolder: vi.fn().mockRejectedValue(new Error('negado')) })
+    render(<App />)
+
+    fireEvent.click(screen.getByRole('button', { name: TEXTOS.abrirPastaDeLogs }))
+
+    expect(await screen.findByText(TEXTOS.erroAbrirPastaDeLogs)).toBeTruthy()
   })
 })

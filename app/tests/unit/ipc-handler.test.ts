@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type IpcMainLike, registerIpcHandlers } from '../../src/main/ipc'
+import { type IpcMainLike, registerIpcHandlers, registerLogsHandlers } from '../../src/main/ipc'
 import { IPC_CHANNELS } from '../../src/shared/ipc'
 
 function fakeIpc() {
@@ -28,5 +28,32 @@ describe('RNF-06: canal IPC app:get-version validado no main', () => {
 
     const listener = handlers.get(IPC_CHANNELS.getVersion)
     expect(() => listener?.({}, { injetado: true })).toThrow(/takes no arguments/)
+  })
+})
+
+describe('RP-05: canal IPC app:open-logs-folder abre a pasta de logs no main', () => {
+  it('chama a ação de abrir a pasta quando chamado sem argumentos', async () => {
+    const { ipc, handlers } = fakeIpc()
+    let abriu = 0
+    registerLogsHandlers(ipc, async () => {
+      abriu += 1
+    })
+
+    const listener = handlers.get(IPC_CHANNELS.openLogsFolder)
+    await listener?.({})
+
+    expect(abriu).toBe(1)
+  })
+
+  it('rejeita argumentos vindos do renderer sem abrir nada', () => {
+    const { ipc, handlers } = fakeIpc()
+    let abriu = 0
+    registerLogsHandlers(ipc, async () => {
+      abriu += 1
+    })
+
+    const listener = handlers.get(IPC_CHANNELS.openLogsFolder)
+    expect(() => listener?.({}, '/etc')).toThrow(/takes no arguments/)
+    expect(abriu).toBe(0)
   })
 })

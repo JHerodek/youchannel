@@ -5,6 +5,7 @@ export const IPC_CHANNELS = {
   getVersion: 'app:get-version',
   engineGetStatus: 'engine:get-status',
   engineStatusChanged: 'engine:status-changed',
+  openLogsFolder: 'app:open-logs-folder',
 } as const
 
 export interface AppVersionResult {
@@ -19,6 +20,7 @@ export interface YouChannelApi {
   getVersion: () => Promise<AppVersionResult>
   getEngineStatus: () => Promise<EngineStatus>
   onEngineStatusChanged: (listener: (status: EngineStatus) => void) => () => void
+  openLogsFolder: () => Promise<void>
 }
 
 /** Os canais de consulta não recebem argumentos; qualquer argumento é rejeitado no main. */
