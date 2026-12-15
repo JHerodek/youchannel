@@ -1,7 +1,7 @@
 # Plano de desenvolvimento — YouChannel
 
 ## 1. Estado do plano
-**Preliminar (aguardando EF).** O `/executar-plano` não começa antes de o `/especificar` aprovar a EF e substituir o mapa preliminar de fases.
+**Aprovado com a EF v1.0 em 2026-12-15.** Fonte dos requisitos: `docs/ESPECIFICACAO-FUNCIONAL.md` (quando EF e plano divergem, vale a EF). Próxima tarefa: F1-1-T01.
 
 ## 2. Objetivo e escopo
 **Objetivo:** lançar o MVP de um app desktop (Windows) que recebe vídeos brutos, processa tudo localmente com IA e agenda a publicação multiplataforma, até uma release pública verificada no GitHub Releases.
@@ -10,9 +10,9 @@
 1. **Núcleo:** drag-and-drop de arquivos e pastas, fila em lote, transcrição local (Whisper), metadados por rede via LLM (títulos SEO, descrições, hashtags, palavras-chave), revisão ou modo 100% automático.
 2. **Publicação:** YouTube (Data API v3), Instagram Reels (Graph API), TikTok (Content Posting API); calendário inteligente por horários de pico; regras de cross-posting (simultâneo ou com intervalos, descrição adaptada por rede); logs de status.
 3. **Edição automática:** legendas dinâmicas queimadas, corte de silêncios, 16:9 → 9:16 com rastreamento de rosto/assunto, thumbnails (melhores frames ou capa com texto).
-4. **Redes extras e métricas:** Facebook, LinkedIn, Kwai (API oficial a confirmar) e painel de visualizações, retenção e engajamento.
+4. **Redes extras e métricas:** Facebook, LinkedIn, Kwai (só se a pesquisa da Fase 5 achar API oficial) e painel de visualizações, retenção e engajamento.
 
-**Fora do escopo (explícito):** macOS e Linux; versão web e armazenamento em nuvem; multiusuário/equipes (um usuário por instalação).
+**Fora do escopo (explícito):** macOS e Linux; versão web e armazenamento em nuvem; multiusuário/equipes (um usuário por instalação); automação de navegador ou endpoints não documentados; vídeo ou áudio enviados ao LLM. Única peça na nuvem: o serviço de callback OAuth sem armazenamento (RN-15 da EF).
 
 ### Briefing original (resumo fiel, base da EF)
 Plataforma para gestão, automação e agendamento multiplataforma de vídeos curtos (Shorts, Reels, TikTok) e longos. O usuário só envia o vídeo bruto (ou arrasta a pasta) e o sistema processa, gera metadados com IA e agenda. Inclui fila em lote; transcrição; metadados por plataforma; legendas estilo retenção, corte de silêncio e reenquadramento 9:16 com rastreamento; thumbnails; integração por APIs oficiais; calendário com dias/horários de pico; cross-posting com intervalos; visão em calendário e lista; área de revisão (automático ou aprovar antes); logs e métricas básicas; limpeza automática de arquivos após a confirmação de postagem. Decisão posterior do usuário: **app Electron com os vídeos mantidos localmente.**
@@ -26,7 +26,7 @@ Não se aplica: repositório novo e vazio (`JHerodek/youchannel`, branch `main` 
 - **Privacidade:** o vídeo nunca sai da máquina, exceto no upload final para a rede escolhida.
 - **Build Windows só no CI** (runner Windows do GitHub Actions); a nuvem de desenvolvimento é Linux.
 - **Dependências externas:** aprovação dos apps nas redes (verificação OAuth do Google, App Review da Meta, auditoria do TikTok); custo da API do LLM; certificado de assinatura opcional.
-- **Hardware do usuário:** Whisper e renderização ficam lentos sem GPU; requisito mínimo a definir na EF.
+- **Hardware do usuário:** mínimo CPU de 4 núcleos, 8 GB de RAM, 10 GB livres, sem GPU obrigatória (RNF-01); vídeos de até 15 min e 2 GB garantidos (RNF-12).
 
 ## 5. Arquitetura e decisões técnicas
 ```mermaid
@@ -60,52 +60,158 @@ flowchart LR
 | API do motor | REST `/api/v1`, erros RFC 9457 |
 | Testes | Cobertura mínima 80% em `app/` e `engine/` |
 
-**Decisões em aberto (decide o `/especificar`, com o usuário):**
-- Provedor e modelo do LLM.
-- Biblioteca da fila persistida em SQLite.
-- Como empacotar o motor Python (ex.: PyInstaller) e o FFmpeg no instalador.
-- OAuth da Meta e do TikTok em app desktop: loopback/protocolo customizado ou serviço HTTPS mínimo para callback.
-- Agendamento nativo em Instagram e TikTok (confirmar na documentação oficial).
-- Kwai: existe API oficial de publicação?
-- Requisito mínimo de hardware.
+**Decisões da especificação (EF v1.0, 2026-12-15):** detalhe em "Decisões tomadas" (seção 12) e na seção 15 da EF.
+| Decisão | Escolha |
+|---|---|
+| LLM | Chave do usuário; provedor configurável (Claude, OpenAI, Gemini) por adaptador |
+| Fila | Fila própria em tabela do SQLite (SQLAlchemy + Alembic) |
+| Empacotamento | PyInstaller `onedir` + FFmpeg baixado no build |
+| OAuth | Apps do projeto; loopback + PKCE (Google, TikTok se sem segredo); callback em Cloudflare Workers (`services/oauth-callback/`) para a Meta |
+| Kwai | Pesquisa na Fase 5; sem API oficial, sai do escopo |
+| Hardware | CPU 4 núcleos, 8 GB, sem GPU; faster-whisper `small` |
+| Assinatura | Sem certificado na v1 |
 
-## 6. Mapa de fases até produção (preliminar)
+```mermaid
+flowchart LR
+  A[Main Electron] -- abre navegador --> N((Consentimento da rede))
+  N -- Google/TikTok: redirect 127.0.0.1 + PKCE --> A
+  N -- Meta: redirect HTTPS --> W[Worker de callback\nsem armazenamento]
+  W -- tokens --> A
+```
+
+## 6. Mapa de fases até produção
+Definido com a EF v1.0. Estimativas: o usuário não deu prazo, ficam `[PREENCHER]`.
+
 | Fase | Nome | Objetivo | Requisitos da EF | Entregável | Onde roda ao terminar | Critério de aceite | Executor | Estimativa |
 |---|---|---|---|---|---|---|---|---|
-| 0 | Especificação | EF aprovada e fases definidas | todos | `docs/ESPECIFICACAO-FUNCIONAL.md` v1.0 + plano aprovado | — | EF "Aprovada", plano "Aprovado" | `especificar` | [PREENCHER] |
-| 1 | Fundação de produção | Caminho até a release testado no início | fundação | Estrutura, Makefile, CI, release.yml Windows, motor empacotado, SQLite+Alembic com backup, health check, auto-update, release rascunho | CI Windows + release rascunho | Instalador gerado, instalado e com health check OK no runner | `/executar-plano` | [PREENCHER] |
-| 2 | Núcleo (fluxo principal ponta a ponta) | Arrastar → transcrever → metadados → revisar → agendar/publicar no YouTube | a definir na EF | Fluxo principal utilizável | CI Windows | Critérios de aceite da EF da fase passando | `/executar-plano` | [PREENCHER] |
-| 3 | Publicação multiplataforma + calendário | Instagram, TikTok, calendário inteligente, cross-posting, logs | a definir na EF | Agendamento completo | CI Windows | idem | `/executar-plano` | [PREENCHER] |
-| 4 | Edição automática + thumbnails | Legendas, silêncio, 9:16 com rastreamento, capas | a definir na EF | Pipeline de edição | CI Windows | idem | `/executar-plano` | [PREENCHER] |
-| 5 | Redes extras + métricas | Facebook, LinkedIn, Kwai (se houver API), painel de métricas | a definir na EF | Painel e adaptadores extras | CI Windows | idem | `/executar-plano` | [PREENCHER] |
+| 0 | Especificação | EF aprovada e fases definidas | todos | `docs/ESPECIFICACAO-FUNCIONAL.md` v1.0 + plano aprovado | — | EF "Aprovada", plano "Aprovado" | `especificar` | — |
+| 1 | Fundação de produção | Caminho até a release testado no início | RNF-03, RNF-06, RNF-10, RNF-11, RP-01 a RP-10, fundação | Monorepo, Makefile, CI, motor empacotado (PyInstaller onedir) e iniciado pelo app, SQLite + Alembic com backup, logs, auto-update, release rascunho | Release rascunho no GitHub + smoke no runner Windows | Instalador gerado, instalado em silêncio e health check 200 no runner; release `v0.1.0` rascunho | `/executar-plano` | [PREENCHER] |
+| 2 | Núcleo: do vídeo ao YouTube | Fluxo principal ponta a ponta: arrastar → transcrever → metadados → revisar → agendar/publicar no YouTube | RF-01 a RF-08, RF-15, RF-22, RF-27; RN-01 a RN-04, RN-06 a RN-09, RN-11 a RN-14; RNF-02, RNF-04, RNF-05, RNF-08, RNF-09, RNF-12 | Fluxo principal utilizável com YouTube | CI Windows (instalador + smoke) | Testes de aceite dos requisitos da fase passando (YouTube por respostas gravadas) | `/executar-plano` | [PREENCHER] |
+| 3 | Publicação multiplataforma + calendário | Instagram, TikTok, callback OAuth, calendário, cross-posting, logs, notificações, limpeza | RF-07, RF-09 a RF-14, RF-16, RF-21; RN-05, RN-10, RN-11, RN-15, RN-16; RP-11 | Agendamento completo em 3 redes | CI Windows + Worker de callback publicado | Testes de aceite da fase passando (contrato com mocks) | `/executar-plano` | [PREENCHER] |
+| 4 | Edição automática + thumbnails | Corte de silêncio, 9:16 com rastreamento, legendas queimadas, thumbnails | RF-17 a RF-20, RF-22 | Pipeline de edição | CI Windows | Testes de aceite da fase passando com vídeos sintéticos | `/executar-plano` | [PREENCHER] |
+| 5 | Redes extras + métricas | Facebook, LinkedIn, pesquisa do Kwai, métricas e sugestão de picos | RF-23 a RF-26, RF-28 | Adaptadores extras e painel de métricas | CI Windows | Testes de aceite da fase passando | `/executar-plano` | [PREENCHER] |
 | 6 (FC) | Correção | Ciclo de auditoria até rodada limpa | todos | `docs/PLANO-CORRECAO.md` convergido | CI Windows | Rodada limpa registrada | `corrigir` | [PREENCHER] |
 | 7 (FV) | Validação e limpeza | Remover o que não é usado, organizar | todos | PR de limpeza | CI Windows | Testes, lint e build como na linha de base | `sonnet` | [PREENCHER] |
 | 8 (FP) | Implementação em produção | Release pública verificada | RP-* | Release `v1.0.0` pública | Máquinas dos usuários | Smoke do instalador publicado OK, registrado em `docs/IMPLANTACAO.md` | `implantar` | [PREENCHER] |
 
+### Subfases
+| Subfase | Objetivo | Requisitos | Entregável | Onde roda | Aceite | Depende de |
+|---|---|---|---|---|---|---|
+| 1-1 Estrutura e qualidade | Monorepo, motor e app mínimos, lint/testes, CI Linux | RNF-06, RNF-10, RNF-11, RP-06, fundação | `make install/lint/test` verdes no CI | CI Linux | `ci.yml` verde | Fase 0 |
+| 1-2 Motor dentro do app | Ciclo de vida do motor, banco com backup, logs | RNF-03, RP-03 a RP-05 | App abre, sobe o motor e mostra "motor pronto" | local (`make dev`) + CI Linux | testes de F1-2 | 1-1 |
+| 1-3 Empacotamento e release | Instalador, auto-update, release rascunho | RNF-01, RP-01 a RP-03, RP-07 a RP-10 | `.exe` + `latest.yml` em release rascunho | CI Windows | smoke no runner | 1-2 |
+| 2-1 Dados e fila | Modelos, migrações e fila própria | RF-02, RF-27, RN-06, RN-09, RNF-09 | Fila persistente com API | CI Linux | testes de F2-1 | Fase 1 |
+| 2-2 Processamento | Importação, transcrição, metadados via LLM | RF-01, RF-03, RF-04, RN-01, RN-02, RN-04, RN-13, RN-14, RNF-04 | Item transcrito com metadados por rede | CI Linux | testes de F2-2 | 2-1 |
+| 2-3 YouTube | Docs, OAuth loopback, adaptador, despacho no horário | RF-07, RF-08, RF-15, RF-27, RN-07, RN-08, RN-11, RN-12 | Publicação no YouTube por mocks | CI Linux | contrato YouTube | 2-1 |
+| 2-4 Interface e aceite | Telas do fluxo, bandeja, e2e, build Windows | RF-01, RF-02, RF-05 a RF-07, RF-15, RF-22, RNF-02, RNF-05, RNF-08, RNF-12 | Fluxo principal utilizável | CI Windows | e2e + smoke | 2-2, 2-3 |
+| 3-1 Contas Meta e TikTok | Docs, callback OAuth, conexões | RF-07, RF-09, RF-10, RN-15, RP-11 | Contas Instagram e TikTok conectáveis | CI + Worker | testes de F3-1 | Fase 2 |
+| 3-2 Adaptadores | Instagram Reels e TikTok | RF-09, RF-10, RN-11 | Publicação por mocks | CI Linux | contrato | 3-1 |
+| 3-3 Agenda e operação | Picos, cross-posting, calendário, logs, notificações, limpeza, aceite | RF-11 a RF-14, RF-16, RF-21, RN-05, RN-10, RN-16 | Agendamento completo | CI Windows | e2e + smoke | 3-2 |
+
 ```mermaid
 flowchart LR
   F0[Fase 0: EF] --> F1[Fase 1: Fundação de produção]
-  F1 --> F2[Fase 2: Núcleo]
-  F2 --> F3[Fase 3: Publicação + calendário]
+  F1 --> F2[Fase 2: Núcleo até YouTube]
+  F2 --> F3[Fase 3: Instagram, TikTok + calendário]
   F3 --> F4[Fase 4: Edição + thumbnails]
   F4 --> F5[Fase 5: Redes extras + métricas]
   F5 --> FC[Correção]
   FC --> FV[Validação e limpeza]
   FV --> FP[Produção: GitHub Release pública]
 ```
-As fases 2 a 5 e suas subfases são preliminares; o `/especificar` as redefine a partir da EF.
 
 ## 7. Fase 0: Especificação (`executor: especificar`)
-- [ ] F0-T01 — Levantar o que já se sabe e escrever o rascunho da EF. Requisitos: todos. Arquivos: `docs/ESPECIFICACAO-FUNCIONAL.md`. Aceite: EF no modelo de `.claude/skills/especificar/ef-template.md`, todo RF com critério Dado/Quando/Então.
-- [ ] F0-T02 — Resolver as questões em aberto (incl. as decisões em aberto da seção 5). Depende de F0-T01. Aceite: nenhuma `EF-Qnn` sem resposta que impeça a Fase 1.
-- [ ] F0-T03 — Definir fases, subfases e rastreabilidade. Depende de F0-T02. Aceite: todo RF P0/P1 com tarefa; toda tarefa com requisito ou "fundação".
-- [ ] F0-T04 — Aprovar a EF e o plano. Depende de F0-T03. Aceite: EF "Aprovada" v1.0 e plano "Aprovado com a EF v1.0".
+- [~] F0-T01 — Levantar o que já se sabe e escrever o rascunho da EF. Requisitos: todos. Arquivos: `docs/ESPECIFICACAO-FUNCIONAL.md`. Aceite: EF no modelo de `.claude/skills/especificar/ef-template.md`, todo RF com critério Dado/Quando/Então. — entregue (PR #1)
+- [~] F0-T02 — Resolver as questões em aberto (incl. as decisões em aberto da seção 5). Depende de F0-T01. Aceite: nenhuma `EF-Qnn` sem resposta que impeça a Fase 1. — entregue (PR #1)
+- [~] F0-T03 — Definir fases, subfases e rastreabilidade. Depende de F0-T02. Aceite: todo RF P0/P1 com tarefa; toda tarefa com requisito ou "fundação". — entregue (PR #1)
+- [~] F0-T04 — Aprovar a EF e o plano. Depende de F0-T03. Aceite: EF "Aprovada" v1.0 e plano "Aprovado com a EF v1.0". — entregue (PR #1)
 
 ## 8. Backlog por fase e subfase
-Preenchido pelo `/especificar` depois da EF aprovada (fases 1 a 5). Formato de cada tarefa: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativa. Depende de: <IDs>. Requisitos: <RF/RN/RNF/RP ou fundação>. Arquivos: <caminhos>. Aceite: <comando ou teste>.`
+Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativa. Depende de: <IDs>. Requisitos: <IDs ou fundação>. Arquivos: <caminhos>. Aceite: <comando ou teste>.` Estimativas `[PREENCHER]` (sem prazo do usuário). Tarefas que tocam APIs de redes ou do LLM têm aceite só com testes de contrato (respostas gravadas), nunca publicação real.
+
+### Fase 1 — Fundação de produção (`executor: /executar-plano`)
+#### Fase 1-1 — Estrutura e qualidade
+- [ ] F1-1-T01 — Criar o esqueleto do monorepo conforme `.claude/rules/project-structure.md`, o `Makefile` (install, dev, test, lint, build, dist) e o `.env.example` só com nomes. P0. [PREENCHER]. Depende de: F0-T04. Requisitos: fundação. Arquivos: `Makefile`, `.env.example`, `app/`, `engine/`, `.gitignore`. Aceite: `make install` roda sem erro na nuvem Linux.
+- [ ] F1-1-T02 — Motor mínimo: pacote `youchannel_engine` (uv, src layout), FastAPI só em `127.0.0.1` com porta e token de sessão recebidos na inicialização, `GET /api/v1/health`, erros RFC 9457. P0. [PREENCHER]. Depende de: F1-1-T01. Requisitos: RNF-06, RP-06. Arquivos: `engine/pyproject.toml`, `engine/src/youchannel_engine/main.py`, `core/`, `api/v1/`. Aceite: `uv run pytest` com `test_rp06_health_ok` e `test_rnf06_sem_token_401`.
+- [ ] F1-1-T03 — App mínimo: electron-vite + React + TS + Tailwind, `contextIsolation`, `sandbox`, sem `nodeIntegration`, um canal IPC tipado em `app/src/shared/` com validação no main, textos da interface centralizados em pt-BR. P0. [PREENCHER]. Depende de: F1-1-T01. Requisitos: RNF-06, RNF-11. Arquivos: `app/`. Aceite: `pnpm test` com teste da validação do canal IPC e das flags de segurança.
+- [ ] F1-1-T04 — Lint, formatação, tipos e cobertura mínima de 80% nas duas partes (ruff, mypy --strict, pytest-cov; ESLint, Prettier, tsc, Vitest coverage). P0. [PREENCHER]. Depende de: F1-1-T02, F1-1-T03. Requisitos: RNF-10. Arquivos: `engine/pyproject.toml`, `app/eslint.config.*`, `app/.prettierrc`, `app/vitest.config.ts`. Aceite: `make lint` e `make test` verdes; cobertura abaixo de 80% falha.
+- [ ] F1-1-T05 — CI Linux (`ci.yml`): install, lint, testes com cobertura e e2e Electron com xvfb em todo PR. P0. [PREENCHER]. Depende de: F1-1-T04. Requisitos: fundação. Arquivos: `.github/workflows/ci.yml`. Aceite: workflow verde no PR.
+#### Fase 1-2 — Motor dentro do app
+- [ ] F1-2-T01 — Ciclo de vida do motor no main: escolhe porta livre, gera token, inicia o motor (em dev, `uv run`; empacotado, o executável), espera o health check até 15 s, mostra erro claro se falhar e encerra o motor ao sair. P0. [PREENCHER]. Depende de: F1-1-T05. Requisitos: RNF-03, RNF-06, RP-03. Arquivos: `app/src/main/engine/`. Aceite: testes Vitest do ciclo (sucesso, timeout, morte do processo) e e2e "motor pronto".
+- [ ] F1-2-T02 — SQLite por instalação + SQLAlchemy + Alembic; backup antes de migrar em `backups/` (5 últimos), restauração em caso de falha; migração inicial com `downgrade`. P0. [PREENCHER]. Depende de: F1-1-T05. Requisitos: RP-04. Arquivos: `engine/alembic.ini`, `engine/migrations/`, `engine/src/youchannel_engine/db/`. Aceite: `test_rp04_backup_antes_de_migrar`, `test_rp04_restaura_em_falha`, upgrade/downgrade num SQLite de teste.
+- [ ] F1-2-T03 — Logs locais do app e do motor em `%APPDATA%/YouChannel/logs`, rotação 10 MB × 5, filtro que remove tokens e chaves; ação "Abrir pasta de logs". P0. [PREENCHER]. Depende de: F1-2-T01. Requisitos: RP-05. Arquivos: `engine/src/youchannel_engine/core/logging.py`, `app/src/main/logging/`. Aceite: `test_rp05_rotacao` e `test_rp05_sem_segredos_no_log`.
+#### Fase 1-3 — Empacotamento e release
+- [ ] F1-3-T01 — Empacotar o motor com PyInstaller `onedir` e baixar o FFmpeg no build (fora do git), incluídos como recursos do app. P0. [PREENCHER]. Depende de: F1-2-T02. Requisitos: RP-03, RNF-01. Arquivos: `engine/youchannel_engine.spec`, `scripts/fetch-ffmpeg.*`, `app/electron-builder.yml`. Aceite: no runner Windows, o executável do motor sobe e responde ao health check.
+- [ ] F1-3-T02 — `release.yml` (runner Windows, tag `v*`): build, instalador NSIS, publicação no GitHub Releases e job de smoke (instala com `/S`, abre, health check 200, fecha). P0. [PREENCHER]. Depende de: F1-3-T01. Requisitos: RP-01, RP-07, RP-08. Arquivos: `.github/workflows/release.yml`, `app/electron-builder.yml`. Aceite: execução manual do workflow gera `.exe`, `latest.yml` e smoke verde.
+- [ ] F1-3-T03 — Auto-update com electron-updater (provider github), checagem ao abrir e a cada 6 h, instalação ao fechar com aviso. P0. [PREENCHER]. Depende de: F1-3-T02. Requisitos: RP-02. Arquivos: `app/src/main/updater/`. Aceite: testes Vitest do agendamento das checagens e dos eventos com o updater simulado.
+- [ ] F1-3-T04 — Release mínima `v0.1.0` publicada como rascunho pelo CI e smoke no runner; README com instalação e aviso do SmartScreen (sem certificado). P0. [PREENCHER]. Depende de: F1-3-T03. Requisitos: RP-07, RP-09, RP-10. Arquivos: `README.md`, `CHANGELOG.md`. Aceite: `gh release view v0.1.0 --json isDraft,assets` mostra rascunho com `.exe` e `latest.yml`; smoke verde.
+- [ ] F1-3-T05 — Checklist das aprovações nas redes (registro dos apps no Google Cloud, Meta e TikTok; verificação OAuth do Google, auditoria da YouTube API, App Review da Meta, auditoria do Content Posting API do TikTok), com o que cada uma exige e o estado. Ação externa do usuário; a tarefa só documenta e pergunta pela caixa de perguntas se ele quer iniciar. P1. [PREENCHER]. Depende de: F1-1-T01. Requisitos: fundação (RF-07 a RF-10). Arquivos: `docs/APROVACOES-REDES.md`. Aceite: documento com fonte oficial de cada exigência.
+
+### Fase 2 — Núcleo: do vídeo ao YouTube (`executor: /executar-plano`)
+#### Fase 2-1 — Dados e fila
+- [ ] F2-1-T01 — Modelos e migração: item, transcrição, derivado, metadados, conta (sem token), publicação, tentativa, job, configuração, horário de pico, regra de cross-posting; datas em UTC. P0. [PREENCHER]. Depende de: F1-3-T04. Requisitos: RN-09, RF-02. Arquivos: `engine/src/youchannel_engine/db/`, `engine/migrations/`. Aceite: upgrade/downgrade e `test_rn09_datas_utc`.
+- [ ] F2-1-T02 — Fila própria em tabela: workers do motor, estados, progresso, até 5 tentativas com backoff ~1–16 min e jitter, `aguardando_quota` sem contar tentativa, recuperação de jobs interrompidos ao iniciar. P0. [PREENCHER]. Depende de: F2-1-T01. Requisitos: RF-02, RF-27, RN-06, RNF-09. Arquivos: `engine/src/youchannel_engine/jobs/`. Aceite: `test_rf02_fila_persiste`, `test_rn06_backoff_5_tentativas`, `test_rn06_quota_nao_conta`, `test_rnf09_recupera_jobs`.
+- [ ] F2-1-T03 — API `/api/v1/videos` (importar → 202 + job_id, listar, detalhe) e `/api/v1/jobs` (estado e progresso); cliente do renderer gerado do OpenAPI. P0. [PREENCHER]. Depende de: F2-1-T02. Requisitos: RF-01, RF-02. Arquivos: `engine/src/youchannel_engine/api/v1/`, `app/src/renderer/src/lib/api/`. Aceite: testes de integração das rotas e geração do cliente no `make build`.
+#### Fase 2-2 — Processamento
+- [ ] F2-2-T01 — Importação: varredura recursiva, validação por ffprobe (com lista de argumentos e timeout), arquivos ignorados com motivo, aviso acima de 15 min ou 2 GB. P0. [PREENCHER]. Depende de: F2-1-T03. Requisitos: RF-01, RN-13, RNF-12. Arquivos: `engine/src/youchannel_engine/pipeline/importer/`. Aceite: `test_rf01_pasta_com_ignorados`, `test_rn13_sem_faixa_de_video`.
+- [ ] F2-2-T02 — Transcrição com faster-whisper (`small` padrão, idioma automático ou fixo, tempos por segmento e por palavra, GPU NVIDIA se houver), sem rede durante o job. P0. [PREENCHER]. Depende de: F2-2-T01. Requisitos: RF-03, RN-01. Arquivos: `engine/src/youchannel_engine/pipeline/transcribe/`. Aceite: `test_rf03_segmentos_e_palavras` (transcrição falsa injetada) e `test_rn01_sem_rede_na_transcricao`; teste real `@pytest.mark.slow`.
+- [ ] F2-2-T03 — Medir a transcrição no hardware mínimo de referência (runner Windows, CPU) com vídeo sintético de fala e registrar o resultado contra a meta RNF-04. P1. [PREENCHER]. Depende de: F2-2-T02. Requisitos: RNF-04. Arquivos: `engine/tests/perf/`, `docs/INTEGRACOES.md` (seção de medições). Aceite: medição registrada; se > 1×, a tarefa para e pede `/especificar mudanca`.
+- [ ] F2-2-T04 — Interface do adaptador de LLM e adaptador Anthropic Claude: prompt por rede, saída JSON validada, só texto no corpo, idioma da transcrição ou o configurado. P0. [PREENCHER]. Depende de: F2-2-T02. Requisitos: RF-04, RN-02, RN-14, RNF-07. Arquivos: `engine/src/youchannel_engine/pipeline/metadata/`, `engine/tests/contract/llm/`. Aceite: `test_rf04_metadados_por_rede`, `test_rn02_so_texto_ao_llm` (contrato com resposta gravada).
+- [ ] F2-2-T05 — Limites de metadados por rede (RN-04) com valores da doc oficial registrados em `docs/INTEGRACOES.md`; ajuste automático marcado para a revisão. P0. [PREENCHER]. Depende de: F2-2-T04, F2-3-T01. Requisitos: RN-04, RF-04. Arquivos: `engine/src/youchannel_engine/pipeline/metadata/limits.py`. Aceite: `test_rn04_ajuste_de_limites` por rede com valores citados.
+- [ ] F2-2-T06 — Adaptadores OpenAI e Google Gemini na mesma interface; escolha do provedor pela configuração. P1. [PREENCHER]. Depende de: F2-2-T04. Requisitos: RF-04. Arquivos: `engine/src/youchannel_engine/pipeline/metadata/`, `engine/tests/contract/llm/`. Aceite: os mesmos testes de contrato passam para os 3 provedores.
+#### Fase 2-3 — YouTube
+- [ ] F2-3-T01 — Verificar a documentação oficial do YouTube (EF-Q06, EF-Q08: limites de metadados, `status.publishAt`, restrição a privado para projeto não verificado, quota de upload, `thumbnails.set`, OAuth de app instalado) e registrar fonte e trecho em `docs/INTEGRACOES.md`. Se contradisser a EF, parar e pedir `/especificar mudanca`. P0. [PREENCHER]. Depende de: F1-3-T04. Requisitos: RF-08, RN-12. Arquivos: `docs/INTEGRACOES.md`. Aceite: cada item com link e trecho.
+- [ ] F2-3-T02 — OAuth do Google no main: navegador do sistema, loopback `127.0.0.1` + PKCE, tokens no `safeStorage`, renovação, desconectar; o motor recebe o token por chamada. P0. [PREENCHER]. Depende de: F2-3-T01. Requisitos: RF-07, RN-08. Arquivos: `app/src/main/oauth/`, `app/src/main/vault/`. Aceite: `rf07_conectar_youtube` com servidor OAuth simulado; `rn08_token_fora_do_sqlite_e_logs`.
+- [ ] F2-3-T03 — Adaptador YouTube (`upload` retomável, `schedule` com `publishAt` se confirmado, `status`, `refresh_token`), sem reenvio duplicado e retomada de upload. P0. [PREENCHER]. Depende de: F2-3-T02, F2-1-T02. Requisitos: RF-08, RF-27, RN-11. Arquivos: `engine/src/youchannel_engine/publishers/base.py`, `youtube.py`, `engine/tests/contract/youtube/`. Aceite: `test_rf08_upload_retomavel`, `test_rf27_retoma_upload`, `test_rn11_sem_duplicidade` (respostas gravadas).
+- [ ] F2-3-T04 — Despacho no horário: scheduler do motor que enfileira publicações vencidas; regra de atraso (≤ 2 h publica, > 2 h notifica com "Publicar agora"/"Remarcar"). P0. [PREENCHER]. Depende de: F2-3-T03. Requisitos: RF-15, RN-07. Arquivos: `engine/src/youchannel_engine/scheduler/`. Aceite: `test_rn07_atraso_ate_2h_publica`, `test_rn07_atraso_maior_pergunta`.
+#### Fase 2-4 — Interface e aceite
+- [ ] F2-4-T01 — Tela Importar: arrastar e soltar arquivos e pastas, seletor, lista de ignorados. P0. [PREENCHER]. Depende de: F2-2-T01. Requisitos: RF-01. Arquivos: `app/src/renderer/src/features/import/`, `app/src/main/ipc/`. Aceite: testes Vitest + e2e `rf01_arrastar_pasta`.
+- [ ] F2-4-T02 — Tela Fila: estado, etapa, progresso, pausar, cancelar, repetir. P0. [PREENCHER]. Depende de: F2-4-T01. Requisitos: RF-02. Arquivos: `app/src/renderer/src/features/queue/`. Aceite: Vitest + e2e `rf02_fila_sobrevive_reinicio`.
+- [ ] F2-4-T03 — Tela Revisão: transcrição, metadados por rede com contador contra RN-04, editar, aprovar/descartar; nada agendado sem aprovação. P0. [PREENCHER]. Depende de: F2-2-T05, F2-4-T02. Requisitos: RF-05, RN-03. Arquivos: `app/src/renderer/src/features/review/`. Aceite: e2e `rf05_editar_e_aprovar`, `rn03_sem_aprovacao_nao_agenda`.
+- [ ] F2-4-T04 — Tela Configurações e modo automático: itens de RF-22 desta fase, chave do LLM no cofre e testada antes de salvar. P0. [PREENCHER]. Depende de: F2-4-T03. Requisitos: RF-06, RF-22, RN-03, RN-08. Arquivos: `app/src/renderer/src/features/settings/`, `app/src/main/vault/`. Aceite: e2e `rf06_modo_automatico_agenda`, `rf22_config_persiste`.
+- [ ] F2-4-T05 — Tela Contas: conectar/desconectar YouTube, estado do token. P0. [PREENCHER]. Depende de: F2-3-T02. Requisitos: RF-07. Arquivos: `app/src/renderer/src/features/accounts/`. Aceite: e2e com OAuth simulado.
+- [ ] F2-4-T06 — Bandeja do sistema, iniciar com o Windows (ligado por padrão, configurável), app continua publicando com a janela fechada. P0. [PREENCHER]. Depende de: F2-3-T04. Requisitos: RF-15. Arquivos: `app/src/main/tray/`. Aceite: Vitest do ciclo da bandeja + e2e `rf15_publica_com_janela_fechada` (mock).
+- [ ] F2-4-T07 — Aceite da fase: e2e do FL-01 com YouTube e LLM simulados; testes de RNF-02 (200 ms com 500 itens), RNF-05, RNF-08 (atraso ≤ 2 min) e RNF-12 (vídeo sintético de 15 min); build Windows e smoke. P0. [PREENCHER]. Depende de: F2-4-T01 a F2-4-T06. Requisitos: RN-01, RN-02, RNF-02, RNF-05, RNF-08, RNF-12, RNF-01. Arquivos: `app/tests/e2e/`, `engine/tests/integration/`. Aceite: CI Linux e `release.yml` (sem publicar) verdes.
+
+### Fase 3 — Publicação multiplataforma + calendário (`executor: /executar-plano`)
+#### Fase 3-1 — Contas Meta e TikTok
+- [ ] F3-1-T01 — Verificar a documentação oficial de Instagram e TikTok (EF-Q05, EF-Q06, EF-Q07, EF-Q19: agendamento nativo, limites, regras de cliente não auditado, redirect aceito, se a troca exige segredo, upload retomável do arquivo local) e registrar em `docs/INTEGRACOES.md`. Se contradisser a EF, parar e pedir `/especificar mudanca`. P1. [PREENCHER]. Depende de: F2-4-T07. Requisitos: RF-09, RF-10, RN-12. Arquivos: `docs/INTEGRACOES.md`. Aceite: cada item com link e trecho.
+- [ ] F3-1-T02 — Serviço de callback OAuth em Cloudflare Workers (`services/oauth-callback/`): troca código por tokens com o segredo do app, devolve ao loopback, não grava nada; testes e deploy pelo CI; atualizar `project-structure.md` e o `CLAUDE.md` com a nova pasta. P1. [PREENCHER]. Depende de: F3-1-T01. Requisitos: RF-07, RN-15, RNF-07, RP-11. Arquivos: `services/oauth-callback/`, `.github/workflows/`, `.claude/rules/project-structure.md`. Aceite: testes do Worker (`rn15_nao_persiste`, `rn15_sem_token_no_log`) e deploy de teste verde.
+- [ ] F3-1-T03 — Conexão de conta Instagram (Meta) pelo callback; tokens no cofre; tela Contas atualizada. P1. [PREENCHER]. Depende de: F3-1-T02. Requisitos: RF-07. Arquivos: `app/src/main/oauth/`, `app/src/renderer/src/features/accounts/`. Aceite: e2e com OAuth simulado.
+- [ ] F3-1-T04 — Conexão de conta TikTok: loopback + PKCE, ou callback se F3-1-T01 confirmar que a troca exige segredo. P1. [PREENCHER]. Depende de: F3-1-T01, F3-1-T02. Requisitos: RF-07. Arquivos: `app/src/main/oauth/`. Aceite: e2e com OAuth simulado.
+#### Fase 3-2 — Adaptadores
+- [ ] F3-2-T01 — Adaptador Instagram Reels (contêiner, upload retomável do arquivo local, publicação, estado), sem duplicidade. P1. [PREENCHER]. Depende de: F3-1-T03. Requisitos: RF-09, RN-11, RN-01. Arquivos: `engine/src/youchannel_engine/publishers/instagram.py`, `engine/tests/contract/instagram/`. Aceite: `test_rf09_publica_reels`, `test_rn11_sem_duplicidade_instagram` (respostas gravadas).
+- [ ] F3-2-T02 — Adaptador TikTok (init, upload em partes, consulta de estado), com o comportamento de cliente não auditado mapeado como erro claro. P1. [PREENCHER]. Depende de: F3-1-T04. Requisitos: RF-10, RN-11. Arquivos: `engine/src/youchannel_engine/publishers/tiktok.py`, `engine/tests/contract/tiktok/`. Aceite: `test_rf10_publica_tiktok`, `test_rf10_cliente_nao_auditado` (respostas gravadas).
+#### Fase 3-3 — Agenda e operação
+- [ ] F3-3-T01 — Horários de pico: tabela por rede com valores padrão de estudos públicos (cada um com fonte registrada), edição e "restaurar padrão"; sugestão do próximo pico no fuso do usuário. P1. [PREENCHER]. Depende de: F3-2-T02. Requisitos: RF-11, RN-09, RN-16. Arquivos: `engine/src/youchannel_engine/scheduler/peaks.py`, `docs/INTEGRACOES.md`, `app/src/renderer/src/features/settings/`. Aceite: `test_rf11_proximo_pico`, `test_rn16_padrao_com_fonte`.
+- [ ] F3-3-T02 — Regras de cross-posting (ordem, intervalo ≥ 0, metadados por rede). P1. [PREENCHER]. Depende de: F3-3-T01. Requisitos: RF-12, RN-10. Arquivos: `engine/src/youchannel_engine/scheduler/crosspost.py`. Aceite: `test_rf12_intervalos`.
+- [ ] F3-3-T03 — Telas Calendário (semana/mês, arrastar para reagendar) e Lista de publicações (filtros, cancelar). P1. [PREENCHER]. Depende de: F3-3-T02. Requisitos: RF-13. Arquivos: `app/src/renderer/src/features/calendar/`, `features/publications/`. Aceite: e2e `rf13_reagendar_no_calendario`.
+- [ ] F3-3-T04 — Log de status por publicação e por job na interface (tentativas, erros da rede, ID final). P1. [PREENCHER]. Depende de: F3-3-T03. Requisitos: RF-14. Arquivos: `engine/src/youchannel_engine/api/v1/`, `app/src/renderer/src/features/publications/`. Aceite: `test_rf14_historico_tentativas` + e2e.
+- [ ] F3-3-T05 — Notificações do Windows: concluída, falha definitiva, atrasada. P1. [PREENCHER]. Depende de: F3-3-T04. Requisitos: RF-16. Arquivos: `app/src/main/notifications/`. Aceite: Vitest `rf16_notifica_falha`.
+- [ ] F3-3-T06 — Limpeza após confirmação em todas as redes: apaga derivados; bruto para a Lixeira só com a opção ligada. P1. [PREENCHER]. Depende de: F3-3-T04. Requisitos: RF-21, RN-05. Arquivos: `engine/src/youchannel_engine/jobs/cleanup.py`. Aceite: `test_rf21_so_apos_todas_as_redes`, `test_rn05_bruto_preservado_por_padrao`.
+- [ ] F3-3-T07 — Aceite da fase: e2e de cross-posting em 3 redes simuladas, build Windows e smoke. P1. [PREENCHER]. Depende de: F3-3-T01 a F3-3-T06. Requisitos: RF-09 a RF-14, RF-16, RF-21. Arquivos: `app/tests/e2e/`. Aceite: CI Linux e `release.yml` (sem publicar) verdes.
+
+### Fase 4 — Edição automática + thumbnails (`executor: /executar-plano`)
+- [ ] F4-T01 — Corte de silêncios (limiar e duração configuráveis) com remapeamento dos tempos da transcrição. P1. [PREENCHER]. Depende de: F3-3-T07. Requisitos: RF-18. Arquivos: `engine/src/youchannel_engine/pipeline/edit/silence.py`. Aceite: `test_rf18_corta_3s` (vídeo sintético, tolerância 0,3 s).
+- [ ] F4-T02 — Reenquadramento 16:9 → 9:16 com rastreamento de rosto/assunto. Dúvida a perguntar antes de começar (EF-Q18): "F4-T02: qual biblioteca de detecção de rosto?" — opções: MediaPipe (Recomendado: detecção pronta e leve em CPU) / OpenCV DNN. P1. [PREENCHER]. Depende de: F4-T01. Requisitos: RF-19. Arquivos: `engine/src/youchannel_engine/pipeline/edit/reframe.py`. Aceite: `test_rf19_rosto_na_faixa_central_90pct`.
+- [ ] F4-T03 — Legendas dinâmicas queimadas com destaque da palavra falada. P1. [PREENCHER]. Depende de: F4-T01. Requisitos: RF-17. Arquivos: `engine/src/youchannel_engine/pipeline/edit/captions.py`. Aceite: `test_rf17_legenda_no_quadro`.
+- [ ] F4-T04 — Thumbnails: ao menos 3 quadros sugeridos e capa com título sobreposto; escolha na tela Revisão. P1. [PREENCHER]. Depende de: F4-T01. Requisitos: RF-20. Arquivos: `engine/src/youchannel_engine/pipeline/thumbnails/`, `app/src/renderer/src/features/review/`. Aceite: `test_rf20_tres_quadros_e_capa`.
+- [ ] F4-T05 — Envio da capa ao YouTube (se F2-3-T01 confirmou a API) e às redes que aceitarem. P1. [PREENCHER]. Depende de: F4-T04. Requisitos: RF-20, RN-12. Arquivos: `engine/src/youchannel_engine/publishers/`. Aceite: contrato `test_rf20_envia_capa_youtube`.
+- [ ] F4-T06 — Configuração das etapas de edição ligadas (padrão e por item) e ordem do pipeline. P1. [PREENCHER]. Depende de: F4-T02, F4-T03, F4-T04. Requisitos: RF-22. Arquivos: `app/src/renderer/src/features/settings/`, `engine/src/youchannel_engine/pipeline/`. Aceite: `test_rf22_etapas_configuraveis`.
+- [ ] F4-T07 — Aceite da fase: pipeline completo com vídeo sintético 16:9, build Windows e smoke. P1. [PREENCHER]. Depende de: F4-T05, F4-T06. Requisitos: RF-17 a RF-20. Arquivos: `engine/tests/integration/`, `app/tests/e2e/`. Aceite: CI e `release.yml` (sem publicar) verdes.
+
+### Fase 5 — Redes extras + métricas (`executor: /executar-plano`)
+- [ ] F5-T01 — Verificar a documentação oficial de vídeo em Páginas do Facebook e no LinkedIn (EF-Q15) e registrar em `docs/INTEGRACOES.md`. P2. [PREENCHER]. Depende de: F4-T07. Requisitos: RF-23, RF-24, RN-12. Arquivos: `docs/INTEGRACOES.md`. Aceite: cada item com link e trecho.
+- [ ] F5-T02 — Pesquisa do Kwai (EF-Q09): existe API oficial e documentada de publicação? Registrar fonte e, conforme o resultado, pedir `/especificar mudanca` (incluir adaptador ou tirar RF-25). Sem código. P2. [PREENCHER]. Depende de: F4-T07. Requisitos: RF-25, RN-12. Arquivos: `docs/INTEGRACOES.md`. Aceite: decisão registrada com fonte.
+- [ ] F5-T03 — Adaptador Facebook (Página) + conexão de conta. P2. [PREENCHER]. Depende de: F5-T01. Requisitos: RF-23. Arquivos: `engine/src/youchannel_engine/publishers/facebook.py`, `app/src/main/oauth/`. Aceite: contrato `test_rf23_publica_facebook`.
+- [ ] F5-T04 — Adaptador LinkedIn + conexão de conta. P2. [PREENCHER]. Depende de: F5-T01. Requisitos: RF-24. Arquivos: `engine/src/youchannel_engine/publishers/linkedin.py`, `app/src/main/oauth/`. Aceite: contrato `test_rf24_publica_linkedin`.
+- [ ] F5-T05 — Coleta de métricas (`metrics` dos adaptadores) onde a API oferecer, com data da coleta. P2. [PREENCHER]. Depende de: F5-T03, F5-T04. Requisitos: RF-26. Arquivos: `engine/src/youchannel_engine/publishers/`, `engine/src/youchannel_engine/jobs/`. Aceite: contrato `test_rf26_coleta_metricas`.
+- [ ] F5-T06 — Painel de métricas por publicação e por rede. P2. [PREENCHER]. Depende de: F5-T05. Requisitos: RF-26. Arquivos: `app/src/renderer/src/features/metrics/`. Aceite: e2e `rf26_painel`.
+- [ ] F5-T07 — Sugestões de ajuste da tabela de picos a partir das métricas do canal; aceitar/recusar. P2. [PREENCHER]. Depende de: F5-T05. Requisitos: RF-28. Arquivos: `engine/src/youchannel_engine/scheduler/peaks.py`, `app/src/renderer/src/features/settings/`. Aceite: `test_rf28_sugere_pico`.
+- [ ] F5-T08 — Aceite da fase: e2e, build Windows e smoke. P2. [PREENCHER]. Depende de: F5-T02, F5-T06, F5-T07. Requisitos: RF-23 a RF-26, RF-28. Arquivos: `app/tests/e2e/`. Aceite: CI e `release.yml` (sem publicar) verdes.
 
 ## 9. Fase de correção (`executor: corrigir`)
-- [ ] FC-T00 — Ciclo de correção convergido. Depende de: todas as tarefas das fases de desenvolvimento. Aceite: `docs/PLANO-CORRECAO.md` registra uma rodada limpa. As tarefas `FC<n>-Txx` ficam em `docs/PLANO-CORRECAO.md`.
+- [ ] FC-T00 — Ciclo de correção convergido. Depende de: todas as tarefas das fases de desenvolvimento (até F5-T08). Aceite: `docs/PLANO-CORRECAO.md` registra uma rodada limpa. As tarefas `FC<n>-Txx` ficam em `docs/PLANO-CORRECAO.md`.
 
 ## 10. Fase de validação e limpeza (`executor: sonnet`)
 - [ ] FV-T01 — Validação inicial (linha de base: `make test`, `make lint`, `make build`). Depende de: FC-T00 e todas as tarefas anteriores. Aceite: resultado registrado no PR.
@@ -125,6 +231,22 @@ Preenchido pelo `/especificar` depois da EF aprovada (fases 1 a 5). Formato de c
 ## 12. Decisões tomadas
 | Data | ID da tarefa | Pergunta | Escolha |
 |---|---|---|---|
+| 2026-12-15 | EF-Q01 | Quem registra os apps nas redes e como o OAuth volta ao app? | Apps do projeto + callback HTTPS mínimo onde a rede exigir |
+| 2026-12-15 | EF-Q02 | Provedor do LLM e chave | Chave do usuário, provedor configurável (Claude, OpenAI, Gemini) |
+| 2026-12-15 | EF-Q03 | Hardware mínimo e modelo padrão | CPU 4 núcleos, 8 GB, sem GPU; faster-whisper `small` |
+| 2026-12-15 | EF-Q04 | Publicação atrasada | Publica se atraso ≤ 2 h; senão pergunta |
+| 2026-12-15 | EF-Q09 | Kwai sem API oficial encontrada | Tarefa de pesquisa na Fase 5 (F5-T02) |
+| 2026-12-15 | EF-Q10 | Fila persistida em SQLite | Fila própria em tabela |
+| 2026-12-15 | EF-Q11 | O que a limpeza apaga | Só derivados; bruto para a Lixeira opcional (desligado) |
+| 2026-12-15 | EF-Q12 | Empacotamento do motor | PyInstaller `onedir` |
+| 2026-12-15 | EF-Q13 | Assinatura de código | Sem certificado na v1 |
+| 2026-12-15 | EF-Q14 | Tentativas | 5, backoff ~1–16 min com jitter; quota não conta |
+| 2026-12-15 | EF-Q16 | Hospedagem do callback OAuth | Cloudflare Workers |
+| 2026-12-15 | EF-Q17 | Origem dos horários de pico | Padrões de estudos públicos com fonte; depois, sugestões pelas métricas do canal |
+| 2026-12-15 | EF-Q20 | Metas de desempenho | Aceitas: UI ≤ 200 ms, motor ≤ 15 s, atraso ≤ 2 min, transcrição ≤ 1× |
+| 2026-12-15 | EF-Q21 | Maior vídeo de entrada garantido | 15 min e 2 GB |
+| 2026-12-15 | F0-T04 | Aprovar EF e plano | Aprovados (EF v1.0) |
+| 2026-12-15 | F0-T04 | `main` não existe no remoto; onde abrir o PR da EF? | PR empilhado sobre `chore/setup-claude-code`; a base muda para `main` quando ela for criada |
 
 ## 13. Estratégia de testes
 - **Unidade:** pytest (engine) e Vitest (app), cobertura mínima 80% em cada parte, exigida no `make test` e no CI.
@@ -138,9 +260,12 @@ Preenchido pelo `/especificar` depois da EF aprovada (fases 1 a 5). Formato de c
 | Risco | Impacto | Probabilidade | Plano de ação |
 |---|---|---|---|
 | Aprovação dos apps nas redes (Google, Meta, TikTok) demora ou é negada | Alto | Média | Pedir cedo (Fase 1); desenvolver com mocks; publicação real só depois da aprovação |
-| OAuth da Meta/TikTok exigir URL HTTPS pública | Alto | Média | Resolver na EF; se preciso, serviço mínimo só de callback |
+| OAuth da Meta/TikTok exigir URL HTTPS pública | Alto | Média | Decidido na EF: callback em Cloudflare Workers sem armazenamento (F3-1-T02) |
+| Publicação só privada até as auditorias (indício de fonte oficial: YouTube para projeto não verificado; TikTok para cliente não auditado) | Alto | Alta | Checklist de aprovações cedo (F1-3-T05); verificação das docs (F2-3-T01, F3-1-T01); avisar o usuário na tela Contas |
+| Documentação oficial das redes não lida na especificação (rede da sessão bloqueou os domínios) | Médio | Alta | Tarefas de verificação antes de usar cada dado; contradição com a EF vira `/especificar mudanca` |
+| Serviço de callback fora do ar impede conectar contas Meta | Médio | Baixa | Worker sem estado; contas já conectadas seguem funcionando; mensagem clara |
 | Agendamento depende do PC ligado e do app na bandeja | Médio | Alta | Agendamento nativo da rede quando houver (`publishAt` no YouTube); avisos de publicação atrasada |
-| Kwai sem API oficial | Baixo | Média | Fica fora até haver API documentada |
+| Kwai sem API oficial | Baixo | Alta | Pesquisa em F5-T02; sem API documentada, sai do escopo |
 | Hardware sem GPU deixa Whisper e renderização lentos | Médio | Alta | Modelo configurável, fila com progresso, requisito mínimo na EF |
 | Custo da API do LLM | Médio | Média | Só texto; limites de tamanho; provedor configurável |
 | Sem homologação: release com defeito chega aos usuários pelo auto-update | Alto | Média | Smoke do instalador no CI em toda fase; despublicar rápido; versão de correção |
@@ -166,11 +291,10 @@ Preenchido pelo `/especificar` depois da EF aprovada (fases 1 a 5). Formato de c
 Sem prazo fixo definido pelo usuário.
 
 ## 17. Próximos passos
-1. Autenticar o `gh` nesta sessão/ambiente (necessário para PRs).
-2. `/especificar` — F0-T01: rascunho da EF a partir do briefing.
-3. F0-T02: resolver as questões em aberto (OAuth desktop, agendamento nativo, Kwai, LLM, fila, hardware).
-4. F0-T03/F0-T04: fases definitivas e aprovação.
-5. `/executar-plano` — Fase 1 (fundação de produção).
+1. Revisar e fazer merge do PR da Fase 0 (EF v1.0 e plano).
+2. Autenticar o `gh` no ambiente, se ainda não estiver (necessário para os PRs empilhados).
+3. `/executar-plano` — Fase 1 (F1-1-T01 em diante).
+4. Para as tarefas de verificação de documentação (F2-3-T01, F3-1-T01, F5-T01, F5-T02), liberar na rede do ambiente: developers.google.com, developers.facebook.com, developers.tiktok.com, learn.microsoft.com.
 
 ## Sugestões fora do escopo
 (vazio)
