@@ -1,4 +1,4 @@
-"""Baixa o FFmpeg (build Windows) para app/resources/ffmpeg, fora do git (RP-03).
+"""Baixa o FFmpeg (build Windows, shared) para app/resources/ffmpeg, fora do git (RP-03).
 
 Uso (no CI Windows, em F1-3-T02):
     python scripts/fetch-ffmpeg.py --url <url-do-zip> --sha256 <hash-fixado>
@@ -34,20 +34,24 @@ def verificar_sha256(arquivo: Path, esperado: str) -> None:
 
 
 def instalar_de_zip(zip_path: Path, destino: Path) -> None:
-    """Extrai `ffmpeg.exe`, `ffprobe.exe` e a licença do zip para `destino`."""
+    """Copia a pasta `bin/` do FFmpeg (exe e DLLs do build shared) e a licença para `destino`."""
     with zipfile.ZipFile(zip_path) as zf, tempfile.TemporaryDirectory() as tmp:
         zf.extractall(tmp)
-        achados = {nome: next(Path(tmp).rglob(nome), None) for nome in BINARIOS}
-        faltando = [nome for nome, caminho in achados.items() if caminho is None]
+        ffmpeg_exe = next(Path(tmp).rglob("ffmpeg.exe"), None)
+        if ffmpeg_exe is None:
+            raise FfmpegError("zip sem ffmpeg.exe")
+        pasta_bin = ffmpeg_exe.parent
+        faltando = [nome for nome in BINARIOS if not (pasta_bin / nome).is_file()]
         if faltando:
             raise FfmpegError(f"zip sem {', '.join(faltando)}")
 
         if destino.exists():
             shutil.rmtree(destino)
         destino.mkdir(parents=True)
-        for nome, caminho in achados.items():
-            if caminho is not None:
-                shutil.copy2(caminho, destino / nome)
+        # O build shared depende das DLLs ao lado dos executáveis; ffplay fica de fora.
+        for arquivo in pasta_bin.iterdir():
+            if arquivo.is_file() and arquivo.name != "ffplay.exe":
+                shutil.copy2(arquivo, destino / arquivo.name)
         # A licença GPL vai junto: o instalador precisa do aviso e do código-fonte (RP-09).
         for licenca in Path(tmp).rglob("LICENSE*"):
             shutil.copy2(licenca, destino / licenca.name)

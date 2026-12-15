@@ -1,0 +1,135 @@
+name: Release
+
+# Instalador Windows (RP-01). Roda ao criar uma tag v* ou manualmente (workflow_dispatch).
+# A tag só publica um RASCUNHO de release; quem publica de verdade é o /implantar.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Build GPL shared do FFmpeg, em tag fixa. O hash é conferido antes de instalar.
+  FFMPEG_URL: https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-15-12-47/ffmpeg-N-129999-g28c10b376f-win64-gpl-shared.zip
+  FFMPEG_SHA256: 42a2eb5b633e469b5db993d4c75ab1d5434bf9d6f0dfbe8079d0f396208940af
+
+jobs:
+  build:
+    name: Instalador (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - name: Instalar dependências
+        run: make install
+        shell: bash
+
+      - name: Lint e testes
+        run: |
+          make lint
+          make test
+        shell: bash
+
+      - name: Baixar o FFmpeg (hash conferido)
+        run: python scripts/fetch-ffmpeg.py --url "$FFMPEG_URL" --sha256 "$FFMPEG_SHA256"
+        shell: bash
+
+      - name: Build do motor (PyInstaller) e do app
+        run: make build
+        shell: bash
+
+      - name: Gerar o instalador NSIS
+        run: cd app && pnpm exec electron-builder --win --x64 --publish never
+        shell: bash
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-windows
+          if-no-files-found: error
+          path: |
+            app/release/*.exe
+            app/release/*.exe.blockmap
+            app/release/latest.yml
+
+  smoke:
+    name: Smoke do instalador (Windows)
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: instalador-windows
+          path: instalador
+
+      - name: Instalar em silêncio, abrir, health check e fechar
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem instalador -Filter *.exe | Select-Object -First 1
+          Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\YouChannel'
+          if (-not (Test-Path "$dir\YouChannel.exe")) { throw "App não instalado em $dir" }
+          if (-not (Test-Path "$dir\resources\engine\youchannel_engine.exe")) { throw "Motor ausente" }
+          if (-not (Test-Path "$dir\resources\ffmpeg\ffmpeg.exe")) { throw "FFmpeg ausente" }
+
+          # Abre o app e confere que ele continua de pé.
+          $app = Start-Process -FilePath "$dir\YouChannel.exe" -PassThru
+          Start-Sleep -Seconds 15
+          if ($app.HasExited) { throw "O app fechou sozinho (código $($app.ExitCode))" }
+
+          # Health check do motor instalado (o app usa porta e token aleatórios, então o
+          # smoke sobe o mesmo executável com os seus próprios).
+          $env:YOUCHANNEL_PORT = '8799'
+          $env:YOUCHANNEL_SESSION_TOKEN = 'smoke-token'
+          $env:YOUCHANNEL_DATA_DIR = Join-Path $env:RUNNER_TEMP 'smoke-dados'
+          $motor = Start-Process -FilePath "$dir\resources\engine\youchannel_engine.exe" -PassThru
+          $status = 0
+          for ($i = 0; $i -lt 30 -and $status -ne 200; $i++) {
+            Start-Sleep -Seconds 1
+            try {
+              $r = Invoke-WebRequest -Uri 'http://127.0.0.1:8799/api/v1/health' `
+                -Headers @{ Authorization = 'Bearer smoke-token' } -UseBasicParsing
+              $status = $r.StatusCode
+            } catch { }
+          }
+          Stop-Process -Id $motor.Id -Force
+          Stop-Process -Id $app.Id -Force
+          if ($status -ne 200) { throw "Health check falhou (status $status)" }
+          Write-Host "Smoke OK: health 200"
+
+  draft-release:
+    name: Rascunho de release
+    # Só com tag v*: execução manual não publica nada.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: instalador-windows
+          path: instalador
+
+      - name: Criar o rascunho com o instalador e o latest.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" instalador/* \
+            --repo "$GITHUB_REPOSITORY" --draft --title "$GITHUB_REF_NAME" \
+            --notes "Rascunho gerado pelo CI. Revise e publique pelo /implantar."

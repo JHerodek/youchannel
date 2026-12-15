@@ -30,17 +30,23 @@ def _zip_de_teste(tmp_path: Path, com_licenca: bool = True) -> Path:
         zf.writestr("ffmpeg-build/bin/ffmpeg.exe", b"ffmpeg")
         zf.writestr("ffmpeg-build/bin/ffprobe.exe", b"ffprobe")
         zf.writestr("ffmpeg-build/bin/ffplay.exe", b"nao-usado")
+        zf.writestr("ffmpeg-build/bin/avcodec-62.dll", b"dll")
         if com_licenca:
             zf.writestr("ffmpeg-build/LICENSE.txt", b"GPL")
     return caminho
 
 
-def test_rp03_instala_so_os_binarios_e_a_licenca(tmp_path: Path) -> None:
+def test_rp03_instala_executaveis_dlls_e_licenca(tmp_path: Path) -> None:
     destino = tmp_path / "ffmpeg"
 
     ffmpeg.instalar_de_zip(_zip_de_teste(tmp_path), destino)
 
-    assert sorted(p.name for p in destino.iterdir()) == ["LICENSE.txt", "ffmpeg.exe", "ffprobe.exe"]
+    assert sorted(p.name for p in destino.iterdir()) == [
+        "LICENSE.txt",
+        "avcodec-62.dll",
+        "ffmpeg.exe",
+        "ffprobe.exe",
+    ]
     assert (destino / "ffmpeg.exe").read_bytes() == b"ffmpeg"
 
 
