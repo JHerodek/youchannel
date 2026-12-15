@@ -4,7 +4,7 @@
 ENGINE := engine
 APP := app
 
-.PHONY: install dev test lint build dist
+.PHONY: install dev api test lint build dist
 
 install:
 	cd $(ENGINE) && uv sync
@@ -13,15 +13,20 @@ install:
 dev:
 	cd $(APP) && pnpm dev
 
-test:
+# Gera o cliente do renderer a partir do OpenAPI do motor (F2-1-T03; ver api-conventions.md).
+api:
+	cd $(ENGINE) && uv run python -m youchannel_engine.openapi_export ../$(APP)/src/renderer/src/lib/api/openapi.json
+	cd $(APP) && pnpm gen:api
+
+test: api
 	cd $(ENGINE) && uv run pytest
 	cd $(APP) && pnpm test
 
-lint:
+lint: api
 	cd $(ENGINE) && uv run ruff check . && uv run ruff format --check . && uv run mypy src tests
 	cd $(APP) && pnpm lint
 
-build:
+build: api
 	cd $(ENGINE) && uv run pyinstaller --noconfirm youchannel_engine.spec
 	cd $(APP) && pnpm build
 

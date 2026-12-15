@@ -1,7 +1,7 @@
 # Plano de desenvolvimento — YouChannel
 
 ## 1. Estado do plano
-**Aprovado com a EF v1.0 em 2026-12-15; atualizado com a EF v1.1 (identidade visual) e a EF v1.2 (agenda Google e análise de comentários) em 2026-12-15.** Fonte dos requisitos: `docs/ESPECIFICACAO-FUNCIONAL.md` (quando EF e plano divergem, vale a EF). Próxima tarefa: F2-1-T03.
+**Aprovado com a EF v1.0 em 2026-12-15; atualizado com a EF v1.1 (identidade visual) e a EF v1.2 (agenda Google e análise de comentários) em 2026-12-15.** Fonte dos requisitos: `docs/ESPECIFICACAO-FUNCIONAL.md` (quando EF e plano divergem, vale a EF). Próxima tarefa: F2-2-T01.
 
 ## 2. Objetivo e escopo
 **Objetivo:** lançar o MVP de um app desktop (Windows) que recebe vídeos brutos, processa tudo localmente com IA e agenda a publicação multiplataforma, até uma release pública verificada no GitHub Releases.
@@ -157,7 +157,7 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 #### Fase 2-1 — Dados e fila
 - [~] F2-1-T01 — Modelos e migração: item, transcrição, derivado, metadados, conta (sem token), publicação, tentativa, job, configuração, horário de pico, regra de cross-posting; datas em UTC. P0. [PREENCHER]. Depende de: F1-3-T04. Requisitos: RN-09, RF-02. Arquivos: `engine/src/youchannel_engine/db/`, `engine/migrations/`. Aceite: upgrade/downgrade e `test_rn09_datas_utc`. — entregue (PR #22)
 - [~] F2-1-T02 — Fila própria em tabela: workers do motor, estados, progresso, até 5 tentativas com backoff ~1–16 min e jitter, `aguardando_quota` sem contar tentativa, recuperação de jobs interrompidos ao iniciar. P0. [PREENCHER]. Depende de: F2-1-T01. Requisitos: RF-02, RF-27, RN-06, RNF-09. Arquivos: `engine/src/youchannel_engine/jobs/`. Aceite: `test_rf02_fila_persiste`, `test_rn06_backoff_5_tentativas`, `test_rn06_quota_nao_conta`, `test_rnf09_recupera_jobs`. — entregue (PR #23)
-- [ ] F2-1-T03 — API `/api/v1/videos` (importar → 202 + job_id, listar, detalhe) e `/api/v1/jobs` (estado e progresso); cliente do renderer gerado do OpenAPI. P0. [PREENCHER]. Depende de: F2-1-T02. Requisitos: RF-01, RF-02. Arquivos: `engine/src/youchannel_engine/api/v1/`, `app/src/renderer/src/lib/api/`. Aceite: testes de integração das rotas e geração do cliente no `make build`.
+- [~] F2-1-T03 — API `/api/v1/videos` (importar → 202 + job_id, listar, detalhe) e `/api/v1/jobs` (estado e progresso); cliente do renderer gerado do OpenAPI. P0. [PREENCHER]. Depende de: F2-1-T02. Requisitos: RF-01, RF-02. Arquivos: `engine/src/youchannel_engine/api/v1/`, `app/src/renderer/src/lib/api/`. Aceite: testes de integração das rotas e geração do cliente no `make build`. — entregue (PR #24)
 #### Fase 2-2 — Processamento
 - [ ] F2-2-T01 — Importação: varredura recursiva, validação por ffprobe (com lista de argumentos e timeout), arquivos ignorados com motivo, aviso acima de 15 min ou 2 GB. P0. [PREENCHER]. Depende de: F2-1-T03. Requisitos: RF-01, RN-13, RNF-12. Arquivos: `engine/src/youchannel_engine/pipeline/importer/`. Aceite: `test_rf01_pasta_com_ignorados`, `test_rn13_sem_faixa_de_video`.
 - [ ] F2-2-T02 — Transcrição com faster-whisper (`small` padrão, idioma automático ou fixo, tempos por segmento e por palavra, GPU NVIDIA se houver), sem rede durante o job. P0. [PREENCHER]. Depende de: F2-2-T01. Requisitos: RF-03, RN-01. Arquivos: `engine/src/youchannel_engine/pipeline/transcribe/`. Aceite: `test_rf03_segmentos_e_palavras` (transcrição falsa injetada) e `test_rn01_sem_rede_na_transcricao`; teste real `@pytest.mark.slow`.
@@ -292,6 +292,8 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 | 2026-12-15 | FP-T01 | 72 tarefas pendentes (Fases 2 a 6, FC, FV): o que o `/implantar` faz agora? | Só destravar F1-3-T04: rascunho `v0.1.0` pelo `release.yml` e smoke, sem release pública; o restante do `/implantar` fica para quando o plano estiver completo |
 | 2026-12-15 | FP-T01 | `release.yml` falha na `main`: SHA-256 do zip do FFmpeg não confere (esperado `42a2eb5b…40af`, obtido `c177cc63…3730`) | O usuário conferiu na release oficial: `42a2eb5b…40af` é o SHA-256 de `ffmpeg-N-129999-g28c10b376f-win64-gpl.zip` (build estática), não do `-gpl-shared.zip`. O `release.yml` passa a baixar o `win64-gpl.zip`; isso substitui a variante shared da decisão F1-3-T02 |
 | 2026-12-15 | F2-1-T02 | RN-06: quantas execuções antes da falha definitiva? "até 5 tentativas" não bate com as cinco esperas de 1 a 16 min | 1 inicial + 5 retentativas (6 execuções), esperas de 1, 2, 4, 8 e 16 min com jitter de até 20% |
+| 2026-12-15 | F2-1-T03 | Qual ferramenta gera o cliente do renderer a partir do OpenAPI? | openapi-typescript (tipos) + openapi-fetch (cliente tipado); nenhum tipo de resposta à mão |
+| 2026-12-15 | F2-1-T03 | O job de importação nasce sem item, mas `jobs.item_id` era obrigatório (0002). Como resolver? | `item_id` opcional e coluna `payload` na migração 0003; a rota só enfileira, o worker cria os itens |
 
 ## 13. Estratégia de testes
 - **Unidade:** pytest (engine) e Vitest (app), cobertura mínima 80% em cada parte, exigida no `make test` e no CI.

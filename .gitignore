@@ -17,6 +17,9 @@ app/dist/
 app/release/
 # FFmpeg baixado no build do instalador (scripts/fetch-ffmpeg.py); nunca no git.
 app/resources/ffmpeg/
+# Cliente do renderer gerado do OpenAPI do motor (`make api`); nunca no git.
+app/src/renderer/src/lib/api/openapi.json
+app/src/renderer/src/lib/api/schema.ts
 
 # Python
 __pycache__/

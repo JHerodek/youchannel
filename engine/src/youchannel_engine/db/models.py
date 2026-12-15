@@ -169,7 +169,11 @@ class PublicationAttempt(Base):
 
 
 class Job(Base):
-    """Job da fila persistida em SQLite (RF-02, RN-06)."""
+    """Job da fila persistida em SQLite (RF-02, RN-06).
+
+    `item_id` fica nulo no job de importação, que nasce antes de existir item (F2-1-T03).
+    `payload` guarda a entrada do job (por exemplo, os caminhos a importar).
+    """
 
     __tablename__ = "jobs"
     __table_args__ = (
@@ -178,9 +182,12 @@ class Job(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    item_id: Mapped[int] = mapped_column(ForeignKey("items.id", ondelete="CASCADE"), index=True)
+    item_id: Mapped[int | None] = mapped_column(
+        ForeignKey("items.id", ondelete="CASCADE"), index=True
+    )
     kind: Mapped[str] = mapped_column(String(32))
     state: Mapped[str] = mapped_column(String(32))
+    payload: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     progress: Mapped[int] = mapped_column(Integer, default=0)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     next_run_at: Mapped[datetime | None] = mapped_column(UtcDateTime())

@@ -39,9 +39,10 @@ class ClaimedJob:
     """Job reservado por um worker para execução."""
 
     id: int
-    item_id: int
+    item_id: int | None
     kind: str
     attempts: int
+    payload: dict[str, Any] | None
 
 
 def _agora(now: datetime | None) -> datetime:
@@ -54,13 +55,20 @@ class JobQueue:
         # Reservas são serializadas dentro do processo: os workers são threads.
         self._reserva = threading.Lock()
 
-    def enqueue(self, item_id: int, kind: str, now: datetime | None = None) -> int:
+    def enqueue(
+        self,
+        item_id: int | None,
+        kind: str,
+        payload: dict[str, Any] | None = None,
+        now: datetime | None = None,
+    ) -> int:
         moment = _agora(now)
         with Session(self._engine) as session:
             job = Job(
                 item_id=item_id,
                 kind=kind,
                 state=JobState.NA_FILA,
+                payload=payload,
                 progress=0,
                 attempts=0,
                 next_run_at=moment,
@@ -96,7 +104,13 @@ class JobQueue:
                 return None
             job = session.get(Job, candidato)
             assert job is not None
-            return ClaimedJob(id=job.id, item_id=job.item_id, kind=job.kind, attempts=job.attempts)
+            return ClaimedJob(
+                id=job.id,
+                item_id=job.item_id,
+                kind=job.kind,
+                attempts=job.attempts,
+                payload=job.payload,
+            )
 
     def mark_progress(self, job_id: int, percent: int, now: datetime | None = None) -> None:
         if not 0 <= percent <= 100:
