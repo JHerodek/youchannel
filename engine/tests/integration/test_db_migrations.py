@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 from alembic import command
+from alembic.script import ScriptDirectory
 
 from youchannel_engine.db.backup import backups_dir, create_backup, prune_backups
 from youchannel_engine.db.migrate import (
@@ -22,8 +23,17 @@ from youchannel_engine.db.migrate import (
 from youchannel_engine.db.session import database_path
 
 MIGRATIONS = ENGINE_ROOT / "migrations"
-# Cabeça atual das migrações: as revisões de teste partem dela (F2-1-T01 acrescentou a 0002).
-REVISAO_ATUAL = "0002_modelos_dados"
+
+
+def _cabeca_atual() -> str:
+    # As revisões de teste partem da cabeça atual, lida das próprias migrações do projeto.
+    script = ScriptDirectory.from_config(_alembic_config(Path("unused.sqlite3"), None))
+    cabeca = script.get_current_head()
+    assert cabeca is not None
+    return cabeca
+
+
+REVISAO_ATUAL = _cabeca_atual()
 MOMENTO = datetime(2026, 12, 15, 10, 0, tzinfo=UTC)
 
 

@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from youchannel_engine.db.migrate import _alembic_config, migrate_database
 from youchannel_engine.db.models import Base, CrosspostRule, Item, Job, PeakHour
 from youchannel_engine.db.session import create_sqlite_engine, database_path
+from youchannel_engine.jobs.queue import JobQueue
 
 REVISAO_ANTERIOR = "0001_esquema_inicial"
 BRASILIA = timezone(timedelta(hours=-3))
@@ -191,3 +192,21 @@ def test_rf02_tabelas_da_fila_e_do_banco(banco: Path) -> None:
     )
 
     assert set(esperadas) <= _tabelas(banco)
+
+
+def test_rf01_downgrade_da_0003_apaga_jobs_de_importacao(banco: Path, engine: Engine) -> None:
+    JobQueue(engine).enqueue(
+        None, "importar", payload={"paths": ["/videos/a.mp4"]}, now=MOMENTO_UTC
+    )
+    config = _alembic_config(banco, None)
+
+    command.downgrade(config, "0002_modelos_dados")
+
+    with closing(sqlite3.connect(banco)) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM jobs").fetchone() == (0,)
+        colunas = {linha[1]: linha for linha in conn.execute("PRAGMA table_info(jobs)")}
+    assert "payload" not in colunas
+    assert colunas["item_id"][3] == 1  # NOT NULL de novo
+
+    command.upgrade(config, "head")
+    assert "payload" in _colunas(banco, "jobs")

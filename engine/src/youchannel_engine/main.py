@@ -25,9 +25,9 @@ def create_app(settings: Settings, handlers: Mapping[str, Handler] | None = None
     tipos: Mapping[str, Handler] = handlers if handlers is not None else {}
 
     @asynccontextmanager
-    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # Ordem: primeiro devolve os jobs interrompidos à fila, só depois sobem os workers.
-        fila = JobQueue(engine)
+        fila: JobQueue = app.state.queue
         fila.recover_interrupted()
         pool = WorkerPool(fila, tipos)
         pool.start()
@@ -48,6 +48,7 @@ def create_app(settings: Settings, handlers: Mapping[str, Handler] | None = None
     )
     app.state.settings = settings
     app.state.engine = engine
+    app.state.queue = JobQueue(engine)
     install_problem_handlers(app)
     app.include_router(api_router)
     return app

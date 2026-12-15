@@ -15,6 +15,7 @@ import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
 from youchannel_engine.jobs.queue import ClaimedJob, JobQueue
@@ -27,9 +28,10 @@ class JobContext:
     """O que o handler recebe: dados do job e um jeito de informar o progresso."""
 
     job_id: int
-    item_id: int
+    item_id: int | None
     kind: str
     attempts: int
+    payload: dict[str, Any] | None
     _queue: JobQueue
 
     def report_progress(self, percent: int) -> None:
@@ -70,6 +72,7 @@ class Worker:
             item_id=reservado.item_id,
             kind=reservado.kind,
             attempts=reservado.attempts,
+            payload=reservado.payload,
             _queue=self._queue,
         )
         try:
