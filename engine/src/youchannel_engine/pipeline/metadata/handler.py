@@ -14,6 +14,7 @@ from youchannel_engine.db.models import Item, ItemMetadata, Setting, Transcript
 from youchannel_engine.jobs.errors import TemporaryJobError
 from youchannel_engine.jobs.worker import Handler, JobContext
 from youchannel_engine.pipeline.metadata.generate import gerar_metadados
+from youchannel_engine.pipeline.metadata.limits import adjust_to_limits
 from youchannel_engine.pipeline.metadata.types import (
     NETWORKS,
     InvalidLLMOutputError,
@@ -77,7 +78,9 @@ def criar_handler_metadados(engine: Engine, client_factory: Callable[[], LLMClie
                     ItemMetadata.item_id == ctx.item_id, ItemMetadata.network.in_(redes)
                 )
             )
-            for rede, meta in resultado.items():
+            for rede, bruto in resultado.items():
+                ajuste = adjust_to_limits(rede, bruto)
+                meta = ajuste.metadata
                 session.add(
                     ItemMetadata(
                         item_id=ctx.item_id,
@@ -86,7 +89,7 @@ def criar_handler_metadados(engine: Engine, client_factory: Callable[[], LLMClie
                         description=meta.description,
                         hashtags=meta.hashtags,
                         tags=meta.tags,
-                        adjusted=False,
+                        adjusted=ajuste.adjusted,
                         created_at=datetime.now(UTC),
                     )
                 )
