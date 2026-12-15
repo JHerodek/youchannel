@@ -1,0 +1,96 @@
+"""Job `metadados`: gera os metadados das redes de destino e grava em `item_metadata` (RF-04)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import cast
+
+from sqlalchemy import Engine, delete
+from sqlalchemy.orm import Session
+
+from youchannel_engine.db.models import Item, ItemMetadata, Setting, Transcript
+from youchannel_engine.jobs.errors import TemporaryJobError
+from youchannel_engine.jobs.worker import Handler, JobContext
+from youchannel_engine.pipeline.metadata.generate import gerar_metadados
+from youchannel_engine.pipeline.metadata.types import (
+    NETWORKS,
+    InvalidLLMOutputError,
+    LLMClient,
+    Network,
+)
+
+SETTING_METADATA_LANGUAGE = "metadata_language"
+LANGUAGE_AUTO = "auto"
+
+
+def _redes_do_payload(payload: object) -> list[Network]:
+    if not isinstance(payload, dict):
+        raise ValueError("job metadados sem payload")
+    redes = payload.get("networks")
+    if not isinstance(redes, list) or not redes:
+        raise ValueError("job metadados precisa de 'networks' não vazio")
+    invalidas = [r for r in redes if r not in NETWORKS]
+    if invalidas:
+        raise ValueError(f"redes desconhecidas: {invalidas}")
+    return cast(list[Network], list(dict.fromkeys(redes)))
+
+
+def _idioma(engine: Engine, idioma_da_transcricao: str) -> str:
+    with Session(engine) as session:
+        setting = session.get(Setting, SETTING_METADATA_LANGUAGE)
+    if setting is None or setting.value in ("", LANGUAGE_AUTO):
+        return idioma_da_transcricao
+    return setting.value
+
+
+def criar_handler_metadados(engine: Engine, client_factory: Callable[[], LLMClient]) -> Handler:
+    """`client_factory` entrega o cliente do LLM já com a chave; a chave nunca vai ao payload."""
+
+    def metadados(ctx: JobContext) -> None:
+        if ctx.item_id is None:
+            raise ValueError("job metadados sem item")
+        redes = _redes_do_payload(ctx.payload)
+        with Session(engine) as session:
+            item = session.get(Item, ctx.item_id)
+            if item is None:
+                raise LookupError(f"item {ctx.item_id} não existe")
+            transcricao = session.query(Transcript).filter_by(item_id=ctx.item_id).one_or_none()
+            if transcricao is None:
+                raise ValueError("item sem transcrição: transcreva antes")
+            titulo_original = Path(item.source_path).name
+            texto = transcricao.text
+            idioma_base = transcricao.language
+        idioma = _idioma(engine, idioma_base)
+        ctx.report_progress(10)
+        # Sem sessão aberta durante a chamada ao LLM: ela pode demorar.
+        try:
+            resultado = gerar_metadados(client_factory(), redes, idioma, titulo_original, texto)
+        except InvalidLLMOutputError as erro:
+            raise TemporaryJobError(str(erro)) from erro
+        ctx.report_progress(90)
+        with Session(engine) as session:
+            # Idempotente: uma retentativa substitui os metadados anteriores das mesmas redes.
+            session.execute(
+                delete(ItemMetadata).where(
+                    ItemMetadata.item_id == ctx.item_id, ItemMetadata.network.in_(redes)
+                )
+            )
+            for rede, meta in resultado.items():
+                session.add(
+                    ItemMetadata(
+                        item_id=ctx.item_id,
+                        network=rede,
+                        title=meta.title,
+                        description=meta.description,
+                        hashtags=meta.hashtags,
+                        tags=meta.tags,
+                        adjusted=False,
+                        created_at=datetime.now(UTC),
+                    )
+                )
+            session.commit()
+        ctx.set_result({"networks": redes, "language": idioma})
+
+    return metadados

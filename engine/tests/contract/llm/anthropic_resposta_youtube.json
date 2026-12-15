@@ -1,0 +1,14 @@
+{
+  "id": "msg_gravado_0001",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-sonnet-5-5",
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"title\": \"Como montar um servidor caseiro em 10 minutos\", \"description\": \"Neste vídeo mostro o passo a passo para montar um servidor caseiro.\", \"hashtags\": [\"#servidor\", \"#linux\"], \"tags\": [\"servidor caseiro\", \"linux\"]}"
+    }
+  ],
+  "stop_reason": "end_turn",
+  "usage": {"input_tokens": 120, "output_tokens": 80}
+}
