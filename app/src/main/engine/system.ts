@@ -4,8 +4,14 @@ import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:net'
 import type { EngineDeps, EngineProcess } from './lifecycle'
+import { type EngineLocation, engineLaunchSpec } from './launch'
 
-export function createSystemEngineDeps(engineDir: string): EngineDeps {
+export type RegistrarSaidaMotor = (linha: string, segredos: readonly string[]) => void
+
+export function createSystemEngineDeps(
+  location: EngineLocation,
+  registrarSaida: RegistrarSaidaMotor,
+): EngineDeps {
   return {
     findFreePort: () =>
       new Promise<number>((resolve, reject) => {
@@ -21,15 +27,18 @@ export function createSystemEngineDeps(engineDir: string): EngineDeps {
     createToken: () => randomBytes(32).toString('base64url'),
 
     spawnEngine: ({ port, token }): EngineProcess => {
-      const child = spawn('uv', ['run', 'python', '-m', 'youchannel_engine'], {
-        cwd: engineDir,
-        env: { ...process.env, YOUCHANNEL_PORT: String(port), YOUCHANNEL_SESSION_TOKEN: token },
+      const launch = engineLaunchSpec(location, port, token, process.env)
+      const child = spawn(launch.command, [...launch.args], {
+        cwd: launch.cwd,
+        env: launch.env,
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
       })
-      // Drena a saída do motor; os logs em arquivo chegam com F1-2-T03.
+      // A saída do motor vai para o log do app; o token de sessão é redigido ali.
       child.stdout.on('data', () => undefined)
-      child.stderr.on('data', (chunk: Buffer) => console.error(chunk.toString().trimEnd()))
+      child.stderr.on('data', (chunk: Buffer) =>
+        registrarSaida(chunk.toString().trimEnd(), [token]),
+      )
 
       const listeners: Array<(code: number | null) => void> = []
       const notify = (code: number | null): void => {

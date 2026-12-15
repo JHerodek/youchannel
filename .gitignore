@@ -15,6 +15,8 @@ node_modules/
 app/out/
 app/dist/
 app/release/
+# FFmpeg baixado no build do instalador (scripts/fetch-ffmpeg.py); nunca no git.
+app/resources/ffmpeg/
 
 # Python
 __pycache__/

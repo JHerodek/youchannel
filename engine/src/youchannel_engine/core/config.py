@@ -4,29 +4,45 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from pathlib import Path
 
 HOST = "127.0.0.1"
 ENV_PORT = "YOUCHANNEL_PORT"
 ENV_SESSION_TOKEN = "YOUCHANNEL_SESSION_TOKEN"
+ENV_DATA_DIR = "YOUCHANNEL_DATA_DIR"
+APP_DIR_NAME = "YouChannel"
 
 
 class ConfigError(ValueError):
     """Configuração de inicialização inválida."""
 
 
+def default_data_dir(environ: Mapping[str, str] | None = None) -> Path:
+    """Diretório de dados da instalação: `%APPDATA%/YouChannel` no Windows (RP-04, RP-05)."""
+    env = os.environ if environ is None else environ
+    appdata = env.get("APPDATA", "")
+    if appdata:
+        return Path(appdata) / APP_DIR_NAME
+    # Fora do Windows (desenvolvimento e CI Linux) usa a convenção XDG.
+    return Path.home() / ".local" / "share" / APP_DIR_NAME
+
+
 @dataclass(frozen=True, slots=True)
 class Settings:
-    """Porta e token de sessão. O host é sempre 127.0.0.1 e não é configurável."""
+    """Porta, token de sessão e diretório de dados. O host é sempre 127.0.0.1."""
 
     port: int
     session_token: str
+    data_dir: Path = field(default_factory=default_data_dir)
 
     def __post_init__(self) -> None:
         if not 1 <= self.port <= 65535:
             raise ConfigError(f"{ENV_PORT} must be between 1 and 65535, got {self.port}")
         if not self.session_token:
             raise ConfigError(f"{ENV_SESSION_TOKEN} must not be empty")
+        if not self.data_dir.is_absolute():
+            raise ConfigError(f"{ENV_DATA_DIR} must be an absolute path, got {self.data_dir}")
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Settings:
@@ -36,4 +52,6 @@ class Settings:
             port = int(raw_port)
         except ValueError as exc:
             raise ConfigError(f"{ENV_PORT} must be an integer, got {raw_port!r}") from exc
-        return cls(port=port, session_token=env.get(ENV_SESSION_TOKEN, ""))
+        raw_dir = env.get(ENV_DATA_DIR, "")
+        data_dir = Path(raw_dir) if raw_dir else default_data_dir(env)
+        return cls(port=port, session_token=env.get(ENV_SESSION_TOKEN, ""), data_dir=data_dir)

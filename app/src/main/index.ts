@@ -1,10 +1,11 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { join } from 'node:path'
 import { IPC_CHANNELS } from '../shared/ipc'
 import { type EngineHandle, startEngine } from './engine/lifecycle'
 import { EngineStatusStore } from './engine/status'
 import { createSystemEngineDeps } from './engine/system'
-import { registerEngineHandlers, registerIpcHandlers } from './ipc'
+import { AppLog, pastaDeLogs } from './logging/app-log'
+import { registerEngineHandlers, registerIpcHandlers, registerLogsHandlers } from './ipc'
 import { TEXTOS_MAIN } from './textos'
 import { buildSecureWebPreferences } from './window-options'
 
@@ -29,14 +30,22 @@ function createWindow(): void {
   }
 }
 
-async function startMotor(): Promise<void> {
-  // Em dev, o app fica em app/ e o motor em ../engine; o empacotamento muda isso em F1-3-T01.
-  const engineDir = join(app.getAppPath(), '..', 'engine')
+async function startMotor(logs: AppLog): Promise<void> {
   try {
-    engine = await startEngine(createSystemEngineDeps(engineDir))
+    engine = await startEngine(
+      createSystemEngineDeps(
+        {
+          isPackaged: app.isPackaged,
+          devEngineDir: join(app.getAppPath(), '..', 'engine'),
+          resourcesPath: process.resourcesPath,
+        },
+        (linha, segredos) => logs.escrever('erro', `motor: ${linha}`, segredos),
+      ),
+    )
     engineStatus.set({ state: 'ready' })
   } catch (error) {
     console.error(error)
+    logs.escrever('erro', `falha ao iniciar o motor: ${String(error)}`)
     engineStatus.set({ state: 'failed' })
     dialog.showErrorBox(TEXTOS_MAIN.motorFalhouTitulo, TEXTOS_MAIN.motorFalhouMensagem)
   }
@@ -49,10 +58,16 @@ engineStatus.subscribe((status) => {
 })
 
 void app.whenReady().then(() => {
+  const logs = new AppLog(pastaDeLogs(app.getPath('appData')))
+  logs.escrever('info', `app ${app.getVersion()} iniciado`)
   registerIpcHandlers(ipcMain, () => app.getVersion())
   registerEngineHandlers(ipcMain, () => engineStatus.get())
+  registerLogsHandlers(ipcMain, async () => {
+    const erro = await shell.openPath(pastaDeLogs(app.getPath('appData')))
+    if (erro) throw new Error(erro)
+  })
   createWindow()
-  void startMotor()
+  void startMotor(logs)
 })
 
 app.on('window-all-closed', () => {
