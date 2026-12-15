@@ -1,0 +1,40 @@
+# Claude Code (pessoal)
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Segredos
+.env
+.env.*
+!.env.example
+
+# Node / Electron
+node_modules/
+app/out/
+app/dist/
+app/release/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+engine/build/
+engine/dist/
+
+# Dados locais e mídia (nunca no git)
+*.sqlite
+*.sqlite3
+*.db
+media/
+storage/
+
+# SO / editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
