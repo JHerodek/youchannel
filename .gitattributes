@@ -1,0 +1,8 @@
+# Fim de linha LF em todo o repositório. No Windows o checkout converteria para CRLF
+# e o Prettier (endOfLine: lf) reprovaria todos os arquivos do app.
+* text=auto eol=lf
+
+# Binários: nunca converter.
+*.ico binary
+*.png binary
+*.webp binary
