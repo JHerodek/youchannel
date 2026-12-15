@@ -29,6 +29,10 @@ jobs:
           cache: pnpm
           cache-dependency-path: app/pnpm-lock.yaml
 
+      # Os testes de importação geram e leem mídia sintética com ffmpeg e ffprobe (F2-2-T01).
+      - name: Instalar FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
       - name: Instalar dependências
         run: make install
 
