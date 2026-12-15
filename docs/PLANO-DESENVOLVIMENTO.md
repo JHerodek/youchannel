@@ -1,7 +1,7 @@
 # Plano de desenvolvimento — YouChannel
 
 ## 1. Estado do plano
-**Aprovado com a EF v1.0 em 2026-12-15.** Fonte dos requisitos: `docs/ESPECIFICACAO-FUNCIONAL.md` (quando EF e plano divergem, vale a EF). Próxima tarefa: F1-1-T01.
+**Aprovado com a EF v1.0 em 2026-12-15.** Fonte dos requisitos: `docs/ESPECIFICACAO-FUNCIONAL.md` (quando EF e plano divergem, vale a EF). Próxima tarefa: F1-1-T02.
 
 ## 2. Objetivo e escopo
 **Objetivo:** lançar o MVP de um app desktop (Windows) que recebe vídeos brutos, processa tudo localmente com IA e agenda a publicação multiplataforma, até uma release pública verificada no GitHub Releases.
@@ -121,17 +121,17 @@ flowchart LR
 ```
 
 ## 7. Fase 0: Especificação (`executor: especificar`)
-- [~] F0-T01 — Levantar o que já se sabe e escrever o rascunho da EF. Requisitos: todos. Arquivos: `docs/ESPECIFICACAO-FUNCIONAL.md`. Aceite: EF no modelo de `.claude/skills/especificar/ef-template.md`, todo RF com critério Dado/Quando/Então. — entregue (PR #1)
-- [~] F0-T02 — Resolver as questões em aberto (incl. as decisões em aberto da seção 5). Depende de F0-T01. Aceite: nenhuma `EF-Qnn` sem resposta que impeça a Fase 1. — entregue (PR #1)
-- [~] F0-T03 — Definir fases, subfases e rastreabilidade. Depende de F0-T02. Aceite: todo RF P0/P1 com tarefa; toda tarefa com requisito ou "fundação". — entregue (PR #1)
-- [~] F0-T04 — Aprovar a EF e o plano. Depende de F0-T03. Aceite: EF "Aprovada" v1.0 e plano "Aprovado com a EF v1.0". — entregue (PR #1)
+- [x] F0-T01 — Levantar o que já se sabe e escrever o rascunho da EF. Requisitos: todos. Arquivos: `docs/ESPECIFICACAO-FUNCIONAL.md`. Aceite: EF no modelo de `.claude/skills/especificar/ef-template.md`, todo RF com critério Dado/Quando/Então. — concluída (PR #1, merge em 2026-12-15; chegou à main pelo PR #2)
+- [x] F0-T02 — Resolver as questões em aberto (incl. as decisões em aberto da seção 5). Depende de F0-T01. Aceite: nenhuma `EF-Qnn` sem resposta que impeça a Fase 1. — concluída (PR #1, merge em 2026-12-15; chegou à main pelo PR #2)
+- [x] F0-T03 — Definir fases, subfases e rastreabilidade. Depende de F0-T02. Aceite: todo RF P0/P1 com tarefa; toda tarefa com requisito ou "fundação". — concluída (PR #1, merge em 2026-12-15; chegou à main pelo PR #2)
+- [x] F0-T04 — Aprovar a EF e o plano. Depende de F0-T03. Aceite: EF "Aprovada" v1.0 e plano "Aprovado com a EF v1.0". — concluída (PR #1, merge em 2026-12-15; chegou à main pelo PR #2)
 
 ## 8. Backlog por fase e subfase
 Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativa. Depende de: <IDs>. Requisitos: <IDs ou fundação>. Arquivos: <caminhos>. Aceite: <comando ou teste>.` Estimativas `[PREENCHER]` (sem prazo do usuário). Tarefas que tocam APIs de redes ou do LLM têm aceite só com testes de contrato (respostas gravadas), nunca publicação real.
 
 ### Fase 1 — Fundação de produção (`executor: /executar-plano`)
 #### Fase 1-1 — Estrutura e qualidade
-- [ ] F1-1-T01 — Criar o esqueleto do monorepo conforme `.claude/rules/project-structure.md`, o `Makefile` (install, dev, test, lint, build, dist) e o `.env.example` só com nomes. P0. [PREENCHER]. Depende de: F0-T04. Requisitos: fundação. Arquivos: `Makefile`, `.env.example`, `app/`, `engine/`, `.gitignore`. Aceite: `make install` roda sem erro na nuvem Linux.
+- [~] F1-1-T01 — Criar o esqueleto do monorepo conforme `.claude/rules/project-structure.md`, o `Makefile` (install, dev, test, lint, build, dist) e o `.env.example` só com nomes. P0. [PREENCHER]. Depende de: F0-T04. Requisitos: fundação. Arquivos: `Makefile`, `.env.example`, `app/`, `engine/`, `.gitignore`. Aceite: `make install` roda sem erro na nuvem Linux. — entregue (PR a abrir)
 - [ ] F1-1-T02 — Motor mínimo: pacote `youchannel_engine` (uv, src layout), FastAPI só em `127.0.0.1` com porta e token de sessão recebidos na inicialização, `GET /api/v1/health`, erros RFC 9457. P0. [PREENCHER]. Depende de: F1-1-T01. Requisitos: RNF-06, RP-06. Arquivos: `engine/pyproject.toml`, `engine/src/youchannel_engine/main.py`, `core/`, `api/v1/`. Aceite: `uv run pytest` com `test_rp06_health_ok` e `test_rnf06_sem_token_401`.
 - [ ] F1-1-T03 — App mínimo: electron-vite + React + TS + Tailwind, `contextIsolation`, `sandbox`, sem `nodeIntegration`, um canal IPC tipado em `app/src/shared/` com validação no main, textos da interface centralizados em pt-BR. P0. [PREENCHER]. Depende de: F1-1-T01. Requisitos: RNF-06, RNF-11. Arquivos: `app/`. Aceite: `pnpm test` com teste da validação do canal IPC e das flags de segurança.
 - [ ] F1-1-T04 — Lint, formatação, tipos e cobertura mínima de 80% nas duas partes (ruff, mypy --strict, pytest-cov; ESLint, Prettier, tsc, Vitest coverage). P0. [PREENCHER]. Depende de: F1-1-T02, F1-1-T03. Requisitos: RNF-10. Arquivos: `engine/pyproject.toml`, `app/eslint.config.*`, `app/.prettierrc`, `app/vitest.config.ts`. Aceite: `make lint` e `make test` verdes; cobertura abaixo de 80% falha.
@@ -248,6 +248,7 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 | 2026-12-15 | F0-T04 | Aprovar EF e plano | Aprovados (EF v1.0) |
 | 2026-12-15 | F0-T04 | `main` não existe no remoto; onde abrir o PR da EF? | PR empilhado sobre `chore/setup-claude-code`; a base muda para `main` quando ela for criada |
 | 2026-12-15 | F0-T04 | `main` criada no setup; como levá-la à EF v1.0? | PR `chore/setup-claude-code` → `main` com merge feito pelo Claude, exceção pedida pelo usuário à regra "merge só pelo /implantar" |
+| 2026-12-15 | F1-1-T01 | Branches: uma por tarefa (`feat/<ID>-<slug>`, PRs empilhados) ou só a designada `claude/compassionate-clarke-ls9r6x`? | Uma branch por tarefa, PRs empilhados sobre `main` e sobre o anterior |
 
 ## 13. Estratégia de testes
 - **Unidade:** pytest (engine) e Vitest (app), cobertura mínima 80% em cada parte, exigida no `make test` e no CI.

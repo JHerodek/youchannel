@@ -1,0 +1,6 @@
+{
+  "name": "youchannel",
+  "version": "0.1.0",
+  "description": "YouChannel: app desktop (Electron) de publicação de vídeos curtos e longos",
+  "private": true
+}
