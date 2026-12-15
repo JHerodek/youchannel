@@ -9,10 +9,12 @@
     "build": "electron-vite build",
     "test": "vitest run --coverage",
     "typecheck": "tsc --noEmit",
+    "e2e": "electron-vite build && playwright test",
     "lint": "eslint . && prettier --check . && tsc --noEmit"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^24.0.0",

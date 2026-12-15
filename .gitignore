@@ -9,6 +9,8 @@ CLAUDE.local.md
 
 # Node / Electron
 app/coverage/
+app/test-results/
+app/playwright-report/
 node_modules/
 app/out/
 app/dist/
