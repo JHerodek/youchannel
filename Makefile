@@ -1,5 +1,5 @@
 # Comandos únicos do projeto (ver CLAUDE.md e .claude/rules/project-structure.md).
-# Alvos ainda sem implementação imprimem o task que os completa e não falham.
+# Alvos ainda sem implementação imprimem a tarefa que os completa e não falham.
 
 ENGINE := engine
 APP := app
@@ -14,10 +14,12 @@ dev:
 	@echo "make dev: pendente (F1-2-T01)"
 
 test:
-	@echo "make test: pendente (F1-1-T04)"
+	cd $(ENGINE) && uv run pytest
+	cd $(APP) && pnpm test
 
 lint:
-	@echo "make lint: pendente (F1-1-T04)"
+	cd $(ENGINE) && uv run ruff check . && uv run ruff format --check . && uv run mypy src tests
+	cd $(APP) && pnpm lint
 
 build:
 	@echo "make build: pendente (F1-3-T01)"
