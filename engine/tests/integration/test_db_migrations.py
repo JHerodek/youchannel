@@ -22,7 +22,8 @@ from youchannel_engine.db.migrate import (
 from youchannel_engine.db.session import database_path
 
 MIGRATIONS = ENGINE_ROOT / "migrations"
-REVISAO_INICIAL = "0001_esquema_inicial"
+# Cabeça atual das migrações: as revisões de teste partem dela (F2-1-T01 acrescentou a 0002).
+REVISAO_ATUAL = "0002_modelos_dados"
 MOMENTO = datetime(2026, 12, 15, 10, 0, tzinfo=UTC)
 
 
@@ -57,7 +58,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "{nome}"
-down_revision = "{REVISAO_INICIAL}"
+down_revision = "{REVISAO_ATUAL}"
 branch_labels = None
 depends_on = None
 
@@ -98,7 +99,7 @@ def test_rp04_backup_antes_de_migrar(tmp_path: Path) -> None:
     assert len(copias) == 1
     assert "v0.1.0" in copias[0].name
     assert "20261215" in copias[0].name
-    assert _revisao(copias[0]) == REVISAO_INICIAL
+    assert _revisao(copias[0]) == REVISAO_ATUAL
     assert "teste" not in _tabelas(copias[0])
     assert _revisao(db) == "0002_teste"
     assert "teste" in _tabelas(db)
@@ -117,7 +118,7 @@ def test_rp04_restaura_em_falha(tmp_path: Path) -> None:
             now=MOMENTO,
         )
 
-    assert _revisao(db) == REVISAO_INICIAL
+    assert _revisao(db) == REVISAO_ATUAL
     assert "falha" not in _tabelas(db)
     assert _consulta(db, "SELECT valor FROM meta WHERE chave = 'marca'") == [("antes",)]
 
@@ -158,4 +159,4 @@ def test_rp04_upgrade_e_downgrade_da_inicial(tmp_path: Path) -> None:
 
     command.upgrade(config, "head")
     assert "meta" in _tabelas(db)
-    assert _revisao(db) == REVISAO_INICIAL
+    assert _revisao(db) == REVISAO_ATUAL

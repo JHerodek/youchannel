@@ -1,7 +1,7 @@
 # Plano de desenvolvimento — YouChannel
 
 ## 1. Estado do plano
-**Aprovado com a EF v1.0 em 2026-12-15; atualizado com a EF v1.1 (identidade visual) e a EF v1.2 (agenda Google e análise de comentários) em 2026-12-15.** Fonte dos requisitos: `docs/ESPECIFICACAO-FUNCIONAL.md` (quando EF e plano divergem, vale a EF). Próxima tarefa: F2-1-T01.
+**Aprovado com a EF v1.0 em 2026-12-15; atualizado com a EF v1.1 (identidade visual) e a EF v1.2 (agenda Google e análise de comentários) em 2026-12-15.** Fonte dos requisitos: `docs/ESPECIFICACAO-FUNCIONAL.md` (quando EF e plano divergem, vale a EF). Próxima tarefa: F2-1-T02.
 
 ## 2. Objetivo e escopo
 **Objetivo:** lançar o MVP de um app desktop (Windows) que recebe vídeos brutos, processa tudo localmente com IA e agenda a publicação multiplataforma, até uma release pública verificada no GitHub Releases.
@@ -155,7 +155,7 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 
 ### Fase 2 — Núcleo: do vídeo ao YouTube (`executor: /executar-plano`)
 #### Fase 2-1 — Dados e fila
-- [ ] F2-1-T01 — Modelos e migração: item, transcrição, derivado, metadados, conta (sem token), publicação, tentativa, job, configuração, horário de pico, regra de cross-posting; datas em UTC. P0. [PREENCHER]. Depende de: F1-3-T04. Requisitos: RN-09, RF-02. Arquivos: `engine/src/youchannel_engine/db/`, `engine/migrations/`. Aceite: upgrade/downgrade e `test_rn09_datas_utc`.
+- [~] F2-1-T01 — Modelos e migração: item, transcrição, derivado, metadados, conta (sem token), publicação, tentativa, job, configuração, horário de pico, regra de cross-posting; datas em UTC. P0. [PREENCHER]. Depende de: F1-3-T04. Requisitos: RN-09, RF-02. Arquivos: `engine/src/youchannel_engine/db/`, `engine/migrations/`. Aceite: upgrade/downgrade e `test_rn09_datas_utc`. — entregue (PR a abrir)
 - [ ] F2-1-T02 — Fila própria em tabela: workers do motor, estados, progresso, até 5 tentativas com backoff ~1–16 min e jitter, `aguardando_quota` sem contar tentativa, recuperação de jobs interrompidos ao iniciar. P0. [PREENCHER]. Depende de: F2-1-T01. Requisitos: RF-02, RF-27, RN-06, RNF-09. Arquivos: `engine/src/youchannel_engine/jobs/`. Aceite: `test_rf02_fila_persiste`, `test_rn06_backoff_5_tentativas`, `test_rn06_quota_nao_conta`, `test_rnf09_recupera_jobs`.
 - [ ] F2-1-T03 — API `/api/v1/videos` (importar → 202 + job_id, listar, detalhe) e `/api/v1/jobs` (estado e progresso); cliente do renderer gerado do OpenAPI. P0. [PREENCHER]. Depende de: F2-1-T02. Requisitos: RF-01, RF-02. Arquivos: `engine/src/youchannel_engine/api/v1/`, `app/src/renderer/src/lib/api/`. Aceite: testes de integração das rotas e geração do cliente no `make build`.
 #### Fase 2-2 — Processamento
