@@ -18,6 +18,8 @@ from youchannel_engine.db.session import create_sqlite_engine, database_path
 from youchannel_engine.jobs.queue import JobQueue
 from youchannel_engine.jobs.worker import Handler, WorkerPool
 from youchannel_engine.pipeline.importer.handler import criar_handler_importar
+from youchannel_engine.pipeline.transcribe.handler import criar_handler_transcrever
+from youchannel_engine.pipeline.transcribe.whisper import MODELS_DIRNAME, make_whisper_transcriber
 
 
 def create_app(settings: Settings, handlers: Mapping[str, Handler] | None = None) -> FastAPI:
@@ -25,6 +27,9 @@ def create_app(settings: Settings, handlers: Mapping[str, Handler] | None = None
     engine = create_sqlite_engine(database_path(settings.data_dir))
     tipos: dict[str, Handler] = {
         "importar": criar_handler_importar(engine, ffprobe=settings.ffprobe),
+        "transcrever": criar_handler_transcrever(
+            engine, make_whisper_transcriber(settings.data_dir / MODELS_DIRNAME)
+        ),
         **(handlers or {}),
     }
 

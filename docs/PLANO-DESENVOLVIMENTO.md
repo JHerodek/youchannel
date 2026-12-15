@@ -1,7 +1,7 @@
 # Plano de desenvolvimento — YouChannel
 
 ## 1. Estado do plano
-**Aprovado com a EF v1.0 em 2026-12-15; atualizado com a EF v1.1 (identidade visual) e a EF v1.2 (agenda Google e análise de comentários) em 2026-12-15.** Fonte dos requisitos: `docs/ESPECIFICACAO-FUNCIONAL.md` (quando EF e plano divergem, vale a EF). Próxima tarefa: F2-2-T02.
+**Aprovado com a EF v1.0 em 2026-12-15; atualizado com a EF v1.1 (identidade visual) e a EF v1.2 (agenda Google e análise de comentários) em 2026-12-15.** Fonte dos requisitos: `docs/ESPECIFICACAO-FUNCIONAL.md` (quando EF e plano divergem, vale a EF). Próxima tarefa: F2-2-T04 (a F2-2-T03 mede no runner Windows e depende do CI).
 
 ## 2. Objetivo e escopo
 **Objetivo:** lançar o MVP de um app desktop (Windows) que recebe vídeos brutos, processa tudo localmente com IA e agenda a publicação multiplataforma, até uma release pública verificada no GitHub Releases.
@@ -160,7 +160,7 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 - [~] F2-1-T03 — API `/api/v1/videos` (importar → 202 + job_id, listar, detalhe) e `/api/v1/jobs` (estado e progresso); cliente do renderer gerado do OpenAPI. P0. [PREENCHER]. Depende de: F2-1-T02. Requisitos: RF-01, RF-02. Arquivos: `engine/src/youchannel_engine/api/v1/`, `app/src/renderer/src/lib/api/`. Aceite: testes de integração das rotas e geração do cliente no `make build`. — entregue (PR #24)
 #### Fase 2-2 — Processamento
 - [~] F2-2-T01 — Importação: varredura recursiva, validação por ffprobe (com lista de argumentos e timeout), arquivos ignorados com motivo, aviso acima de 15 min ou 2 GB. P0. [PREENCHER]. Depende de: F2-1-T03. Requisitos: RF-01, RN-13, RNF-12. Arquivos: `engine/src/youchannel_engine/pipeline/importer/`. Aceite: `test_rf01_pasta_com_ignorados`, `test_rn13_sem_faixa_de_video`. — entregue (PR #25)
-- [ ] F2-2-T02 — Transcrição com faster-whisper (`small` padrão, idioma automático ou fixo, tempos por segmento e por palavra, GPU NVIDIA se houver), sem rede durante o job. P0. [PREENCHER]. Depende de: F2-2-T01. Requisitos: RF-03, RN-01. Arquivos: `engine/src/youchannel_engine/pipeline/transcribe/`. Aceite: `test_rf03_segmentos_e_palavras` (transcrição falsa injetada) e `test_rn01_sem_rede_na_transcricao`; teste real `@pytest.mark.slow`.
+- [~] F2-2-T02 — Transcrição com faster-whisper (`small` padrão, idioma automático ou fixo, tempos por segmento e por palavra, GPU NVIDIA se houver), sem rede durante o job. P0. [PREENCHER]. Depende de: F2-2-T01. Requisitos: RF-03, RN-01. Arquivos: `engine/src/youchannel_engine/pipeline/transcribe/`. Aceite: `test_rf03_segmentos_e_palavras` (transcrição falsa injetada) e `test_rn01_sem_rede_na_transcricao`; teste real `@pytest.mark.slow`. — entregue (PR #26)
 - [ ] F2-2-T03 — Medir a transcrição no hardware mínimo de referência (runner Windows, CPU) com vídeo sintético de fala e registrar o resultado contra a meta RNF-04. P1. [PREENCHER]. Depende de: F2-2-T02. Requisitos: RNF-04. Arquivos: `engine/tests/perf/`, `docs/INTEGRACOES.md` (seção de medições). Aceite: medição registrada; se > 1×, a tarefa para e pede `/especificar mudanca`.
 - [ ] F2-2-T04 — Interface do adaptador de LLM e adaptador Anthropic Claude: prompt por rede, saída JSON validada, só texto no corpo, idioma da transcrição ou o configurado. P0. [PREENCHER]. Depende de: F2-2-T02. Requisitos: RF-04, RN-02, RN-14, RNF-07. Arquivos: `engine/src/youchannel_engine/pipeline/metadata/`, `engine/tests/contract/llm/`. Aceite: `test_rf04_metadados_por_rede`, `test_rn02_so_texto_ao_llm` (contrato com resposta gravada).
 - [ ] F2-2-T05 — Limites de metadados por rede (RN-04) com valores da doc oficial registrados em `docs/INTEGRACOES.md`; ajuste automático marcado para a revisão. P0. [PREENCHER]. Depende de: F2-2-T04, F2-3-T01. Requisitos: RN-04, RF-04. Arquivos: `engine/src/youchannel_engine/pipeline/metadata/limits.py`. Aceite: `test_rn04_ajuste_de_limites` por rede com valores citados.
@@ -295,6 +295,7 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 | 2026-12-15 | F2-1-T03 | Qual ferramenta gera o cliente do renderer a partir do OpenAPI? | openapi-typescript (tipos) + openapi-fetch (cliente tipado); nenhum tipo de resposta à mão |
 | 2026-12-15 | F2-1-T03 | O job de importação nasce sem item, mas `jobs.item_id` era obrigatório (0002). Como resolver? | `item_id` opcional e coluna `payload` na migração 0003; a rota só enfileira, o worker cria os itens |
 | 2026-12-15 | F2-2-T01 | Onde guardar os arquivos ignorados (com motivo) e os avisos de 15 min e 2 GB, para a tela de ignorados? | Colunas novas na migração 0004: `jobs.result` (JSON, com os ignorados) e `items.warnings` (JSON) |
+| 2026-12-15 | F2-2-T02 | Como o modelo do Whisper (`small`, ~470 MB) chega à máquina, já que a RN-01 proíbe rede no job? | Baixar na primeira vez, com consentimento do usuário nas Configurações; o job só lê o modelo do disco |
 
 ## 13. Estratégia de testes
 - **Unidade:** pytest (engine) e Vitest (app), cobertura mínima 80% em cada parte, exigida no `make test` e no CI.
@@ -349,4 +350,6 @@ Sem prazo fixo definido pelo usuário.
 4. Para as tarefas de verificação de documentação (F2-3-T01, F3-1-T01, F5-T01, F5-T02), liberar na rede do ambiente: developers.google.com, developers.facebook.com, developers.tiktok.com, learn.microsoft.com.
 
 ## Sugestões fora do escopo
-(vazio)
+- F2-2-T02: o download do modelo do Whisper (com consentimento, tamanho e fonte) ainda não existe; entra na tela de Configurações (F2-4-T04). Até lá, o job `transcrever` falha com "Baixe-o nas Configurações".
+- F2-2-T02: nada enfileira o job `transcrever` depois da importação; falta a orquestração das etapas por item.
+- F2-2-T02: conferir no build Windows se o PyInstaller precisa de `hiddenimports` para `faster_whisper` e `ctranslate2` (não verificável no Linux).
