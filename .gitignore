@@ -8,6 +8,7 @@ CLAUDE.local.md
 !.env.example
 
 # Node / Electron
+app/coverage/
 node_modules/
 app/out/
 app/dist/
