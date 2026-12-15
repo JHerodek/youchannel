@@ -52,7 +52,7 @@ def instalar_de_zip(zip_path: Path, destino: Path) -> None:
         for arquivo in pasta_bin.iterdir():
             if arquivo.is_file() and arquivo.name != "ffplay.exe":
                 shutil.copy2(arquivo, destino / arquivo.name)
-        # A licença GPL vai junto: o instalador precisa do aviso e do código-fonte (RP-09).
+        # A licença GPL vai junto: o README traz o aviso e o link do código-fonte (F1-3-T04).
         for licenca in Path(tmp).rglob("LICENSE*"):
             shutil.copy2(licenca, destino / licenca.name)
             break
