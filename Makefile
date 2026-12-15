@@ -1,5 +1,5 @@
 # Comandos únicos do projeto (ver CLAUDE.md e .claude/rules/project-structure.md).
-# Alvos ainda sem implementação imprimem a tarefa que os completa e não falham.
+# `make dist` ainda é um alvo vazio: o instalador é gerado só no CI Windows (F1-3-T02).
 
 ENGINE := engine
 APP := app
@@ -22,7 +22,8 @@ lint:
 	cd $(APP) && pnpm lint
 
 build:
-	@echo "make build: pendente (F1-3-T01)"
+	cd $(ENGINE) && uv run pyinstaller --noconfirm youchannel_engine.spec
+	cd $(APP) && pnpm build
 
 dist:
 	@echo "make dist: só no CI Windows (F1-3-T02)"

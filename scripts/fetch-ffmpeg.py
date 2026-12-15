@@ -1,0 +1,86 @@
+"""Baixa o FFmpeg (build Windows) para app/resources/ffmpeg, fora do git (RP-03).
+
+Uso (no CI Windows, em F1-3-T02):
+    python scripts/fetch-ffmpeg.py --url <url-do-zip> --sha256 <hash-fixado>
+
+A URL e o hash ficam fixados no release.yml. Sem o hash, o script não instala nada:
+um zip não verificado não entra no instalador.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import shutil
+import sys
+import tempfile
+import urllib.request
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DESTINO_PADRAO = ROOT / "app" / "resources" / "ffmpeg"
+BINARIOS = ("ffmpeg.exe", "ffprobe.exe")
+
+
+class FfmpegError(RuntimeError):
+    """O download ou a instalação do FFmpeg falhou."""
+
+
+def verificar_sha256(arquivo: Path, esperado: str) -> None:
+    digest = hashlib.sha256(arquivo.read_bytes()).hexdigest()
+    if digest != esperado.lower():
+        raise FfmpegError(f"SHA-256 não confere: esperado {esperado}, obtido {digest}")
+
+
+def instalar_de_zip(zip_path: Path, destino: Path) -> None:
+    """Extrai `ffmpeg.exe`, `ffprobe.exe` e a licença do zip para `destino`."""
+    with zipfile.ZipFile(zip_path) as zf, tempfile.TemporaryDirectory() as tmp:
+        zf.extractall(tmp)
+        achados = {nome: next(Path(tmp).rglob(nome), None) for nome in BINARIOS}
+        faltando = [nome for nome, caminho in achados.items() if caminho is None]
+        if faltando:
+            raise FfmpegError(f"zip sem {', '.join(faltando)}")
+
+        if destino.exists():
+            shutil.rmtree(destino)
+        destino.mkdir(parents=True)
+        for nome, caminho in achados.items():
+            if caminho is not None:
+                shutil.copy2(caminho, destino / nome)
+        # A licença GPL vai junto: o instalador precisa do aviso e do código-fonte (RP-09).
+        for licenca in Path(tmp).rglob("LICENSE*"):
+            shutil.copy2(licenca, destino / licenca.name)
+            break
+
+
+def baixar_e_instalar(url: str, sha256: str, destino: Path) -> None:
+    if not sha256:
+        raise FfmpegError("informe --sha256: o FFmpeg só é instalado com hash verificado")
+    with tempfile.TemporaryDirectory() as tmp:
+        arquivo = Path(tmp) / "ffmpeg.zip"
+        with urllib.request.urlopen(url, timeout=300) as resposta, arquivo.open("wb") as saida:
+            shutil.copyfileobj(resposta, saida)
+        verificar_sha256(arquivo, sha256)
+        instalar_de_zip(arquivo, destino)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
+    parser.add_argument("--url", required=True, help="URL do zip do FFmpeg (build Windows, GPL)")
+    parser.add_argument("--sha256", default="", help="SHA-256 esperado do zip")
+    parser.add_argument("--destino", type=Path, default=DESTINO_PADRAO)
+    args = parser.parse_args(argv)
+    try:
+        baixar_e_instalar(args.url, args.sha256, args.destino)
+    except (FfmpegError, OSError, zipfile.BadZipFile) as exc:
+        print(f"fetch-ffmpeg: {exc}", file=sys.stderr)
+        return 1
+    print(f"FFmpeg instalado em {args.destino}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

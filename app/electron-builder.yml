@@ -1,5 +1,10 @@
-# Configuração do electron-builder. O alvo NSIS, o publish no GitHub Releases e o empacotamento
-# do motor entram com F1-3-T01 e F1-3-T02.
+# Configuração do electron-builder. O alvo NSIS e o publish no GitHub Releases entram com F1-3-T02.
+# O motor (PyInstaller, onedir) e o FFmpeg vão como recursos extras: engine/ e ffmpeg/.
 productName: YouChannel
 win:
   icon: resources/icon.ico
+extraResources:
+  - from: ../engine/dist/youchannel_engine
+    to: engine
+  - from: resources/ffmpeg
+    to: ffmpeg
