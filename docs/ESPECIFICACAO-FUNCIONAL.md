@@ -3,7 +3,7 @@
 ## 1. Identificação
 | Projeto | Versão | Data | Autor | Aprovador | Status |
 |---|---|---|---|---|---|
-| YouChannel | 1.0 | 2026-12-15 | Claude Code (`/especificar`) | JHerodek (usuário, pela caixa de perguntas) | Aprovada |
+| YouChannel | 1.1 | 2026-12-15 | Claude Code (`/especificar`) | JHerodek (usuário, pela caixa de perguntas) | Aprovada |
 
 ## 2. Objetivo e contexto
 **Problema.** Criador de conteúdo que publica vídeos curtos (Shorts, Reels, TikTok) e longos gasta tempo repetindo o mesmo trabalho manual para cada rede: transcrever, escrever título, descrição e hashtags, recortar, legendar, reenquadrar para 9:16, gerar capa e agendar em cada plataforma.
@@ -72,6 +72,7 @@
 | RF-25 | Publicar no Kwai, se a pesquisa da Fase 5 achar API oficial e documentada de publicação. Sem API, o requisito sai do escopo por `/especificar mudanca`. | P2 | RN-12, EF-Q09 | Dado a pesquisa concluída, quando há API oficial, então a decisão e a fonte estão registradas e uma mudança de requisito foi aberta para o adaptador; quando não há, a mudança tira o RF-25 do escopo. | novo |
 | RF-26 | Painel de métricas básicas por publicação e por rede: visualizações, retenção e engajamento (curtidas, comentários, compartilhamentos), onde a API oferecer. | P2 | RN-12 | Dado publicações no YouTube com métricas nas respostas gravadas, quando o painel é aberto, então mostra visualizações e engajamento por publicação e o total por rede, com a data da última coleta. | novo |
 | RF-28 | Sugerir ajustes na tabela de horários de pico a partir do desempenho das publicações do próprio canal (RF-26); o usuário aceita ou recusa cada sugestão. | P2 | RN-16 | Dado métricas gravadas em que publicações de quinta 18:00 no YouTube têm o dobro da média de visualizações em 48 h, quando o usuário abre a tabela de picos, então vê a sugestão de incluir quinta 18:00 com o motivo, e nada muda sem aceitar. | novo |
+| RF-29 | Identidade visual: ícone do app (instalador, atalho, janela, barra de tarefas e bandeja) feito do símbolo do logo; logo completo na tela inicial e em "Sobre", na variante para fundo claro ou escuro conforme o tema; cores da marca nos tokens do tema (RN-17). Fontes: `docs/logo-youchannel-fundo-escuro.webp` e `docs/logo-youchannel-fundo-claro.webp` (1024×1024, transparentes). | P1 | RN-17 | Dado o build do app, quando o instalador e o app são gerados, então o `.ico` contém 16, 32, 48 e 256 px, a janela e a bandeja usam o ícone, e o símbolo continua reconhecível em 16 px (verificado por imagem de referência no teste); dado o tema escuro, quando a tela inicial abre, então mostra a variante para fundo escuro. | novo |
 | RF-27 | Retomar após falha ou reinício: jobs interrompidos voltam à fila e uploads retomáveis continuam de onde pararam. | P0 | RN-06, RN-11 | Dado um upload interrompido a 50% e o app reaberto, quando o job é retomado, então o envio continua da posição confirmada pela rede, sem reenviar do início. | novo |
 
 ## 7. Regras de negócio
@@ -92,6 +93,7 @@
 | RN-13 | Formatos de entrada: qualquer arquivo em que o FFmpeg encontre uma faixa de vídeo; os demais são ignorados com motivo. |
 | RN-14 | Metadados no idioma da transcrição, salvo idioma fixado nas configurações. |
 | RN-15 | O serviço de callback OAuth (`services/oauth-callback/`, Cloudflare Workers) só troca o código de autorização por tokens usando o segredo do app e os devolve ao app em `127.0.0.1`; não grava tokens, códigos nem dados do usuário, e não registra em log nada além de status HTTP e tempo. Nenhum vídeo passa por ele. |
+| RN-17 | Cores da marca (amostradas das imagens do logo, aproximadas): gradiente rosa `#FF3265` → roxo `#822BFF`; texto escuro `#101B2E`; fundo escuro `#0B0F1A`. Mudança de cor ou de logo passa por `/especificar mudanca`. |
 | RN-16 | Todo valor padrão da tabela de horários de pico tem fonte registrada (estudo público citado com link); valor sem fonte não entra no padrão. |
 
 ## 8. Fluxos
@@ -213,6 +215,8 @@ Decididas com o usuário em 2026-12-15 (registro também em "Decisões tomadas" 
 | EF-Q16 | Onde hospedar o callback OAuth. | Cloudflare Workers, em `services/oauth-callback/`. |
 | EF-Q17 | Origem dos horários de pico. | Padrões de estudos públicos com fonte; depois, sugestões a partir das métricas do canal (RF-28). |
 | EF-Q20 | Metas de desempenho. | Aceitas: UI ≤ 200 ms, motor ≤ 15 s, atraso ≤ 2 min, transcrição ≤ 1× (medida). |
+| EF-Q22 | Onde o logo aparece e como registrar. | Mudança na EF (v1.1) + tarefa na Fase 1. |
+| EF-Q23 | Fonte dos ícones. | Imagens transparentes enviadas pelo usuário (fundo claro e escuro). |
 | EF-Q21 | Maior vídeo de entrada. | Até 15 min e 2 GB no hardware mínimo; acima disso, o app aceita mas avisa que não há garantia. |
 
 Pendentes (não impedem a Fase 1; cada uma tem tarefa de verificação que a resolve antes de usar o dado). A rede desta sessão de especificação bloqueou developers.google.com, developers.facebook.com e developers.tiktok.com, por isso as fontes abaixo ainda precisam ser lidas:
@@ -258,6 +262,7 @@ Toda tarefa de verificação registra a fonte e o trecho em `docs/INTEGRACOES.md
 | RF-25 | 5 | F5-T02 |
 | RF-26 | 5 | F5-T05, F5-T06 |
 | RF-27 | 2-1, 2-3 | F2-1-T02, F2-3-T03 |
+| RF-29, RN-17 | 1-1 | F1-1-T06 |
 | RF-28 | 5 | F5-T07 |
 | RN-01, RN-02 | 2-2, 2-4 | F2-2-T02, F2-2-T04, F2-4-T07 |
 | RN-03 | 2-4 | F2-4-T03, F2-4-T04 |
@@ -299,3 +304,4 @@ Toda tarefa de verificação registra a fonte e o trecho em `docs/INTEGRACOES.md
 | 0.1 | 2026-12-15 | Rascunho inicial | `/especificar` | — | — |
 | 0.9 | 2026-12-15 | Decisões EF-Q01 a Q04, Q09 a Q14, Q16, Q17, Q20 e Q21; fases e rastreabilidade | Entrevista da especificação | Todos os requisitos | — |
 | 1.0 | 2026-12-15 | EF aprovada com o plano de fases | Aprovação (F0-T04) | Plano passa a valer; `/executar-plano` liberado | JHerodek |
+| 1.1 | 2026-12-15 | Novo RF-29 (identidade visual) e RN-17 (cores da marca); imagens do logo em `docs/` | Usuário enviou o logo (EF-Q22, EF-Q23) | Nova tarefa F1-1-T06; F1-3-T02 e F2-4-T06 dependem dela | JHerodek |
