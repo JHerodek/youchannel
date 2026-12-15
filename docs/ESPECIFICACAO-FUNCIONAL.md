@@ -3,7 +3,7 @@
 ## 1. Identificação
 | Projeto | Versão | Data | Autor | Aprovador | Status |
 |---|---|---|---|---|---|
-| YouChannel | 1.1 | 2026-12-15 | Claude Code (`/especificar`) | JHerodek (usuário, pela caixa de perguntas) | Aprovada |
+| YouChannel | 1.2 | 2026-12-15 | Claude Code (`/especificar`) | JHerodek (usuário, pela caixa de perguntas) | Aprovada |
 
 ## 2. Objetivo e contexto
 **Problema.** Criador de conteúdo que publica vídeos curtos (Shorts, Reels, TikTok) e longos gasta tempo repetindo o mesmo trabalho manual para cada rede: transcrever, escrever título, descrição e hashtags, recortar, legendar, reenquadrar para 9:16, gerar capa e agendar em cada plataforma.
@@ -18,6 +18,7 @@
   2. Publicação: YouTube, Instagram Reels e TikTok por APIs oficiais; calendário com horários de pico; cross-posting simultâneo ou com intervalos; visão em calendário e lista; logs de status; limpeza de arquivos após a confirmação de publicação.
   3. Edição automática: legendas dinâmicas queimadas, corte de silêncios, 16:9 → 9:16 com rastreamento de rosto/assunto, thumbnails.
   4. Redes extras e métricas: Facebook, LinkedIn, Kwai (só com API oficial) e painel de métricas básicas.
+  5. Agenda e retorno do público: compromissos (gravações, reuniões, parcerias, prazos) com sincronização bidirecional com o Google Agenda; aba de análise dos comentários dos vídeos (críticas, sugestões, temas sugeridos, o que melhorar, perguntas), começando pelo YouTube.
 - **Fora (explícito):** macOS e Linux; versão web; armazenamento em nuvem; multiusuário e equipes; automação de navegador ou endpoints não documentados das redes; envio de vídeo ou áudio ao LLM.
 
 ## 4. Atores e perfis de acesso
@@ -25,7 +26,8 @@
 |---|---|
 | Usuário | Única pessoa que usa a instalação. Acesso total ao app. |
 | Rede social (YouTube, Instagram, TikTok, …) | Sistema externo que recebe o upload e devolve estado e métricas. |
-| Provedor do LLM | Sistema externo que recebe só texto e devolve os metadados. |
+| Provedor do LLM | Sistema externo que recebe só texto e devolve os metadados e a análise de comentários. |
+| Google Agenda | Sistema externo com a agenda "YouChannel" do usuário, sincronizada com os compromissos e publicações do app. |
 | GitHub Releases | Origem do instalador e das atualizações. |
 
 ## 5. Glossário
@@ -41,6 +43,9 @@
 | Horário de pico | Dia da semana e hora sugeridos para publicar numa rede. |
 | Cross-posting | Publicar o mesmo item em várias redes, ao mesmo tempo ou com intervalos. |
 | Motor | Processo Python local (`engine/`) com a API em `127.0.0.1` e a fila. |
+| Compromisso | Evento do usuário que não é publicação: gravação, reunião, parceria, prazo ou outro. |
+| Agenda "YouChannel" | Agenda própria criada pelo app na conta Google do usuário; a única que o app lê e grava. |
+| Análise de comentários | Classificação dos comentários pelo LLM e resumo por vídeo e do canal por período. |
 
 ## 6. Requisitos funcionais
 | ID | Descrição | Prioridade | Regras ligadas | Critério de aceite (Dado/Quando/Então) | Status |
@@ -73,13 +78,18 @@
 | RF-26 | Painel de métricas básicas por publicação e por rede: visualizações, retenção e engajamento (curtidas, comentários, compartilhamentos), onde a API oferecer. | P2 | RN-12 | Dado publicações no YouTube com métricas nas respostas gravadas, quando o painel é aberto, então mostra visualizações e engajamento por publicação e o total por rede, com a data da última coleta. | novo |
 | RF-28 | Sugerir ajustes na tabela de horários de pico a partir do desempenho das publicações do próprio canal (RF-26); o usuário aceita ou recusa cada sugestão. | P2 | RN-16 | Dado métricas gravadas em que publicações de quinta 18:00 no YouTube têm o dobro da média de visualizações em 48 h, quando o usuário abre a tabela de picos, então vê a sugestão de incluir quinta 18:00 com o motivo, e nada muda sem aceitar. | novo |
 | RF-29 | Identidade visual: ícone do app (instalador, atalho, janela, barra de tarefas e bandeja) feito do símbolo do logo; logo completo na tela inicial e em "Sobre", na variante para fundo claro ou escuro conforme o tema; cores da marca nos tokens do tema (RN-17). Fontes: `docs/logo-youchannel-fundo-escuro.webp` e `docs/logo-youchannel-fundo-claro.webp` (1024×1024, transparentes). | P1 | RN-17 | Dado o build do app, quando o instalador e o app são gerados, então o `.ico` contém 16, 32, 48 e 256 px, a janela e a bandeja usam o ícone, e o símbolo continua reconhecível em 16 px (verificado por imagem de referência no teste); dado o tema escuro, quando a tela inicial abre, então mostra a variante para fundo escuro. | novo |
+| RF-30 | Compromissos: criar, editar e cancelar compromissos com tipo (gravação, reunião, parceria, prazo, outro), título, início e fim (ou dia inteiro), local ou link, notas e lembrete opcional por notificação do Windows; exibidos no calendário do app (semana e mês) junto com as publicações, com filtro por tipo. | P2 | RN-09 | Dado um compromisso "Gravação" criado para quinta 14:00–16:00 com lembrete de 30 min, quando o usuário abre o calendário, então o compromisso aparece na quinta junto com as publicações e, às 13:30, uma notificação do Windows é exibida. | novo |
+| RF-31 | Integração com o Google Agenda: conectar a conta Google com o escopo de agenda (mesmo fluxo OAuth do RF-07, tokens no cofre), criar na conta a agenda própria "YouChannel" e sincronizar com ela nas duas direções. O que sincroniza é configurável: compromissos e publicações (padrão), só compromissos ou só publicações. Intervalo de sincronização definido em F6-1-T01 conforme os limites da API (EF-Q34). | P2 | RN-08, RN-09, RN-19 | Dado a conta conectada e a sincronização de compromissos e publicações (respostas gravadas), quando o usuário cria um compromisso no app, então no ciclo seguinte ele existe na agenda "YouChannel"; quando um evento é criado nessa agenda no Google, então aparece como compromisso no app; quando o mesmo evento é editado nos dois lados, prevalece a edição mais recente; nenhum evento de outra agenda é lido ou alterado. | novo |
+| RF-32 | Coleta de comentários do YouTube: job diário em segundo plano que busca, de forma incremental, os comentários e respostas de todos os vídeos do canal conectado, inclusive os publicados fora do app, e guarda localmente só texto, data, nº de curtidas, ID do comentário e ID do vídeo (RN-18). Instagram e TikTok dependem da pesquisa EF-Q36. | P2 | RN-12, RN-18, RN-20 | Dado respostas gravadas com 3 vídeos e 10 comentários, 2 já coletados, quando o job roda, então só os 8 novos são gravados, nenhum campo de autor é persistido e uma segunda execução sem novidades não grava nada. | novo |
+| RF-33 | Análise de comentários pelo LLM: classificar cada comentário em crítica, sugestão, pedido de tema, pergunta, elogio ou outro, e gerar (a) por vídeo: críticas e o que melhorar, sugestões, perguntas sem resposta; (b) do canal por período: temas sugeridos com nº de menções e exemplos, críticas recorrentes e o que melhorar. Contagens calculadas localmente a partir da classificação. Roda sob demanda ("Analisar agora") e semanalmente se ligado nas configurações (ligado por padrão), só quando há comentários novos desde a última análise. Usa o provedor de LLM configurado (RF-04). | P2 | RN-02, RN-18 | Dado comentários gravados de 2 vídeos em que 3 pedem o tema "edição no celular", quando a análise do canal roda com o LLM simulado, então o resultado lista "edição no celular" com 3 menções e exemplos, e o corpo enviado ao LLM tem só os textos, sem nome, ID, foto ou link do autor (teste de contrato); dado nenhum comentário novo, quando chega a análise semanal, então o LLM não é chamado. | novo |
+| RF-34 | Aba "Comentários": visão do canal num período escolhido e visão por vídeo, com as seções Temas sugeridos, Críticas, Sugestões, O que melhorar e Perguntas; cada item com nº de menções e até 3 comentários de exemplo; data da última coleta e da última análise; botão "Analisar agora". | P2 | RN-18 | Dado uma análise gravada do canal e de 1 vídeo, quando o usuário abre a aba e escolhe o vídeo, então vê as cinco seções daquele vídeo com contagens, exemplos e a data da última análise. | novo |
 | RF-27 | Retomar após falha ou reinício: jobs interrompidos voltam à fila e uploads retomáveis continuam de onde pararam. | P0 | RN-06, RN-11 | Dado um upload interrompido a 50% e o app reaberto, quando o job é retomado, então o envio continua da posição confirmada pela rede, sem reenviar do início. | novo |
 
 ## 7. Regras de negócio
 | ID | Regra |
 |---|---|
 | RN-01 | O vídeo e o áudio nunca saem da máquina, exceto no upload final para a rede escolhida. Nada vai para armazenamento em nuvem. |
-| RN-02 | Ao LLM vai só texto: transcrição, título original (nome do arquivo), idioma, rede de destino e instruções. |
+| RN-02 | Ao LLM vai só texto: transcrição, título original (nome do arquivo), idioma, rede de destino e instruções; na análise de comentários, o texto dos comentários sem dados do autor (RN-18). |
 | RN-03 | No modo revisão, nenhuma publicação é agendada sem aprovação explícita. No modo automático, o agendamento segue as regras de calendário e cross-posting. |
 | RN-04 | Metadados respeitam os limites de cada rede (tamanho de título, legenda, número de hashtags). Metadados fora do limite são ajustados antes do envio e o ajuste aparece na revisão. Valores por rede: EF-Q06. |
 | RN-05 | Limpeza (ligada por padrão): depois da confirmação de publicação em todas as redes agendadas para o item, os derivados são apagados. O vídeo bruto só vai para a Lixeira do Windows se o usuário ligar essa opção (desligada por padrão); nunca é apagado em definitivo pelo app. |
@@ -95,6 +105,9 @@
 | RN-15 | O serviço de callback OAuth (`services/oauth-callback/`, Cloudflare Workers) só troca o código de autorização por tokens usando o segredo do app e os devolve ao app em `127.0.0.1`; não grava tokens, códigos nem dados do usuário, e não registra em log nada além de status HTTP e tempo. Nenhum vídeo passa por ele. |
 | RN-17 | Cores da marca (amostradas das imagens do logo, aproximadas): gradiente rosa `#FF3265` → roxo `#822BFF`; texto escuro `#101B2E`; fundo escuro `#0B0F1A`. Mudança de cor ou de logo passa por `/especificar mudanca`. |
 | RN-16 | Todo valor padrão da tabela de horários de pico tem fonte registrada (estudo público citado com link); valor sem fonte não entra no padrão. |
+| RN-18 | Comentários são dados de terceiros: nem o app nem o LLM recebem ou guardam nome, ID de canal, foto ou link do autor; ao LLM vai só o texto. Comentários e análises ficam só no SQLite local. |
+| RN-19 | Sincronização com o Google Agenda: o app só lê e grava a agenda "YouChannel" que ele criou; datas em UTC (RN-09); em conflito prevalece a edição mais recente; compromisso apagado num lado é apagado no outro. Evento de publicação: mudar o horário no Google reagenda a publicação se ela ainda não foi enviada; se já foi enviada ou está em envio, a mudança é desfeita e o usuário é notificado; apagar o evento no Google não cancela a publicação: o app recria o evento e pergunta "Cancelar a publicação?". Desconectar o Google não apaga eventos da agenda. |
+| RN-20 | A coleta de comentários nunca disputa quota com as publicações: publicação tem prioridade na fila; ao primeiro erro de quota a coleta para e volta no ciclo seguinte, sem contar como falha (RN-06). |
 
 ## 8. Fluxos
 ### FL-01 — Do vídeo bruto à publicação (fluxo principal)
@@ -113,6 +126,16 @@
 ### FL-02 — Conectar conta (RF-07)
 O usuário escolhe a rede, o app abre o navegador do sistema no consentimento da rede, recebe o retorno em `127.0.0.1` (YouTube e TikTok, com PKCE) ou pelo serviço de callback (Meta, RN-15), obtém os tokens, guarda no cofre e mostra a conta conectada. Erros: consentimento negado, escopo faltando, app da rede sem aprovação (restrições: EF-Q07, EF-Q08).
 
+### FL-04 — Sincronizar com o Google Agenda (RF-30, RF-31)
+O usuário conecta o Google Agenda (consentimento do escopo de agenda na conta Google), o app cria a agenda "YouChannel" e, a cada ciclo, envia as mudanças locais e busca as mudanças da agenda de forma incremental, aplicando RN-19. Erros: consentimento negado, agenda "YouChannel" apagada pelo usuário (o app pergunta se a recria), token revogado (estado `requer_ação` na tela Contas), quota (RN-06).
+
+### FL-05 — Analisar comentários (RF-32 a RF-34)
+1. O job diário coleta os comentários novos de todos os vídeos do canal (RF-32, RN-20).
+2. Sob demanda ou na análise semanal (só com comentários novos), o motor envia ao LLM só os textos (RN-18) e recebe a classificação em JSON validado.
+3. O motor calcula contagens e monta o resumo por vídeo e do canal; a aba "Comentários" mostra o resultado (RF-34).
+
+**Erros:** falha do LLM → nova tentativa (RN-06), a última análise válida continua visível; canal sem comentários → aba com estado vazio explicado.
+
 ### FL-03 — Atualização do app
 Ao abrir e a cada 6 h com o app aberto, o app consulta o GitHub Releases; havendo versão nova, baixa em segundo plano e instala ao fechar, com aviso. Antes da primeira abertura da versão nova com migração, o SQLite é copiado (RP-04).
 
@@ -125,7 +148,7 @@ Ao abrir e a cada 6 h com o app aberto, o app consulta o GitHub Releases; havend
 | RNF-04 | Desempenho | Meta: transcrição com faster-whisper `small` em CPU no hardware mínimo em ≤ 1× a duração do vídeo. Medida na Fase 2 (F2-2-T03); se não for atingível, a meta muda por `/especificar mudanca`. |
 | RNF-05 | Desempenho | Nenhum processamento pesado no processo main nem no renderer; a interface não trava durante transcrição ou renderização. |
 | RNF-06 | Segurança | API do motor só em `127.0.0.1`, com token de sessão; sem token, 401. Electron com `contextIsolation`, `sandbox` e sem `nodeIntegration`. |
-| RNF-07 | Privacidade/LGPD | Nenhum dado do usuário enviado a terceiros além do upload final às redes, do texto ao LLM e do código de autorização ao serviço de callback (RN-15). Sem telemetria. |
+| RNF-07 | Privacidade/LGPD | Nenhum dado do usuário enviado a terceiros além do upload final às redes, do texto ao LLM (incluindo textos de comentários sem autor, RN-18), do código de autorização ao serviço de callback (RN-15) e dos compromissos e publicações à agenda "YouChannel" do próprio usuário no Google (RF-31). Sem telemetria. |
 | RNF-08 | Disponibilidade | Publicação no horário com o app na bandeja: atraso ≤ 2 min em relação ao agendado, com o PC ligado e rede disponível. |
 | RNF-09 | Confiabilidade | Nenhum job perdido em encerramento abrupto: após reabrir, 100% dos jobs não concluídos voltam à fila. |
 | RNF-10 | Manutenibilidade | Cobertura de testes ≥ 80% em `app/` e em `engine/`. |
@@ -147,13 +170,18 @@ Ao abrir e a cada 6 h com o app aberto, o app consulta o GitHub Releases; havend
 | Horário de pico | rede, dia da semana, hora | — |
 | Regra de cross-posting | redes em ordem, intervalo | — |
 | Métrica | publicação, coletada_em, visualizações, curtidas, comentários, compartilhamentos, retenção | N:1 publicação |
+| Compromisso | tipo, título, início e fim (UTC) ou dia inteiro, local/link, notas, lembrete, atualizado_em | 0:1 vínculo de agenda |
+| Vínculo de agenda | compromisso ou publicação, id do evento no Google, versão/etag remota, sincronizado_em | 1:1 compromisso ou publicação |
+| Comentário | rede, id externo do comentário, id externo do vídeo, publicação (se do app), id do pai (resposta), texto, publicado_em, curtidas, coletado_em (sem dados do autor, RN-18) | N:1 vídeo do canal; 1:N classificação |
+| Análise de comentários | escopo (vídeo ou canal + período), provedor do LLM, gerada_em, categorias por comentário, resumo (temas, críticas, sugestões, o que melhorar, perguntas) | N:1 vídeo do canal ou canal |
 
 **Retenção e descarte.** Banco SQLite local por instalação. Derivados ficam na pasta de trabalho até a limpeza (RN-05). Logs locais com rotação (RP-05). Desinstalar não apaga a pasta de trabalho nem o banco sem perguntar.
 
 ## 11. Integrações externas
 | Sistema | Direção | Formato | Autenticação | Se falhar | Fonte (doc oficial) |
 |---|---|---|---|---|---|
-| YouTube Data API v3 | saída (upload, agendamento, capa); entrada (estado, métricas) | REST JSON + upload retomável | OAuth 2.0 (app instalado, loopback + PKCE) | RN-06 | https://developers.google.com/youtube/v3/docs/videos/insert ; https://developers.google.com/identity/protocols/oauth2/native-app |
+| YouTube Data API v3 | saída (upload, agendamento, capa); entrada (estado, métricas, comentários) | REST JSON + upload retomável | OAuth 2.0 (app instalado, loopback + PKCE) | RN-06; coleta de comentários: RN-20 | https://developers.google.com/youtube/v3/docs/videos/insert ; https://developers.google.com/identity/protocols/oauth2/native-app ; comentários: EF-Q35 |
+| Google Calendar API | ida e volta (agenda "YouChannel", eventos) | REST JSON | OAuth 2.0 da conta Google (mesmo app do projeto, escopo de agenda) | RN-06; sincronização retoma no ciclo seguinte | EF-Q34 |
 | Instagram (Graph API, Content Publishing) | saída (Reels); entrada (estado, métricas) | REST JSON + upload retomável | OAuth da Meta | RN-06 | https://developers.facebook.com/docs/instagram-platform/content-publishing |
 | TikTok Content Posting API | saída (vídeo); entrada (estado) | REST JSON + upload em partes | OAuth TikTok (Login Kit desktop, PKCE) | RN-06 | https://developers.tiktok.com/doc/content-posting-api-reference-direct-post ; https://developers.tiktok.com/doc/login-kit-desktop |
 | Serviço de callback OAuth (Cloudflare Workers, do projeto) | ida e volta (código → tokens) | HTTPS JSON | segredo do app como variável do Worker | conexão falha com mensagem; nada a refazer | https://developers.cloudflare.com/workers/ |
@@ -169,11 +197,13 @@ Ao abrir e a cada 6 h com o app aberto, o app consulta o GitHub Releases; havend
 | Importar (início) | Área de arrastar e soltar, botão de seletor, lista dos arquivos ignorados com motivo. |
 | Fila | Itens com miniatura, estado, etapa e progresso; ações: pausar, cancelar, repetir. |
 | Revisão do item | Player do derivado, transcrição, metadados por rede (contador de caracteres contra RN-04), thumbnails para escolha, publicações sugeridas; aprovar/descartar. |
-| Calendário | Semana e mês; arrastar para reagendar. |
+| Calendário | Semana e mês, com publicações e compromissos (filtro por tipo); arrastar para reagendar; criar compromisso clicando num horário. |
+| Compromisso | Formulário de RF-30 (tipo, título, início/fim ou dia inteiro, local/link, notas, lembrete); fim depois do início. |
+| Comentários | Visão do canal por período e por vídeo; seções de RF-34; "Analisar agora"; data da última coleta e análise; estado vazio explicado. |
 | Lista de publicações | Filtros por rede, estado e período; detalhe com log de tentativas. |
-| Contas | Redes, contas conectadas, conectar/desconectar, estado do token. |
+| Contas | Redes, contas conectadas, conectar/desconectar, estado do token; Google Agenda (conectar, o que sincronizar, último ciclo). |
 | Métricas | Por publicação e por rede, data da última coleta. |
-| Configurações | Itens de RF-22, com validação (chave do LLM testada antes de salvar; pasta de trabalho gravável). |
+| Configurações | Itens de RF-22, sincronização do Google Agenda (RF-31) e análise semanal de comentários (RF-33), com validação (chave do LLM testada antes de salvar; pasta de trabalho gravável). |
 
 ## 13. Requisitos de produção
 | ID | Requisito |
@@ -196,6 +226,7 @@ Ao abrir e a cada 6 h com o app aberto, o app consulta o GitHub Releases; havend
 - Indícios de fonte oficial lidos por busca (páginas não abertas nesta sessão, conferir em EF-Q07/EF-Q08): no YouTube, vídeos enviados por projeto de API não verificado criado após 28/07/2020 ficam restritos a privado até a auditoria; no TikTok, clientes não auditados só publicam com visibilidade privada. Até as auditorias, a publicação real pode ficar só privada.
 - Sem homologação: a release vai direto aos usuários; mitigado por smoke test em toda fase.
 - Um serviço externo do projeto (callback OAuth) passa a existir; ele não guarda dados (RN-15) e é a única exceção ao "sem servidor".
+- O escopo de agenda entra no mesmo app Google do YouTube e pode ampliar a verificação OAuth do Google (EF-Q34); a leitura de comentários pode pedir escopo diferente do upload (EF-Q35).
 - Riscos detalhados: seção 14 do plano.
 
 ## 15. Questões em aberto
@@ -218,6 +249,16 @@ Decididas com o usuário em 2026-12-15 (registro também em "Decisões tomadas" 
 | EF-Q22 | Onde o logo aparece e como registrar. | Mudança na EF (v1.1) + tarefa na Fase 1. |
 | EF-Q23 | Fonte dos ícones. | Imagens transparentes enviadas pelo usuário (fundo claro e escuro). |
 | EF-Q21 | Maior vídeo de entrada. | Até 15 min e 2 GB no hardware mínimo; acima disso, o app aceita mas avisa que não há garantia. |
+| EF-Q24 | O que o agendador gerencia junto com o Google Agenda? | Compromissos e publicações; nas configurações dá para escolher só compromissos ou só publicações. |
+| EF-Q25 | Direção da sincronização. | Bidirecional; em conflito vale a edição mais recente. |
+| EF-Q26 | De quais redes vêm os comentários? | YouTube primeiro; Instagram e TikTok depois da verificação da doc (EF-Q36). |
+| EF-Q27 | O que dos comentários vai ao LLM? | Só o texto, sem dados do autor (RN-18). |
+| EF-Q28 | Em que fase entram agenda e comentários? | Nova Fase 6, depois da Fase 5. |
+| EF-Q29 | Em qual agenda do Google gravar? | Agenda própria "YouChannel" criada pelo app. |
+| EF-Q30 | Quando coletar e analisar? | Coleta diária; análise sob demanda e semanal (só com comentários novos). |
+| EF-Q31 | Análise por vídeo ou do canal? | As duas. |
+| EF-Q32 | Evento de publicação alterado no Google. | Mover reagenda (se ainda não enviada); apagar não cancela: o app recria e pergunta. |
+| EF-Q33 | Quais vídeos analisar? | Todos os vídeos do canal, inclusive os publicados fora do app. |
 
 Pendentes (não impedem a Fase 1; cada uma tem tarefa de verificação que a resolve antes de usar o dado). A rede desta sessão de especificação bloqueou developers.google.com, developers.facebook.com e developers.tiktok.com, por isso as fontes abaixo ainda precisam ser lidas:
 | ID | Pergunta | Opções | Recomendada | Dono | Prazo |
@@ -228,6 +269,9 @@ Pendentes (não impedem a Fase 1; cada uma tem tarefa de verificação que a res
 | EF-Q08 | YouTube: restrição a privado para projeto não verificado; `status.publishAt` para agendamento; custo de quota do upload; envio de thumbnail. Fontes: https://developers.google.com/youtube/v3/docs/videos/insert ; https://developers.google.com/youtube/v3/docs/thumbnails/set ; https://developers.google.com/identity/protocols/oauth2/native-app | — | Registrar o que a doc diz | F2-3-T01 | antes de F2-3-T03 |
 | EF-Q15 | APIs oficiais de publicação de vídeo em Páginas do Facebook e no LinkedIn, escopos e aprovação exigida. Fontes: https://developers.facebook.com/docs/video-api ; https://learn.microsoft.com/linkedin/ | — | Registrar o que a doc diz | F5-T01 | antes de F5-T03 |
 | EF-Q18 | Biblioteca de detecção/rastreamento de rosto para o 9:16 (RF-19). | MediaPipe Face Detection; OpenCV (DNN/Haar) | MediaPipe (detecção pronta, roda em CPU) | Usuário, perguntado em F4-T02 | antes de F4-T02 |
+| EF-Q34 | Google Calendar API: escopo OAuth mínimo que permita criar e gerenciar só a agenda do app; sincronização incremental (token de sincronização) e o que fazer quando ele expira; limites de uso que definem o intervalo do ciclo; efeito do escopo na verificação do app Google. Fonte a conferir: https://developers.google.com/calendar/api/guides/sync e a página de escopos da Calendar API | Escopo restrito à agenda criada pelo app; escopo geral de agenda | Menor escopo que a doc permitir | F6-1-T01 | antes de F6-1-T05 |
+| EF-Q35 | YouTube: escopo OAuth e custo de quota para listar comentários de todos os vídeos do canal; paginação e como buscar só os novos. Fonte a conferir: https://developers.google.com/youtube/v3/docs/commentThreads/list | — | Registrar o que a doc diz | F6-2-T01 | antes de F6-2-T02 |
+| EF-Q36 | Instagram Graph API e TikTok têm API oficial para ler os comentários dos próprios vídeos? | Com API → `/especificar mudanca` para incluir a rede; sem API → fica só YouTube | Pesquisar e decidir pela fonte | F6-2-T01 | antes de F6-2-T05 |
 | EF-Q19 | Instagram: upload do arquivo local pelo protocolo retomável (`rupload.facebook.com`) sem expor o vídeo em URL pública (RN-01)? Meta aceita redirect só HTTPS (confirma o uso do callback)? | Upload retomável; URL pública | Upload retomável (URL pública violaria RN-01) | F3-1-T01 | antes de F3-2-T01 |
 
 Toda tarefa de verificação registra a fonte e o trecho em `docs/INTEGRACOES.md`. Se a fonte contradisser a EF, a tarefa para e pede `/especificar mudanca`.
@@ -264,7 +308,15 @@ Toda tarefa de verificação registra a fonte e o trecho em `docs/INTEGRACOES.md
 | RF-27 | 2-1, 2-3 | F2-1-T02, F2-3-T03 |
 | RF-29, RN-17 | 1-1 | F1-1-T06 |
 | RF-28 | 5 | F5-T07 |
-| RN-01, RN-02 | 2-2, 2-4 | F2-2-T02, F2-2-T04, F2-4-T07 |
+| RF-30 | 6-1 | F6-1-T02, F6-1-T03, F6-1-T04 |
+| RF-31 | 6-1 | F6-1-T01, F6-1-T02, F6-1-T05, F6-1-T06 |
+| RF-32 | 6-2 | F6-2-T01, F6-2-T02 |
+| RF-33 | 6-2 | F6-2-T03 |
+| RF-34 | 6-2 | F6-2-T04 |
+| RN-18 | 6-2 | F6-2-T02, F6-2-T03 |
+| RN-19 | 6-1 | F6-1-T06 |
+| RN-20 | 6-2 | F6-2-T02 |
+| RN-01, RN-02 | 2-2, 2-4, 6-2 | F2-2-T02, F2-2-T04, F2-4-T07, F6-2-T03 |
 | RN-03 | 2-4 | F2-4-T03, F2-4-T04 |
 | RN-04 | 2-2 | F2-2-T05 |
 | RN-05 | 3-3 | F3-3-T06 |
@@ -274,7 +326,7 @@ Toda tarefa de verificação registra a fonte e o trecho em `docs/INTEGRACOES.md
 | RN-09 | 2-1, 3-3 | F2-1-T01, F3-3-T01 |
 | RN-10 | 3-3 | F3-3-T02 |
 | RN-11 | 2-3, 3-2 | F2-3-T03, F3-2-T01, F3-2-T02 |
-| RN-12 | todas as integrações | F2-3-T01, F3-1-T01, F5-T01, F5-T02 |
+| RN-12 | todas as integrações | F2-3-T01, F3-1-T01, F5-T01, F5-T02, F6-1-T01, F6-2-T01 |
 | RN-13 | 2-2 | F2-2-T01 |
 | RN-14 | 2-2 | F2-2-T04 |
 | RN-15 | 3-1 | F3-1-T02 |
@@ -284,7 +336,7 @@ Toda tarefa de verificação registra a fonte e o trecho em `docs/INTEGRACOES.md
 | RNF-03 | 1-2 | F1-2-T01 |
 | RNF-04 | 2-2 | F2-2-T03 |
 | RNF-06 | 1-1, 1-2 | F1-1-T02, F1-1-T03, F1-2-T01 |
-| RNF-07 | 2-2, 3-1 | F2-2-T04, F3-1-T02 |
+| RNF-07 | 2-2, 3-1, 6-1, 6-2 | F2-2-T04, F3-1-T02, F6-1-T06, F6-2-T03 |
 | RNF-09 | 2-1 | F2-1-T02 |
 | RNF-10 | 1-1 | F1-1-T04 |
 | RNF-11 | 1-1 | F1-1-T03 |
@@ -305,3 +357,4 @@ Toda tarefa de verificação registra a fonte e o trecho em `docs/INTEGRACOES.md
 | 0.9 | 2026-12-15 | Decisões EF-Q01 a Q04, Q09 a Q14, Q16, Q17, Q20 e Q21; fases e rastreabilidade | Entrevista da especificação | Todos os requisitos | — |
 | 1.0 | 2026-12-15 | EF aprovada com o plano de fases | Aprovação (F0-T04) | Plano passa a valer; `/executar-plano` liberado | JHerodek |
 | 1.1 | 2026-12-15 | Novo RF-29 (identidade visual) e RN-17 (cores da marca); imagens do logo em `docs/` | Usuário enviou o logo (EF-Q22, EF-Q23) | Nova tarefa F1-1-T06; F1-3-T02 e F2-4-T06 dependem dela | JHerodek |
+| 1.2 | 2026-12-15 | Novos RF-30 a RF-34 (compromissos, Google Agenda bidirecional, coleta e análise de comentários, aba Comentários), RN-18 a RN-20; RN-02 e RNF-07 ampliados; ator Google Agenda; FL-04 e FL-05; entidades, integração e telas novas; EF-Q24 a EF-Q33 decididas, EF-Q34 a EF-Q36 pendentes | Pedido do usuário: agendador integrado ao Google Agenda e aba de análise de críticas e sugestões dos comentários | Nova Fase 6 (subfases 6-1 e 6-2); Correção, Validação e Produção passam a 7, 8 e 9; FC-T00 depende de F6-2-T05; F1-3-T05 inclui o escopo de agenda; nenhuma tarefa entregue ou concluída é afetada | JHerodek |
