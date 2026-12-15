@@ -1,0 +1,101 @@
+"""Regras da revisão de um item: editar metadados, aprovar e descartar (RF-05, RN-03, RN-04).
+
+Nada aqui agenda publicação. A aprovação só grava a decisão e o horário escolhido; a publicação
+é criada quando houver conta conectada e derivado de vídeo (F2-4-T05).
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import cast
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from youchannel_engine.db.models import Item, ItemMetadata
+from youchannel_engine.pipeline.metadata.limits import adjust_to_limits
+from youchannel_engine.pipeline.metadata.types import NETWORKS, Network, NetworkMetadata
+
+ITEM_PARA_REVISAR = "transcrito"
+ITEM_APROVADO = "aprovado"
+ITEM_DESCARTADO = "descartado"
+
+
+class AcaoInvalidaError(Exception):
+    """A ação não vale no estado atual do item (vira 409)."""
+
+
+class DadosInvalidosError(ValueError):
+    """Os dados enviados não passam nas regras (vira 422)."""
+
+
+def _item(session: Session, item_id: int) -> Item:
+    item = session.get(Item, item_id)
+    if item is None:
+        raise LookupError(f"item {item_id} não existe")
+    return item
+
+
+def edita_metadados(
+    session: Session, item_id: int, rede: str, novo: NetworkMetadata
+) -> ItemMetadata:
+    """Troca os metadados de uma rede. Recusa o que passa do limite da rede (RN-04)."""
+    if rede not in NETWORKS:
+        raise LookupError(f"rede desconhecida: {rede}")
+    item = _item(session, item_id)
+    if item.state != ITEM_PARA_REVISAR:
+        raise AcaoInvalidaError(f"item está em '{item.state}'; só se edita antes de aprovar")
+    linha = session.scalars(
+        select(ItemMetadata).where(ItemMetadata.item_id == item_id, ItemMetadata.network == rede)
+    ).first()
+    if linha is None:
+        raise LookupError(f"item {item_id} não tem metadados para {rede}")
+    ajuste = adjust_to_limits(rede_valida(rede), novo)
+    if ajuste.adjusted:
+        raise DadosInvalidosError("; ".join(ajuste.adjustments))
+    linha.title = novo.title
+    linha.description = novo.description
+    linha.hashtags = novo.hashtags
+    linha.tags = novo.tags
+    linha.adjusted = False
+    session.commit()
+    return linha
+
+
+def rede_valida(rede: str) -> Network:
+    if rede not in NETWORKS:
+        raise LookupError(f"rede desconhecida: {rede}")
+    return cast(Network, rede)
+
+
+def aprova(
+    session: Session, item_id: int, agendar_para: datetime, agora: datetime | None = None
+) -> Item:
+    """Aprova o item com o horário escolhido. Sem aprovação, nada é agendado (RN-03)."""
+    momento = datetime.now(UTC) if agora is None else agora
+    item = _item(session, item_id)
+    if item.state != ITEM_PARA_REVISAR:
+        raise AcaoInvalidaError(f"item está em '{item.state}'; só se aprova um item em revisão")
+    tem_metadados = session.scalars(
+        select(ItemMetadata.id).where(ItemMetadata.item_id == item_id).limit(1)
+    ).first()
+    if tem_metadados is None:
+        raise AcaoInvalidaError("item sem metadados gerados")
+    if agendar_para <= momento:
+        raise DadosInvalidosError("o horário escolhido já passou")
+    item.state = ITEM_APROVADO
+    item.approved_at = momento
+    item.scheduled_for = agendar_para.astimezone(UTC)
+    session.commit()
+    return item
+
+
+def descarta(session: Session, item_id: int) -> Item:
+    item = _item(session, item_id)
+    if item.state not in (ITEM_PARA_REVISAR, ITEM_APROVADO):
+        raise AcaoInvalidaError(f"item está em '{item.state}'; não há o que descartar")
+    item.state = ITEM_DESCARTADO
+    item.approved_at = None
+    item.scheduled_for = None
+    session.commit()
+    return item

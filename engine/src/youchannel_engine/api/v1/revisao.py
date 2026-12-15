@@ -1,0 +1,112 @@
+"""Rotas da revisão de um vídeo: ler, editar metadados, aprovar e descartar (RF-05, RN-03, RN-04).
+
+A rota só consulta e grava a decisão; nada aqui agenda publicação nem chama a rede.
+"""
+
+from __future__ import annotations
+
+from typing import cast
+
+from fastapi import APIRouter, HTTPException
+from sqlalchemy import select
+
+from youchannel_engine import review
+from youchannel_engine.api.v1.deps import SessionDep
+from youchannel_engine.api.v1.schemas import (
+    AprovarRequest,
+    ItemOut,
+    LimitesOut,
+    MetadadosIn,
+    MetadadosOut,
+    RevisaoOut,
+    TranscricaoOut,
+)
+from youchannel_engine.db.models import Item, ItemMetadata, Transcript
+from youchannel_engine.pipeline.metadata.limits import limits_for
+from youchannel_engine.pipeline.metadata.types import Network, NetworkMetadata
+
+router = APIRouter(prefix="/videos", tags=["revisao"])
+
+
+def _metadados_out(linha: ItemMetadata) -> MetadadosOut:
+    limites = limits_for(cast(Network, linha.network))
+    return MetadadosOut(
+        network=linha.network,
+        title=linha.title,
+        description=linha.description,
+        hashtags=linha.hashtags,
+        tags=linha.tags,
+        adjusted=linha.adjusted,
+        limits=(
+            None
+            if limites is None
+            else LimitesOut(
+                title_max=limites.title_max,
+                description_max=limites.description_max,
+                tags_total_max=limites.tags_total_max,
+                tag_max=limites.tag_max,
+                forbidden_chars=limites.forbidden_chars,
+            )
+        ),
+    )
+
+
+def _revisao(session: SessionDep, video_id: int) -> RevisaoOut:
+    item = session.get(Item, video_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Video not found")
+    transcricao = session.scalars(select(Transcript).where(Transcript.item_id == video_id)).first()
+    linhas = session.scalars(
+        select(ItemMetadata).where(ItemMetadata.item_id == video_id).order_by(ItemMetadata.network)
+    ).all()
+    return RevisaoOut(
+        item=ItemOut.model_validate(item),
+        transcript=None if transcricao is None else TranscricaoOut.model_validate(transcricao),
+        metadata=[_metadados_out(linha) for linha in linhas],
+    )
+
+
+def _traduz(erro: Exception) -> HTTPException:
+    if isinstance(erro, LookupError):
+        return HTTPException(status_code=404, detail=str(erro))
+    if isinstance(erro, review.AcaoInvalidaError):
+        return HTTPException(status_code=409, detail=str(erro))
+    return HTTPException(status_code=422, detail=str(erro))
+
+
+@router.get("/{video_id}/revisao", response_model=RevisaoOut)
+def ler(video_id: int, session: SessionDep) -> RevisaoOut:
+    return _revisao(session, video_id)
+
+
+@router.put("/{video_id}/metadados/{rede}", response_model=RevisaoOut)
+def editar(video_id: int, rede: str, corpo: MetadadosIn, session: SessionDep) -> RevisaoOut:
+    novo = NetworkMetadata(
+        title=corpo.title.strip(),
+        description=corpo.description,
+        hashtags=[h.strip() for h in corpo.hashtags],
+        tags=[t.strip() for t in corpo.tags],
+    )
+    try:
+        review.edita_metadados(session, video_id, rede, novo)
+    except (LookupError, review.AcaoInvalidaError, review.DadosInvalidosError) as erro:
+        raise _traduz(erro) from erro
+    return _revisao(session, video_id)
+
+
+@router.post("/{video_id}/aprovar", response_model=RevisaoOut)
+def aprovar(video_id: int, corpo: AprovarRequest, session: SessionDep) -> RevisaoOut:
+    try:
+        review.aprova(session, video_id, corpo.scheduled_for)
+    except (LookupError, review.AcaoInvalidaError, review.DadosInvalidosError) as erro:
+        raise _traduz(erro) from erro
+    return _revisao(session, video_id)
+
+
+@router.post("/{video_id}/descartar", response_model=RevisaoOut)
+def descartar(video_id: int, session: SessionDep) -> RevisaoOut:
+    try:
+        review.descarta(session, video_id)
+    except (LookupError, review.AcaoInvalidaError) as erro:
+        raise _traduz(erro) from erro
+    return _revisao(session, video_id)

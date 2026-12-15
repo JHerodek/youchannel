@@ -67,6 +67,9 @@ class Item(Base):
         JSON, nullable=False, default=list, server_default=text("'[]'")
     )
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
+    # Revisão (RF-05): quando o usuário aprovou e o horário escolhido para publicar.
+    approved_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
+    scheduled_for: Mapped[datetime | None] = mapped_column(UtcDateTime())
 
 
 class Transcript(Base):

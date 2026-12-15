@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import PurePosixPath, PureWindowsPath
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 
 class ImportarRequest(BaseModel):
@@ -41,6 +41,8 @@ class ItemOut(BaseModel):
     state: str
     warnings: list[str]
     created_at: datetime
+    approved_at: datetime | None
+    scheduled_for: datetime | None
 
 
 class ListaVideos(BaseModel):
@@ -71,3 +73,48 @@ class ListaJobs(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class TranscricaoOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    language: str
+    text: str
+
+
+class LimitesOut(BaseModel):
+    """Limites da rede (RN-04) para o contador da tela de revisão."""
+
+    title_max: int | None
+    description_max: int | None
+    tags_total_max: int | None
+    tag_max: int | None
+    forbidden_chars: str
+
+
+class MetadadosOut(BaseModel):
+    network: str
+    title: str
+    description: str
+    hashtags: list[str]
+    tags: list[str]
+    adjusted: bool
+    limits: LimitesOut | None
+
+
+class RevisaoOut(BaseModel):
+    item: ItemOut
+    transcript: TranscricaoOut | None
+    metadata: list[MetadadosOut]
+
+
+class MetadadosIn(BaseModel):
+    title: str = Field(min_length=1)
+    description: str
+    hashtags: list[str]
+    tags: list[str]
+
+
+class AprovarRequest(BaseModel):
+    # Horário escolhido na revisão; precisa ter fuso (RN-09: tudo em UTC no motor).
+    scheduled_for: AwareDatetime
