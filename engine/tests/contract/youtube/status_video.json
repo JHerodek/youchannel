@@ -1,0 +1,11 @@
+{
+  "kind": "youtube#videoListResponse",
+  "items": [
+    {
+      "kind": "youtube#video",
+      "id": "c0ntr4tVid01",
+      "status": {"uploadStatus": "processed", "privacyStatus": "private", "publishAt": "2026-12-20T15:00:00Z"},
+      "processingDetails": {"processingStatus": "succeeded"}
+    }
+  ]
+}
