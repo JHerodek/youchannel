@@ -118,3 +118,52 @@ describe('RNF-03: caminhos de falha e desmontagem da tela do motor', () => {
     expect(screen.queryByText(TEXTOS.motorFalhou)).toBeNull()
   })
 })
+
+describe('RF-29: logo na tela inicial conforme o tema do sistema', () => {
+  function instalarTema(escuro: boolean): { dispararMudanca: (novo: boolean) => void } {
+    const ouvintes = new Set<(evento: { matches: boolean }) => void>()
+    let atual = escuro
+    window.matchMedia = vi.fn(() => ({
+      get matches() {
+        return atual
+      },
+      addEventListener: (_tipo: string, ouvinte: (evento: { matches: boolean }) => void) =>
+        ouvintes.add(ouvinte),
+      removeEventListener: (_tipo: string, ouvinte: (evento: { matches: boolean }) => void) =>
+        ouvintes.delete(ouvinte),
+    })) as unknown as typeof window.matchMedia
+    return {
+      dispararMudanca: (novo) => {
+        atual = novo
+        ouvintes.forEach((ouvinte) => ouvinte({ matches: novo }))
+      },
+    }
+  }
+
+  afterEach(() => {
+    Reflect.deleteProperty(window, 'matchMedia')
+  })
+
+  it('mostra a variante para fundo escuro quando o tema do sistema é escuro', async () => {
+    instalarTema(true)
+    instalarApi({ getEngineStatus: vi.fn().mockResolvedValue({ state: 'ready' }) })
+
+    render(<App />)
+
+    const logo = screen.getByAltText(TEXTOS.logoAlt)
+    expect(logo.getAttribute('src')).toContain('logo-fundo-escuro')
+  })
+
+  it('mostra a variante para fundo claro e troca quando o tema muda', async () => {
+    const tema = instalarTema(false)
+    instalarApi({ getEngineStatus: vi.fn().mockResolvedValue({ state: 'ready' }) })
+
+    render(<App />)
+
+    const logo = screen.getByAltText(TEXTOS.logoAlt)
+    expect(logo.getAttribute('src')).toContain('logo-fundo-claro')
+
+    act(() => tema.dispararMudanca(true))
+    expect(logo.getAttribute('src')).toContain('logo-fundo-escuro')
+  })
+})

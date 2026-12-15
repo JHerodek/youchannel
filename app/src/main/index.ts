@@ -16,6 +16,7 @@ function createWindow(): void {
     width: 1000,
     height: 700,
     show: false,
+    icon: join(app.getAppPath(), 'resources', 'icon.png'),
     webPreferences: buildSecureWebPreferences(join(__dirname, '../preload/index.js')),
   })
   window.once('ready-to-show', () => window.show())

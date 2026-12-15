@@ -6,4 +6,5 @@ export const TEXTOS = {
   motorIniciando: 'Iniciando o motor…',
   motorPronto: 'Motor pronto',
   motorFalhou: 'O motor não iniciou. Feche o app e abra de novo.',
+  logoAlt: 'Logo do YouChannel',
 } as const
