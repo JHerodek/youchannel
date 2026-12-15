@@ -247,6 +247,7 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 | 2026-12-15 | EF-Q21 | Maior vídeo de entrada garantido | 15 min e 2 GB |
 | 2026-12-15 | F0-T04 | Aprovar EF e plano | Aprovados (EF v1.0) |
 | 2026-12-15 | F0-T04 | `main` não existe no remoto; onde abrir o PR da EF? | PR empilhado sobre `chore/setup-claude-code`; a base muda para `main` quando ela for criada |
+| 2026-12-15 | F0-T04 | `main` criada no setup; como levá-la à EF v1.0? | PR `chore/setup-claude-code` → `main` com merge feito pelo Claude, exceção pedida pelo usuário à regra "merge só pelo /implantar" |
 
 ## 13. Estratégia de testes
 - **Unidade:** pytest (engine) e Vitest (app), cobertura mínima 80% em cada parte, exigida no `make test` e no CI.
