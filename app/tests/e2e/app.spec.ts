@@ -8,6 +8,8 @@ test('RNF-06: o app abre, mostra a versão pelo canal IPC e não expõe Node ao 
 
     await expect(window.getByRole('heading', { name: 'YouChannel' })).toBeVisible()
     await expect(window.getByText('Versão 0.1.0')).toBeVisible()
+    // O motor real sobe com `uv run` a partir de ../engine e responde ao health check (RNF-03).
+    await expect(window.getByText('Motor pronto', { exact: true })).toBeVisible({ timeout: 30_000 })
 
     const requireType = await window.evaluate(
       () => typeof (globalThis as { require?: unknown }).require,

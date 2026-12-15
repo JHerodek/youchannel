@@ -11,7 +11,7 @@ install:
 	cd $(APP) && pnpm install
 
 dev:
-	@echo "make dev: pendente (F1-2-T01)"
+	cd $(APP) && pnpm dev
 
 test:
 	cd $(ENGINE) && uv run pytest

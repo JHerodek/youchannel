@@ -1,7 +1,15 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { join } from 'node:path'
-import { registerIpcHandlers } from './ipc'
+import { IPC_CHANNELS } from '../shared/ipc'
+import { type EngineHandle, startEngine } from './engine/lifecycle'
+import { EngineStatusStore } from './engine/status'
+import { createSystemEngineDeps } from './engine/system'
+import { registerEngineHandlers, registerIpcHandlers } from './ipc'
+import { TEXTOS_MAIN } from './textos'
 import { buildSecureWebPreferences } from './window-options'
+
+const engineStatus = new EngineStatusStore()
+let engine: EngineHandle | undefined
 
 function createWindow(): void {
   const window = new BrowserWindow({
@@ -20,11 +28,36 @@ function createWindow(): void {
   }
 }
 
+async function startMotor(): Promise<void> {
+  // Em dev, o app fica em app/ e o motor em ../engine; o empacotamento muda isso em F1-3-T01.
+  const engineDir = join(app.getAppPath(), '..', 'engine')
+  try {
+    engine = await startEngine(createSystemEngineDeps(engineDir))
+    engineStatus.set({ state: 'ready' })
+  } catch (error) {
+    console.error(error)
+    engineStatus.set({ state: 'failed' })
+    dialog.showErrorBox(TEXTOS_MAIN.motorFalhouTitulo, TEXTOS_MAIN.motorFalhouMensagem)
+  }
+}
+
+engineStatus.subscribe((status) => {
+  for (const window of BrowserWindow.getAllWindows()) {
+    window.webContents.send(IPC_CHANNELS.engineStatusChanged, status)
+  }
+})
+
 void app.whenReady().then(() => {
   registerIpcHandlers(ipcMain, () => app.getVersion())
+  registerEngineHandlers(ipcMain, () => engineStatus.get())
   createWindow()
+  void startMotor()
 })
 
 app.on('window-all-closed', () => {
   app.quit()
+})
+
+app.on('will-quit', () => {
+  engine?.stop()
 })
