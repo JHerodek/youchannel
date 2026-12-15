@@ -121,10 +121,10 @@ flowchart LR
 ```
 
 ## 7. Fase 0: Especificação (`executor: especificar`)
-- [~] F0-T01 — Levantar o que já se sabe e escrever o rascunho da EF. Requisitos: todos. Arquivos: `docs/ESPECIFICACAO-FUNCIONAL.md`. Aceite: EF no modelo de `.claude/skills/especificar/ef-template.md`, todo RF com critério Dado/Quando/Então. — entregue (PR #PRNUM)
-- [~] F0-T02 — Resolver as questões em aberto (incl. as decisões em aberto da seção 5). Depende de F0-T01. Aceite: nenhuma `EF-Qnn` sem resposta que impeça a Fase 1. — entregue (PR #PRNUM)
-- [~] F0-T03 — Definir fases, subfases e rastreabilidade. Depende de F0-T02. Aceite: todo RF P0/P1 com tarefa; toda tarefa com requisito ou "fundação". — entregue (PR #PRNUM)
-- [~] F0-T04 — Aprovar a EF e o plano. Depende de F0-T03. Aceite: EF "Aprovada" v1.0 e plano "Aprovado com a EF v1.0". — entregue (PR #PRNUM)
+- [~] F0-T01 — Levantar o que já se sabe e escrever o rascunho da EF. Requisitos: todos. Arquivos: `docs/ESPECIFICACAO-FUNCIONAL.md`. Aceite: EF no modelo de `.claude/skills/especificar/ef-template.md`, todo RF com critério Dado/Quando/Então. — entregue (PR #1)
+- [~] F0-T02 — Resolver as questões em aberto (incl. as decisões em aberto da seção 5). Depende de F0-T01. Aceite: nenhuma `EF-Qnn` sem resposta que impeça a Fase 1. — entregue (PR #1)
+- [~] F0-T03 — Definir fases, subfases e rastreabilidade. Depende de F0-T02. Aceite: todo RF P0/P1 com tarefa; toda tarefa com requisito ou "fundação". — entregue (PR #1)
+- [~] F0-T04 — Aprovar a EF e o plano. Depende de F0-T03. Aceite: EF "Aprovada" v1.0 e plano "Aprovado com a EF v1.0". — entregue (PR #1)
 
 ## 8. Backlog por fase e subfase
 Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativa. Depende de: <IDs>. Requisitos: <IDs ou fundação>. Arquivos: <caminhos>. Aceite: <comando ou teste>.` Estimativas `[PREENCHER]` (sem prazo do usuário). Tarefas que tocam APIs de redes ou do LLM têm aceite só com testes de contrato (respostas gravadas), nunca publicação real.
