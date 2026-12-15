@@ -30,6 +30,8 @@ function instalarApi(overrides: Partial<YouChannelApi> = {}): {
       result: null,
     }),
     caminhoDoArquivo: vi.fn().mockReturnValue(''),
+    listarJobs: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+    acaoNoJob: vi.fn(),
     onEngineStatusChanged: vi.fn((novo) => {
       listener = novo
       return () => {
@@ -120,6 +122,8 @@ describe('RNF-03: caminhos de falha e desmontagem da tela do motor', () => {
         result: null,
       }),
       caminhoDoArquivo: vi.fn().mockReturnValue(''),
+      listarJobs: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+      acaoNoJob: vi.fn(),
       getEngineStatus: vi.fn(
         () =>
           new Promise<EngineStatus>((resolve) => {

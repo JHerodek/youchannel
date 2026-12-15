@@ -13,9 +13,11 @@ afterEach(() => {
 
 const job = (sobrescrita: Partial<JobResumo>): JobResumo => ({
   id: 1,
+  itemId: null,
   kind: 'importar',
   state: 'concluido',
   progress: 100,
+  attempts: 1,
   error: null,
   result: { imported: 2, ignored: [] },
   ...sobrescrita,
@@ -27,6 +29,8 @@ function instalar(overrides: Partial<YouChannelApi> = {}) {
     escolherItensParaImportar: vi.fn().mockResolvedValue([]),
     buscarJob: vi.fn().mockResolvedValue(job({})),
     caminhoDoArquivo: vi.fn((arquivo: File) => `/videos/${arquivo.name}`),
+    listarJobs: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+    acaoNoJob: vi.fn(),
     ...overrides,
   } as unknown as YouChannelApi
   window.youchannel = api

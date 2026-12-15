@@ -5,6 +5,8 @@ import {
   type ImportacaoAceita,
   IPC_CHANNELS,
   type JobResumo,
+  type ListaDeJobs,
+  validaAcaoNaFila,
   validaCaminhos,
   validaJobId,
 } from '../shared/ipc'
@@ -52,5 +54,19 @@ export function registerImportHandlers(ipc: IpcMainLike, handlers: ImportHandler
   ipc.handle(IPC_CHANNELS.escolherItensParaImportar, (_event, ...args) => {
     if (!hasNoArguments(args)) throw new Error('videos:choose-items não recebe argumentos')
     return handlers.escolherItens()
+  })
+}
+
+export interface QueueHandlers {
+  listar: () => Promise<ListaDeJobs>
+  acao: (jobId: number, acao: ReturnType<typeof validaAcaoNaFila>['acao']) => Promise<JobResumo>
+}
+
+/** Canais da tela Fila (RF-02). A ação é validada aqui antes de chegar ao motor. */
+export function registerQueueHandlers(ipc: IpcMainLike, handlers: QueueHandlers): void {
+  handleWithoutArguments(ipc, IPC_CHANNELS.listarJobs, () => handlers.listar())
+  ipc.handle(IPC_CHANNELS.acaoNoJob, (_event, ...args) => {
+    const { jobId, acao } = validaAcaoNaFila(args)
+    return handlers.acao(jobId, acao)
   })
 }

@@ -18,6 +18,7 @@ from sqlalchemy import CursorResult, Engine, Result, or_, select, update
 from sqlalchemy.orm import Session
 
 from youchannel_engine.db.models import Job
+from youchannel_engine.jobs.errors import TransicaoInvalidaError
 from youchannel_engine.jobs.retry import MAX_RETRIES, QUOTA_DEFAULT_WAIT, retry_delay
 
 logger = logging.getLogger(__name__)
@@ -29,9 +30,15 @@ class JobState(StrEnum):
     AGUARDANDO_QUOTA = "aguardando_quota"
     CONCLUIDO = "concluido"
     FALHOU = "falhou"
+    PAUSADO = "pausado"
+    CANCELADO = "cancelado"
 
 
 PRONTOS = (JobState.NA_FILA, JobState.AGUARDANDO_QUOTA)
+# Ações do usuário na tela Fila (RF-02): pausar só o que ainda não começou; repetir o que parou.
+PAUSAVEIS = PRONTOS
+CANCELAVEIS = (JobState.NA_FILA, JobState.AGUARDANDO_QUOTA, JobState.PAUSADO)
+REPETIVEIS = (JobState.FALHOU, JobState.CANCELADO)
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,6 +207,53 @@ class JobQueue:
         if recuperados:
             logger.info("%s job(s) interrompido(s) voltaram à fila", recuperados)
         return recuperados
+
+    def pause(self, job_id: int, now: datetime | None = None) -> None:
+        self._transita(job_id, PAUSAVEIS, JobState.PAUSADO, _agora(now))
+
+    def resume(self, job_id: int, now: datetime | None = None) -> None:
+        moment = _agora(now)
+        self._transita(job_id, (JobState.PAUSADO,), JobState.NA_FILA, moment, next_run_at=moment)
+
+    def cancel(self, job_id: int, now: datetime | None = None) -> None:
+        self._transita(job_id, CANCELAVEIS, JobState.CANCELADO, _agora(now), next_run_at=None)
+
+    def retry(self, job_id: int, now: datetime | None = None) -> None:
+        """Repete um job falho ou cancelado, com as tentativas zeradas."""
+        moment = _agora(now)
+        self._transita(
+            job_id,
+            REPETIVEIS,
+            JobState.NA_FILA,
+            moment,
+            attempts=0,
+            error=None,
+            progress=0,
+            next_run_at=moment,
+        )
+
+    def _transita(
+        self,
+        job_id: int,
+        origens: tuple[JobState, ...],
+        destino: JobState,
+        moment: datetime,
+        **valores: object,
+    ) -> None:
+        """Muda o estado só se o job ainda estiver numa origem válida (atômico com a reserva)."""
+        with self._reserva, Session(self._engine) as session:
+            resultado = session.execute(
+                update(Job)
+                .where(Job.id == job_id, Job.state.in_(origens))
+                .values(state=destino, updated_at=moment, **valores)
+            )
+            session.commit()
+            if _linhas(resultado) == 1:
+                return
+            job = _carrega(session, job_id)
+            raise TransicaoInvalidaError(
+                f"job {job_id} está em '{job.state}'; a ação não vale nesse estado"
+            )
 
     def _atualiza(self, job_id: int, moment: datetime, **valores: object) -> None:
         with Session(self._engine) as session:

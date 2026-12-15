@@ -19,3 +19,7 @@ class QuotaExceededError(Exception):
     def __init__(self, message: str = "quota esgotada", retry_at: datetime | None = None) -> None:
         super().__init__(message)
         self.retry_at = retry_at
+
+
+class TransicaoInvalidaError(Exception):
+    """Ação de fila não permitida no estado atual do job (ex.: cancelar um job em execução)."""
