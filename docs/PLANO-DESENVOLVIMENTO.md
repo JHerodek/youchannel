@@ -290,7 +290,7 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 | 2026-12-15 | EF-Q33 | Quais vídeos analisar? | Todos os vídeos do canal |
 | 2026-12-15 | EF v1.2 | Aprovar a mudança (agenda Google e análise de comentários) e a Fase 6? | Aprovadas |
 | 2026-12-15 | FP-T01 | 72 tarefas pendentes (Fases 2 a 6, FC, FV): o que o `/implantar` faz agora? | Só destravar F1-3-T04: rascunho `v0.1.0` pelo `release.yml` e smoke, sem release pública; o restante do `/implantar` fica para quando o plano estiver completo |
-| 2026-12-15 | FP-T01 | `release.yml` falha na `main`: SHA-256 do zip do FFmpeg não confere (esperado `42a2eb5b…40af`, obtido `c177cc63…3730`) | O usuário confere o hash na página oficial da release do FFmpeg-Builds e o informa; o `release.yml` é corrigido num PR |
+| 2026-12-15 | FP-T01 | `release.yml` falha na `main`: SHA-256 do zip do FFmpeg não confere (esperado `42a2eb5b…40af`, obtido `c177cc63…3730`) | O usuário conferiu na release oficial: `42a2eb5b…40af` é o SHA-256 de `ffmpeg-N-129999-g28c10b376f-win64-gpl.zip` (build estática), não do `-gpl-shared.zip`. O `release.yml` passa a baixar o `win64-gpl.zip`; isso substitui a variante shared da decisão F1-3-T02 |
 
 ## 13. Estratégia de testes
 - **Unidade:** pytest (engine) e Vitest (app), cobertura mínima 80% em cada parte, exigida no `make test` e no CI.

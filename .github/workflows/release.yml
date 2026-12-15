@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 env:
-  # Build GPL shared do FFmpeg, em tag fixa. O hash é conferido antes de instalar.
-  FFMPEG_URL: https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-15-12-47/ffmpeg-N-129999-g28c10b376f-win64-gpl-shared.zip
+  # Build GPL estática do FFmpeg (win64-gpl), em tag fixa. O hash é conferido antes de instalar.
+  FFMPEG_URL: https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-15-12-47/ffmpeg-N-129999-g28c10b376f-win64-gpl.zip
   FFMPEG_SHA256: 42a2eb5b633e469b5db993d4c75ab1d5434bf9d6f0dfbe8079d0f396208940af
 
 jobs:
