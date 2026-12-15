@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron'
+import { autoUpdater } from 'electron-updater'
 import { join } from 'node:path'
 import { IPC_CHANNELS } from '../shared/ipc'
 import { type EngineHandle, startEngine } from './engine/lifecycle'
@@ -7,6 +8,7 @@ import { createSystemEngineDeps } from './engine/system'
 import { AppLog, pastaDeLogs } from './logging/app-log'
 import { registerEngineHandlers, registerIpcHandlers, registerLogsHandlers } from './ipc'
 import { TEXTOS_MAIN } from './textos'
+import { UpdaterController } from './updater/updater'
 import { buildSecureWebPreferences } from './window-options'
 
 const engineStatus = new EngineStatusStore()
@@ -68,7 +70,24 @@ void app.whenReady().then(() => {
   })
   createWindow()
   void startMotor(logs)
+  iniciarAtualizacao(logs)
 })
+
+// Em desenvolvimento não há release para comparar: o auto-update só roda no app instalado.
+function iniciarAtualizacao(logs: AppLog): void {
+  if (!app.isPackaged) return
+  const controller = new UpdaterController(autoUpdater, {
+    avisarVersaoBaixada: (versao) => {
+      new Notification({
+        title: TEXTOS_MAIN.atualizacaoBaixadaTitulo,
+        body: TEXTOS_MAIN.atualizacaoBaixadaMensagem(versao),
+      }).show()
+    },
+    registrar: (mensagem) => logs.escrever('info', mensagem),
+  })
+  controller.iniciar()
+  app.on('will-quit', () => controller.parar())
+}
 
 app.on('window-all-closed', () => {
   app.quit()
