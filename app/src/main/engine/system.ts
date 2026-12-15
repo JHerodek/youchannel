@@ -5,7 +5,12 @@ import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:net'
 import type { EngineDeps, EngineProcess } from './lifecycle'
 
-export function createSystemEngineDeps(engineDir: string): EngineDeps {
+export type RegistrarSaidaMotor = (linha: string, segredos: readonly string[]) => void
+
+export function createSystemEngineDeps(
+  engineDir: string,
+  registrarSaida: RegistrarSaidaMotor,
+): EngineDeps {
   return {
     findFreePort: () =>
       new Promise<number>((resolve, reject) => {
@@ -27,9 +32,11 @@ export function createSystemEngineDeps(engineDir: string): EngineDeps {
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
       })
-      // Drena a saída do motor; os logs em arquivo chegam com F1-2-T03.
+      // A saída do motor vai para o log do app; o token de sessão é redigido ali.
       child.stdout.on('data', () => undefined)
-      child.stderr.on('data', (chunk: Buffer) => console.error(chunk.toString().trimEnd()))
+      child.stderr.on('data', (chunk: Buffer) =>
+        registrarSaida(chunk.toString().trimEnd(), [token]),
+      )
 
       const listeners: Array<(code: number | null) => void> = []
       const notify = (code: number | null): void => {

@@ -25,6 +25,10 @@ export function registerIpcHandlers(ipc: IpcMainLike, getVersion: () => string):
   }))
 }
 
+export function registerLogsHandlers(ipc: IpcMainLike, abrirPasta: () => Promise<void>): void {
+  handleWithoutArguments(ipc, IPC_CHANNELS.openLogsFolder, abrirPasta)
+}
+
 export function registerEngineHandlers(ipc: IpcMainLike, getStatus: () => EngineStatus): void {
   handleWithoutArguments(ipc, IPC_CHANNELS.engineGetStatus, getStatus)
 }

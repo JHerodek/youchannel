@@ -15,6 +15,7 @@ export function App() {
   const [versao, setVersao] = useState<string | null>(null)
   const [falhou, setFalhou] = useState(false)
   const [motor, setMotor] = useState<EngineStatus>({ state: 'starting' })
+  const [erroLogs, setErroLogs] = useState(false)
   const temaEscuro = useTemaEscuro()
 
   useEffect(() => {
@@ -44,6 +45,11 @@ export function App() {
     }
   }, [])
 
+  function abrirLogs() {
+    setErroLogs(false)
+    window.youchannel.openLogsFolder().catch(() => setErroLogs(true))
+  }
+
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-2 p-8">
       <img
@@ -54,6 +60,14 @@ export function App() {
       <h1 className="text-2xl font-semibold">{TEXTOS.titulo}</h1>
       {versao !== null && <p className="text-sm text-neutral-500">{TEXTOS.versao(versao)}</p>}
       {falhou && <p className="text-sm text-red-600">{TEXTOS.erroVersao}</p>}
+      <button
+        type="button"
+        onClick={abrirLogs}
+        className="mt-4 rounded border border-neutral-300 px-3 py-1 text-sm"
+      >
+        {TEXTOS.abrirPastaDeLogs}
+      </button>
+      {erroLogs && <p className="text-sm text-red-600">{TEXTOS.erroAbrirPastaDeLogs}</p>}
       <p
         className={motor.state === 'failed' ? 'text-sm text-red-600' : 'text-sm text-neutral-500'}
         role="status"
