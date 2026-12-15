@@ -12,6 +12,8 @@ ENV_PORT = "YOUCHANNEL_PORT"
 ENV_SESSION_TOKEN = "YOUCHANNEL_SESSION_TOKEN"
 ENV_DATA_DIR = "YOUCHANNEL_DATA_DIR"
 ENV_FFPROBE = "YOUCHANNEL_FFPROBE"
+# Só para testes: troca o Whisper e o LLM por substitutos locais, sem rede e sem modelo.
+ENV_FAKE_PIPELINE = "YOUCHANNEL_FAKE_PIPELINE"
 APP_DIR_NAME = "YouChannel"
 
 
@@ -38,6 +40,8 @@ class Settings:
     data_dir: Path = field(default_factory=default_data_dir)
     # Caminho do ffprobe. No app empacotado, aponta para o binário dentro do instalador.
     ffprobe: str = "ffprobe"
+    # Modo de teste (e2e): transcrição e LLM falsos. Nunca ligado no app empacotado.
+    fake_pipeline: bool = False
 
     def __post_init__(self) -> None:
         if not 1 <= self.port <= 65535:
@@ -63,4 +67,5 @@ class Settings:
             session_token=env.get(ENV_SESSION_TOKEN, ""),
             data_dir=data_dir,
             ffprobe=ffprobe,
+            fake_pipeline=env.get(ENV_FAKE_PIPELINE, "") == "1",
         )
