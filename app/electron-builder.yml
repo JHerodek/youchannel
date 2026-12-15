@@ -1,10 +1,28 @@
-# Configuração do electron-builder. O alvo NSIS e o publish no GitHub Releases entram com F1-3-T02.
+# Configuração do electron-builder (RP-01): instalador NSIS x64 e publicação no GitHub Releases.
 # O motor (PyInstaller, onedir) e o FFmpeg vão como recursos extras: engine/ e ffmpeg/.
+# O instalador é gerado só no CI Windows (release.yml); a publicação fica a cargo do workflow.
+appId: br.com.youchannel.app
 productName: YouChannel
+artifactName: YouChannel-Setup-${version}.${ext}
+directories:
+  output: release
+files:
+  - out/**
+  - package.json
 win:
   icon: resources/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: true
+  perMachine: false
 extraResources:
   - from: ../engine/dist/youchannel_engine
     to: engine
   - from: resources/ffmpeg
     to: ffmpeg
+publish:
+  provider: github
+  owner: JHerodek
+  repo: youchannel
