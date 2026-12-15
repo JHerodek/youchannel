@@ -1,7 +1,7 @@
 # Plano de desenvolvimento — YouChannel
 
 ## 1. Estado do plano
-**Aprovado com a EF v1.0 em 2026-12-15; atualizado com a EF v1.1 (identidade visual) e a EF v1.2 (agenda Google e análise de comentários) em 2026-12-15.** Fonte dos requisitos: `docs/ESPECIFICACAO-FUNCIONAL.md` (quando EF e plano divergem, vale a EF). Próxima tarefa: F2-2-T01.
+**Aprovado com a EF v1.0 em 2026-12-15; atualizado com a EF v1.1 (identidade visual) e a EF v1.2 (agenda Google e análise de comentários) em 2026-12-15.** Fonte dos requisitos: `docs/ESPECIFICACAO-FUNCIONAL.md` (quando EF e plano divergem, vale a EF). Próxima tarefa: F2-2-T02.
 
 ## 2. Objetivo e escopo
 **Objetivo:** lançar o MVP de um app desktop (Windows) que recebe vídeos brutos, processa tudo localmente com IA e agenda a publicação multiplataforma, até uma release pública verificada no GitHub Releases.
@@ -159,7 +159,7 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 - [~] F2-1-T02 — Fila própria em tabela: workers do motor, estados, progresso, até 5 tentativas com backoff ~1–16 min e jitter, `aguardando_quota` sem contar tentativa, recuperação de jobs interrompidos ao iniciar. P0. [PREENCHER]. Depende de: F2-1-T01. Requisitos: RF-02, RF-27, RN-06, RNF-09. Arquivos: `engine/src/youchannel_engine/jobs/`. Aceite: `test_rf02_fila_persiste`, `test_rn06_backoff_5_tentativas`, `test_rn06_quota_nao_conta`, `test_rnf09_recupera_jobs`. — entregue (PR #23)
 - [~] F2-1-T03 — API `/api/v1/videos` (importar → 202 + job_id, listar, detalhe) e `/api/v1/jobs` (estado e progresso); cliente do renderer gerado do OpenAPI. P0. [PREENCHER]. Depende de: F2-1-T02. Requisitos: RF-01, RF-02. Arquivos: `engine/src/youchannel_engine/api/v1/`, `app/src/renderer/src/lib/api/`. Aceite: testes de integração das rotas e geração do cliente no `make build`. — entregue (PR #24)
 #### Fase 2-2 — Processamento
-- [ ] F2-2-T01 — Importação: varredura recursiva, validação por ffprobe (com lista de argumentos e timeout), arquivos ignorados com motivo, aviso acima de 15 min ou 2 GB. P0. [PREENCHER]. Depende de: F2-1-T03. Requisitos: RF-01, RN-13, RNF-12. Arquivos: `engine/src/youchannel_engine/pipeline/importer/`. Aceite: `test_rf01_pasta_com_ignorados`, `test_rn13_sem_faixa_de_video`.
+- [~] F2-2-T01 — Importação: varredura recursiva, validação por ffprobe (com lista de argumentos e timeout), arquivos ignorados com motivo, aviso acima de 15 min ou 2 GB. P0. [PREENCHER]. Depende de: F2-1-T03. Requisitos: RF-01, RN-13, RNF-12. Arquivos: `engine/src/youchannel_engine/pipeline/importer/`. Aceite: `test_rf01_pasta_com_ignorados`, `test_rn13_sem_faixa_de_video`. — entregue (PR a abrir)
 - [ ] F2-2-T02 — Transcrição com faster-whisper (`small` padrão, idioma automático ou fixo, tempos por segmento e por palavra, GPU NVIDIA se houver), sem rede durante o job. P0. [PREENCHER]. Depende de: F2-2-T01. Requisitos: RF-03, RN-01. Arquivos: `engine/src/youchannel_engine/pipeline/transcribe/`. Aceite: `test_rf03_segmentos_e_palavras` (transcrição falsa injetada) e `test_rn01_sem_rede_na_transcricao`; teste real `@pytest.mark.slow`.
 - [ ] F2-2-T03 — Medir a transcrição no hardware mínimo de referência (runner Windows, CPU) com vídeo sintético de fala e registrar o resultado contra a meta RNF-04. P1. [PREENCHER]. Depende de: F2-2-T02. Requisitos: RNF-04. Arquivos: `engine/tests/perf/`, `docs/INTEGRACOES.md` (seção de medições). Aceite: medição registrada; se > 1×, a tarefa para e pede `/especificar mudanca`.
 - [ ] F2-2-T04 — Interface do adaptador de LLM e adaptador Anthropic Claude: prompt por rede, saída JSON validada, só texto no corpo, idioma da transcrição ou o configurado. P0. [PREENCHER]. Depende de: F2-2-T02. Requisitos: RF-04, RN-02, RN-14, RNF-07. Arquivos: `engine/src/youchannel_engine/pipeline/metadata/`, `engine/tests/contract/llm/`. Aceite: `test_rf04_metadados_por_rede`, `test_rn02_so_texto_ao_llm` (contrato com resposta gravada).
@@ -294,6 +294,7 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 | 2026-12-15 | F2-1-T02 | RN-06: quantas execuções antes da falha definitiva? "até 5 tentativas" não bate com as cinco esperas de 1 a 16 min | 1 inicial + 5 retentativas (6 execuções), esperas de 1, 2, 4, 8 e 16 min com jitter de até 20% |
 | 2026-12-15 | F2-1-T03 | Qual ferramenta gera o cliente do renderer a partir do OpenAPI? | openapi-typescript (tipos) + openapi-fetch (cliente tipado); nenhum tipo de resposta à mão |
 | 2026-12-15 | F2-1-T03 | O job de importação nasce sem item, mas `jobs.item_id` era obrigatório (0002). Como resolver? | `item_id` opcional e coluna `payload` na migração 0003; a rota só enfileira, o worker cria os itens |
+| 2026-12-15 | F2-2-T01 | Onde guardar os arquivos ignorados (com motivo) e os avisos de 15 min e 2 GB, para a tela de ignorados? | Colunas novas na migração 0004: `jobs.result` (JSON, com os ignorados) e `items.warnings` (JSON) |
 
 ## 13. Estratégia de testes
 - **Unidade:** pytest (engine) e Vitest (app), cobertura mínima 80% em cada parte, exigida no `make test` e no CI.

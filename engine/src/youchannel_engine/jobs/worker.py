@@ -37,6 +37,9 @@ class JobContext:
     def report_progress(self, percent: int) -> None:
         self._queue.mark_progress(self.job_id, percent)
 
+    def set_result(self, result: dict[str, Any]) -> None:
+        self._queue.save_result(self.job_id, result)
+
 
 Handler = Callable[[JobContext], None]
 
