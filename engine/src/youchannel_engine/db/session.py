@@ -16,7 +16,12 @@ def database_path(data_dir: Path) -> Path:
 
 def create_sqlite_engine(db_path: Path) -> Engine:
     # Caminhos com barras ("/") funcionam no Windows e no Linux.
-    engine = create_engine(f"sqlite:///{db_path.as_posix()}")
+    # Os workers são threads: a conexão pode mudar de thread. O timeout espera o lock do
+    # SQLite em vez de falhar com "database is locked" durante uma escrita concorrente.
+    engine = create_engine(
+        f"sqlite:///{db_path.as_posix()}",
+        connect_args={"check_same_thread": False, "timeout": 30},
+    )
 
     # O SQLite só aplica chaves estrangeiras (e as cascatas) com este PRAGMA por conexão.
     @event.listens_for(engine, "connect")

@@ -1,0 +1,133 @@
+"""Workers do motor: reservam jobs da fila e executam o handler do tipo (RF-02, RN-06).
+
+Handlers são funções `handler(ctx)`. O que dizer à fila:
+- retorno normal: job concluído;
+- `TemporaryJobError`: tentativa falhou, entra na política de retentativas;
+- `QuotaExceededError`: `aguardando_quota`, sem contar tentativa;
+- qualquer outra exceção: falha definitiva, registrada no log (não há retentativa cega).
+"""
+
+from __future__ import annotations
+
+import logging
+import random
+import threading
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import datetime
+
+from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
+from youchannel_engine.jobs.queue import ClaimedJob, JobQueue
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class JobContext:
+    """O que o handler recebe: dados do job e um jeito de informar o progresso."""
+
+    job_id: int
+    item_id: int
+    kind: str
+    attempts: int
+    _queue: JobQueue
+
+    def report_progress(self, percent: int) -> None:
+        self._queue.mark_progress(self.job_id, percent)
+
+
+Handler = Callable[[JobContext], None]
+
+
+class Worker:
+    def __init__(
+        self,
+        queue: JobQueue,
+        handlers: Mapping[str, Handler],
+        rng: random.Random | None = None,
+    ) -> None:
+        self._queue = queue
+        self._handlers = handlers
+        self._rng = rng if rng is not None else random.Random()
+
+    def process_next(self, now: datetime | None = None) -> bool:
+        """Executa um job pronto. Devolve False se a fila não tinha nada no momento."""
+        reservado = self._queue.claim_next(now)
+        if reservado is None:
+            return False
+        self._executa(reservado, now)
+        return True
+
+    def _executa(self, reservado: ClaimedJob, now: datetime | None) -> None:
+        handler = self._handlers.get(reservado.kind)
+        if handler is None:
+            self._queue.fail_definitive(
+                reservado.id, f"sem handler para o tipo {reservado.kind!r}", now
+            )
+            return
+        contexto = JobContext(
+            job_id=reservado.id,
+            item_id=reservado.item_id,
+            kind=reservado.kind,
+            attempts=reservado.attempts,
+            _queue=self._queue,
+        )
+        try:
+            handler(contexto)
+        except QuotaExceededError as exc:
+            self._queue.wait_quota(reservado.id, str(exc), exc.retry_at, now)
+        except TemporaryJobError as exc:
+            self._queue.fail_temporary(reservado.id, str(exc), now, self._rng)
+        except Exception as exc:
+            logger.exception("job %s (%s) falhou de forma definitiva", reservado.id, reservado.kind)
+            self._queue.fail_definitive(reservado.id, f"{type(exc).__name__}: {exc}", now)
+        else:
+            self._queue.complete(reservado.id, now)
+
+
+class WorkerPool:
+    """Threads de worker que consomem a fila até `stop()`."""
+
+    def __init__(
+        self,
+        queue: JobQueue,
+        handlers: Mapping[str, Handler],
+        workers: int = 2,
+        poll_interval: float = 1.0,
+    ) -> None:
+        self._queue = queue
+        self._handlers = handlers
+        self._quantidade = workers
+        self._intervalo = poll_interval
+        self._parar = threading.Event()
+        self._threads: list[threading.Thread] = []
+
+    def start(self) -> None:
+        self._parar.clear()
+        for indice in range(self._quantidade):
+            worker = Worker(self._queue, self._handlers)
+            thread = threading.Thread(
+                target=self._laco,
+                args=(worker,),
+                name=f"youchannel-worker-{indice}",
+                daemon=True,
+            )
+            thread.start()
+            self._threads.append(thread)
+
+    def stop(self, timeout: float = 5.0) -> None:
+        self._parar.set()
+        for thread in self._threads:
+            thread.join(timeout)
+        self._threads.clear()
+
+    def _laco(self, worker: Worker) -> None:
+        while not self._parar.is_set():
+            try:
+                ocupado = worker.process_next()
+            except Exception:
+                # Erro de banco não pode matar a thread: registra e tenta de novo depois.
+                logger.exception("erro no worker; nova tentativa em %s s", self._intervalo)
+                ocupado = False
+            if not ocupado:
+                self._parar.wait(self._intervalo)
