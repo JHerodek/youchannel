@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
+
 import uvicorn
 from fastapi import FastAPI
 
@@ -11,9 +14,29 @@ from youchannel_engine.core.config import HOST, ConfigError, Settings
 from youchannel_engine.core.errors import install_problem_handlers
 from youchannel_engine.core.logging import configure_logging
 from youchannel_engine.db.migrate import MigrationError, migrate_database
+from youchannel_engine.db.session import create_sqlite_engine, database_path
+from youchannel_engine.jobs.queue import JobQueue
+from youchannel_engine.jobs.worker import Handler, WorkerPool
 
 
-def create_app(settings: Settings) -> FastAPI:
+def create_app(settings: Settings, handlers: Mapping[str, Handler] | None = None) -> FastAPI:
+    """`handlers` liga o tipo de job à função que o executa."""
+    engine = create_sqlite_engine(database_path(settings.data_dir))
+    tipos: Mapping[str, Handler] = handlers if handlers is not None else {}
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        # Ordem: primeiro devolve os jobs interrompidos à fila, só depois sobem os workers.
+        fila = JobQueue(engine)
+        fila.recover_interrupted()
+        pool = WorkerPool(fila, tipos)
+        pool.start()
+        try:
+            yield
+        finally:
+            pool.stop()
+            engine.dispose()
+
     # Sem /docs nem OpenAPI público: a documentação só é exposta com o cliente gerado (F2-1-T03).
     app = FastAPI(
         title="YouChannel Engine",
@@ -21,8 +44,10 @@ def create_app(settings: Settings) -> FastAPI:
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
+        lifespan=lifespan,
     )
     app.state.settings = settings
+    app.state.engine = engine
     install_problem_handlers(app)
     app.include_router(api_router)
     return app

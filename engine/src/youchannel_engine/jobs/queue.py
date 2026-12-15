@@ -1,0 +1,204 @@
+"""Fila persistida em SQLite: enfileirar, reservar, avançar estados e recuperar (RF-02).
+
+Todas as datas são UTC (RN-09). `now` é opcional em cada operação para que os testes
+controlem o relógio; em produção vale o horário atual.
+"""
+
+from __future__ import annotations
+
+import logging
+import random
+import threading
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Any, cast
+
+from sqlalchemy import CursorResult, Engine, Result, or_, select, update
+from sqlalchemy.orm import Session
+
+from youchannel_engine.db.models import Job
+from youchannel_engine.jobs.retry import MAX_RETRIES, QUOTA_DEFAULT_WAIT, retry_delay
+
+logger = logging.getLogger(__name__)
+
+
+class JobState(StrEnum):
+    NA_FILA = "na_fila"
+    EM_EXECUCAO = "em_execucao"
+    AGUARDANDO_QUOTA = "aguardando_quota"
+    CONCLUIDO = "concluido"
+    FALHOU = "falhou"
+
+
+PRONTOS = (JobState.NA_FILA, JobState.AGUARDANDO_QUOTA)
+
+
+@dataclass(frozen=True, slots=True)
+class ClaimedJob:
+    """Job reservado por um worker para execução."""
+
+    id: int
+    item_id: int
+    kind: str
+    attempts: int
+
+
+def _agora(now: datetime | None) -> datetime:
+    return datetime.now(UTC) if now is None else now
+
+
+class JobQueue:
+    def __init__(self, engine: Engine) -> None:
+        self._engine = engine
+        # Reservas são serializadas dentro do processo: os workers são threads.
+        self._reserva = threading.Lock()
+
+    def enqueue(self, item_id: int, kind: str, now: datetime | None = None) -> int:
+        moment = _agora(now)
+        with Session(self._engine) as session:
+            job = Job(
+                item_id=item_id,
+                kind=kind,
+                state=JobState.NA_FILA,
+                progress=0,
+                attempts=0,
+                next_run_at=moment,
+                created_at=moment,
+                updated_at=moment,
+            )
+            session.add(job)
+            session.commit()
+            return job.id
+
+    def claim_next(self, now: datetime | None = None) -> ClaimedJob | None:
+        """Reserva o job pronto mais antigo cuja hora chegou. Devolve None se não houver."""
+        moment = _agora(now)
+        with self._reserva, Session(self._engine) as session:
+            candidato = session.scalars(
+                select(Job.id)
+                .where(
+                    Job.state.in_(PRONTOS),
+                    or_(Job.next_run_at.is_(None), Job.next_run_at <= moment),
+                )
+                .order_by(Job.next_run_at, Job.id)
+                .limit(1)
+            ).first()
+            if candidato is None:
+                return None
+            resultado = session.execute(
+                update(Job)
+                .where(Job.id == candidato, Job.state.in_(PRONTOS))
+                .values(state=JobState.EM_EXECUCAO, updated_at=moment)
+            )
+            session.commit()
+            if _linhas(resultado) != 1:
+                return None
+            job = session.get(Job, candidato)
+            assert job is not None
+            return ClaimedJob(id=job.id, item_id=job.item_id, kind=job.kind, attempts=job.attempts)
+
+    def mark_progress(self, job_id: int, percent: int, now: datetime | None = None) -> None:
+        if not 0 <= percent <= 100:
+            raise ValueError(f"progresso fora de 0 a 100: {percent}")
+        self._atualiza(job_id, _agora(now), progress=percent)
+
+    def complete(self, job_id: int, now: datetime | None = None) -> None:
+        self._atualiza(
+            job_id,
+            _agora(now),
+            state=JobState.CONCLUIDO,
+            progress=100,
+            error=None,
+            next_run_at=None,
+        )
+
+    def fail_temporary(
+        self,
+        job_id: int,
+        message: str,
+        now: datetime | None = None,
+        rng: random.Random | None = None,
+    ) -> JobState:
+        """Conta uma tentativa que falhou. Agenda a retentativa ou, após a última, falha."""
+        moment = _agora(now)
+        sorteio = rng if rng is not None else random.Random()
+        with Session(self._engine) as session:
+            job = _carrega(session, job_id)
+            job.attempts += 1
+            job.error = message
+            job.updated_at = moment
+            if job.attempts <= MAX_RETRIES:
+                job.state = JobState.NA_FILA
+                job.next_run_at = moment + retry_delay(job.attempts, sorteio)
+            else:
+                job.state = JobState.FALHOU
+                job.next_run_at = None
+            session.commit()
+            logger.info("job %s: tentativa %s falhou, estado %s", job_id, job.attempts, job.state)
+            return JobState(job.state)
+
+    def wait_quota(
+        self,
+        job_id: int,
+        message: str,
+        retry_at: datetime | None = None,
+        now: datetime | None = None,
+    ) -> None:
+        """Quota esgotada: não conta como tentativa (RN-06)."""
+        moment = _agora(now)
+        proxima = retry_at if retry_at is not None else moment + QUOTA_DEFAULT_WAIT
+        self._atualiza(
+            job_id,
+            moment,
+            state=JobState.AGUARDANDO_QUOTA,
+            error=message,
+            next_run_at=proxima,
+        )
+
+    def fail_definitive(self, job_id: int, message: str, now: datetime | None = None) -> None:
+        self._atualiza(
+            job_id,
+            _agora(now),
+            state=JobState.FALHOU,
+            error=message,
+            next_run_at=None,
+        )
+
+    def recover_interrupted(self, now: datetime | None = None) -> int:
+        """Devolve à fila os jobs que estavam em execução quando o motor caiu (RNF-09).
+
+        Chamado uma vez ao iniciar, antes de qualquer worker. Não conta tentativa.
+        """
+        moment = _agora(now)
+        with Session(self._engine) as session:
+            resultado = session.execute(
+                update(Job)
+                .where(Job.state == JobState.EM_EXECUCAO)
+                .values(state=JobState.NA_FILA, next_run_at=moment, updated_at=moment)
+            )
+            session.commit()
+            recuperados = _linhas(resultado)
+        if recuperados:
+            logger.info("%s job(s) interrompido(s) voltaram à fila", recuperados)
+        return recuperados
+
+    def _atualiza(self, job_id: int, moment: datetime, **valores: object) -> None:
+        with Session(self._engine) as session:
+            job = _carrega(session, job_id)
+            for campo, valor in valores.items():
+                setattr(job, campo, valor)
+            job.updated_at = moment
+            session.commit()
+
+
+def _linhas(resultado: Result[Any]) -> int:
+    # O SQLite devolve CursorResult para UPDATE; a tipagem genérica de Result não expõe rowcount.
+    return cast(CursorResult[Any], resultado).rowcount
+
+
+def _carrega(session: Session, job_id: int) -> Job:
+    job = session.get(Job, job_id)
+    if job is None:
+        raise LookupError(f"job {job_id} não existe")
+    return job
