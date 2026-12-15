@@ -154,3 +154,13 @@ def test_rf04_formato_invalido_e_erro_de_valor() -> None:
         interpreta_resposta(
             json.dumps({"title": "", "description": "x", "hashtags": [], "tags": []})
         )
+
+
+def test_rn04_handler_ajusta_e_marca_a_revisao(banco: Engine) -> None:
+    longo = json.dumps({"title": "t" * 150, "description": "d", "hashtags": ["#a"], "tags": ["ok"]})
+    llm = LLMFalso(respostas=[longo, longo])
+    criar_handler_metadados(banco, lambda: llm)(_ctx(banco, ["youtube", "tiktok"]))
+    with Session(banco) as session:
+        linhas = {m.network: m for m in session.query(ItemMetadata).all()}
+    assert len(linhas["youtube"].title) == 100 and linhas["youtube"].adjusted
+    assert len(linhas["tiktok"].title) == 150 and not linhas["tiktok"].adjusted
