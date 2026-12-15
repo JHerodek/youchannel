@@ -1,0 +1,11 @@
+"""Roteador da API v1. Todas as rotas exigem o token de sessão (RNF-06)."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends
+
+from youchannel_engine.api.v1 import health
+from youchannel_engine.core.auth import require_session_token
+
+api_router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_session_token)])
+api_router.include_router(health.router)
