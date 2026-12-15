@@ -6,6 +6,7 @@ requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
     "fastapi>=0.168.1",
+    "faster-whisper>=1.2.1",
     "sqlalchemy>=2.1.10",
     "uvicorn>=0.57.0",
 ]
@@ -40,7 +41,12 @@ python_version = "3.12"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=youchannel_engine --cov-report=term-missing --cov-fail-under=80"
+addopts = "--cov=youchannel_engine --cov-report=term-missing --cov-fail-under=80 -m \"not slow\""
+markers = ["slow: usa o modelo real do Whisper; fora do make test padrão"]
 
 [tool.coverage.run]
 omit = ["*/__main__.py"]
+
+[[tool.mypy.overrides]]
+module = ["faster_whisper", "faster_whisper.*"]
+ignore_missing_imports = true
