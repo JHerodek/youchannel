@@ -40,6 +40,7 @@ from youchannel_engine.pipeline.metadata.factory import configuracao_llm, criar_
 from youchannel_engine.pipeline.metadata.handler import criar_handler_metadados
 from youchannel_engine.pipeline.metadata.http import post_urllib
 from youchannel_engine.pipeline.metadata.types import LLMClient
+from youchannel_engine.pipeline.thumbnails.handler import criar_handler_thumbnails
 from youchannel_engine.pipeline.transcribe.handler import criar_handler_transcrever
 from youchannel_engine.pipeline.transcribe.modelo import (
     KIND_BAIXAR_MODELO,
@@ -121,6 +122,9 @@ def handlers_do_pipeline(
         agendou = aplica_modo_automatico(engine, ctx.item_id, datetime.now(UTC))
         if agendou and settings.fake_pipeline:
             preparar_derivado_de_teste(engine, ctx.item_id)
+        if settings.fake_pipeline and settings.fake_thumbnails:
+            # Só o e2e de quadros e capa (RF-20) chega aqui; o encadeamento real é F4-T06.
+            fila.enqueue(ctx.item_id, "gerar_thumbnails")
 
     transcrever = criar_handler_transcrever(engine, transcritor)
     transcrever = depois_da_transcricao(fila, transcrever)
@@ -136,6 +140,9 @@ def handlers_do_pipeline(
     )
     tipos["transcrever"] = transcrever
     tipos[KIND_CORTAR_SILENCIOS] = cortar
+    tipos["gerar_thumbnails"] = criar_handler_thumbnails(
+        engine, settings.data_dir / DERIVADOS_DIRNAME, ffmpeg=settings.ffmpeg
+    )
     if settings.fake_pipeline:
         # Sem rede: o publicador falso aceita o envio (F2-4-T06b, só no modo de teste).
         tipos[KIND_PUBLICAR] = criar_handler_publicacao(
@@ -175,6 +182,8 @@ def create_app(settings: Settings, handlers: Mapping[str, Handler] | None = None
             # Publicação de teste para o e2e do Calendário (F3-3-T03); fora do modo de teste não há.
             semear_regra_de_teste(engine)
             semear_publicacao_de_teste(engine, datetime.now(UTC))
+        if settings.fake_pipeline and settings.fake_thumbnails:
+            settings_store.gravar(engine, {"thumbnails_enabled": "true"})
         # O agendador só roda no modo de teste até a F3-3: sem ele, publicações não chegam à fila.
         tique = (
             asyncio.create_task(_tique_do_agendador(engine, fila))

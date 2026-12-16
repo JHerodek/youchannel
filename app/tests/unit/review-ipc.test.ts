@@ -19,6 +19,8 @@ const handlersVazios = () => ({
   editarMetadados: vi.fn().mockResolvedValue({}),
   aprovar: vi.fn().mockResolvedValue({}),
   descartar: vi.fn().mockResolvedValue({}),
+  listarMiniaturas: vi.fn().mockResolvedValue({ items: [] }),
+  escolherMiniatura: vi.fn().mockResolvedValue({ items: [] }),
 })
 
 describe('RF-05: canais IPC da revisão validados no main', () => {

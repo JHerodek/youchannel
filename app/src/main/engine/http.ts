@@ -14,6 +14,7 @@ import type {
   ListaDeJobs,
   ListaDeVideos,
   ResultadoDeImportacao,
+  ListaDeMiniaturas,
   RevisaoDoVideo,
   VideoResumo,
 } from '../../shared/ipc'
@@ -172,6 +173,19 @@ export class EngineHttp {
     return paraRevisao(dados as RevisaoJson)
   }
 
+  async listarMiniaturas(videoId: number): Promise<ListaDeMiniaturas> {
+    const dados = await this.pedir('GET', `/api/v1/videos/${videoId}/miniaturas`)
+    return paraMiniaturas(dados as MiniaturasJson)
+  }
+
+  async escolherMiniatura(videoId: number, derivadoId: number): Promise<ListaDeMiniaturas> {
+    const dados = await this.pedir(
+      'PUT',
+      `/api/v1/videos/${videoId}/miniaturas/${derivadoId}/escolha`,
+    )
+    return paraMiniaturas(dados as MiniaturasJson)
+  }
+
   async lerConfiguracoes(): Promise<ConfiguracoesDoUsuario> {
     return (await this.pedir('GET', '/api/v1/settings')) as ConfiguracoesDoUsuario
   }
@@ -313,6 +327,28 @@ interface ItemJson {
   duration_ms: number | null
   approved_at: string | null
   scheduled_for: string | null
+}
+
+interface MiniaturasJson {
+  items: Array<{
+    id: number
+    kind: string
+    tempo_s: number | null
+    escolhida: boolean
+    data_url: string
+  }>
+}
+
+function paraMiniaturas(dados: MiniaturasJson): ListaDeMiniaturas {
+  return {
+    items: dados.items.map((m) => ({
+      id: m.id,
+      kind: m.kind,
+      tempoS: m.tempo_s,
+      escolhida: m.escolhida,
+      dataUrl: m.data_url,
+    })),
+  }
 }
 
 interface RevisaoJson {

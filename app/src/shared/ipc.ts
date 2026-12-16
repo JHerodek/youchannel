@@ -16,6 +16,8 @@ export const IPC_CHANNELS = {
   editarMetadados: 'review:edit-metadata',
   aprovarRevisao: 'review:approve',
   descartarRevisao: 'review:discard',
+  listarMiniaturas: 'review:list-thumbnails',
+  escolherMiniatura: 'review:choose-thumbnail',
   lerConfiguracoes: 'settings:get',
   gravarConfiguracoes: 'settings:save',
   salvarChaveLlm: 'settings:save-llm-key',
@@ -68,6 +70,19 @@ export interface MetadadosDaRede {
 export interface TranscricaoDoItem {
   language: string
   text: string
+}
+
+/** Quadro ou capa do vídeo listado na tela Revisão (RF-20); `dataUrl` é a imagem pronta para exibir. */
+export interface MiniaturaDaRevisao {
+  id: number
+  kind: string
+  tempoS: number | null
+  escolhida: boolean
+  dataUrl: string
+}
+
+export interface ListaDeMiniaturas {
+  items: MiniaturaDaRevisao[]
 }
 
 export interface ItemDaRevisao {
@@ -206,6 +221,8 @@ export interface YouChannelApi {
   ) => Promise<RevisaoDoVideo>
   aprovarRevisao: (videoId: number, agendadoPara: string) => Promise<RevisaoDoVideo>
   descartarRevisao: (videoId: number) => Promise<RevisaoDoVideo>
+  listarMiniaturas: (videoId: number) => Promise<ListaDeMiniaturas>
+  escolherMiniatura: (videoId: number, derivadoId: number) => Promise<ListaDeMiniaturas>
   /** Caminho real de um arquivo ou pasta arrastado (Electron `webUtils`; não passa pelo IPC). */
   caminhoDoArquivo: (arquivo: File) => string
   lerConfiguracoes: () => Promise<ConfiguracoesDoUsuario>
@@ -311,6 +328,18 @@ export function validaVideoDaRevisao(args: readonly unknown[], canal: string): n
   const [videoId] = args
   if (!idValido(videoId)) throw new Error('ID de vídeo inválido')
   return videoId
+}
+
+/** Valida `review:choose-thumbnail`: ID do vídeo e ID do quadro ou da capa escolhida. */
+export function validaEscolhaDeMiniatura(args: readonly unknown[]): {
+  videoId: number
+  derivadoId: number
+} {
+  if (args.length !== 2) throw new Error('review:choose-thumbnail espera vídeo e miniatura')
+  const [videoId, derivadoId] = args
+  if (!idValido(videoId)) throw new Error('ID de vídeo inválido')
+  if (!idValido(derivadoId)) throw new Error('ID de miniatura inválido')
+  return { videoId, derivadoId }
 }
 
 /** Valida `review:edit-metadata`: ID do vídeo, rede e os campos editáveis da revisão. */

@@ -13,6 +13,7 @@ import {
   type ListaDeJobs,
   type DetalheDaPublicacao,
   type ListaDePublicacoes,
+  type ListaDeMiniaturas,
   type ListaDeVideos,
   type PublicacaoResumo,
   type RevisaoDoVideo,
@@ -46,6 +47,10 @@ const api: YouChannelApi = {
     ipcRenderer.invoke(IPC_CHANNELS.aprovarRevisao, videoId, agendadoPara),
   descartarRevisao: (videoId: number): Promise<RevisaoDoVideo> =>
     ipcRenderer.invoke(IPC_CHANNELS.descartarRevisao, videoId),
+  listarMiniaturas: (videoId: number): Promise<ListaDeMiniaturas> =>
+    ipcRenderer.invoke(IPC_CHANNELS.listarMiniaturas, videoId),
+  escolherMiniatura: (videoId: number, derivadoId: number): Promise<ListaDeMiniaturas> =>
+    ipcRenderer.invoke(IPC_CHANNELS.escolherMiniatura, videoId, derivadoId),
   lerConfiguracoes: (): Promise<ConfiguracoesDoUsuario> =>
     ipcRenderer.invoke(IPC_CHANNELS.lerConfiguracoes),
   gravarConfiguracoes: (mudancas: MudancasDeConfiguracao): Promise<ConfiguracoesDoUsuario> =>
