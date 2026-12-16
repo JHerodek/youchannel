@@ -3,7 +3,7 @@
 ## 1. Identificação
 | Projeto | Versão | Data | Autor | Aprovador | Status |
 |---|---|---|---|---|---|
-| YouChannel | 1.2 | 2026-12-15 | Claude Code (`/especificar`) | JHerodek (usuário, pela caixa de perguntas) | Aprovada |
+| YouChannel | 1.3 | 2026-12-16 | Claude Code (`/especificar`) | JHerodek (usuário, pela caixa de perguntas) | Aprovada |
 
 ## 2. Objetivo e contexto
 **Problema.** Criador de conteúdo que publica vídeos curtos (Shorts, Reels, TikTok) e longos gasta tempo repetindo o mesmo trabalho manual para cada rede: transcrever, escrever título, descrição e hashtags, recortar, legendar, reenquadrar para 9:16, gerar capa e agendar em cada plataforma.
@@ -223,7 +223,7 @@ Ao abrir e a cada 6 h com o app aberto, o app consulta o GitHub Releases; havend
 ## 14. Premissas, restrições e riscos
 - Um desenvolvedor; desenvolvimento na nuvem Linux, build Windows só no CI.
 - O projeto registra um app por rede (Google, Meta, TikTok) e passa pelas verificações/auditorias de cada plataforma; isso depende das plataformas e não tem prazo garantido.
-- Indícios de fonte oficial lidos por busca (páginas não abertas nesta sessão, conferir em EF-Q07/EF-Q08): no YouTube, vídeos enviados por projeto de API não verificado criado após 28/07/2020 ficam restritos a privado até a auditoria; no TikTok, clientes não auditados só publicam com visibilidade privada. Até as auditorias, a publicação real pode ficar só privada.
+- Publicação antes das auditorias (fontes em `docs/INTEGRACOES.md`): no YouTube, a restrição a privado para projeto de API não verificado foi revogada em 02/11/2026 (histórico de revisões da API: "no longer restricted to private viewing mode"); no TikTok, cliente não auditado só publica com visibilidade `SELF_ONLY` e no máximo 5 contas por 24 h (Content Sharing Guidelines). Até a auditoria do TikTok, a publicação real nele fica só privada.
 - Sem homologação: a release vai direto aos usuários; mitigado por smoke test em toda fase.
 - Um serviço externo do projeto (callback OAuth) passa a existir; ele não guarda dados (RN-15) e é a única exceção ao "sem servidor".
 - O escopo de agenda entra no mesmo app Google do YouTube e pode ampliar a verificação OAuth do Google (EF-Q34); a leitura de comentários pode pedir escopo diferente do upload (EF-Q35).
@@ -260,19 +260,27 @@ Decididas com o usuário em 2026-12-15 (registro também em "Decisões tomadas" 
 | EF-Q32 | Evento de publicação alterado no Google. | Mover reagenda (se ainda não enviada); apagar não cancela: o app recria e pergunta. |
 | EF-Q33 | Quais vídeos analisar? | Todos os vídeos do canal, inclusive os publicados fora do app. |
 
-Pendentes (não impedem a Fase 1; cada uma tem tarefa de verificação que a resolve antes de usar o dado). A rede desta sessão de especificação bloqueou developers.google.com, developers.facebook.com e developers.tiktok.com, por isso as fontes abaixo ainda precisam ser lidas:
+Resolvidas pelas tarefas de verificação (F2-3-T01 e F3-1-T01, fontes e trechos em `docs/INTEGRACOES.md`) e registradas na v1.3 em 2026-12-16:
+| ID | Pergunta | Resultado |
+|---|---|---|
+| EF-Q05 | Agendamento nativo no Instagram e no TikTok? | Não encontrado em nenhuma das duas: as duas redes seguem a RN-07 (despacho pelo app na bandeja, tolerância de 2 h). |
+| EF-Q06 | Limites de metadados por rede. | YouTube: título 100, descrição 5.000, tags 500 caracteres no total. Instagram: legenda 2.200 caracteres, 30 hashtags, 20 menções, sem título. TikTok: legenda 2.200 UTF-16 runes. Quantidade de hashtags no YouTube e no TikTok sem fonte: EF-Q38. |
+| EF-Q07 | Cliente não auditado no TikTok e segredo na troca do código. | Só `SELF_ONLY` e até 5 contas por 24 h; a troca exige `client_secret`, então o TikTok usa o callback (RN-15). |
+| EF-Q08 | YouTube: restrição a privado, `publishAt`, quota de upload, thumbnail. | Restrição a privado revogada em 02/11/2026; `status.publishAt` só com `privacyStatus` `private`; `videos.insert` com bucket próprio de 100 uploads por dia; `thumbnails.set` aceita JPEG/PNG até 50 MiB, também em Shorts; custo de quota da capa sem fonte: EF-Q40. OAuth de app instalado: loopback `127.0.0.1` + PKCE. |
+| EF-Q19 | Instagram: arquivo local sem URL pública; redirect só HTTPS? | Upload retomável por arquivo local (`rupload.facebook.com`); `file_url` descartado por violar RN-01. Regra explícita de redirect só HTTPS não encontrada; o callback em HTTPS atende de qualquer forma. |
+| EF-Q37 | A seção 15 listava como pendentes questões já resolvidas pelas verificações. Como corrigir? | Mudança v1.3 que só registra os resultados, sem alterar requisito (escolha do usuário, 2026-12-16). |
+
+Pendentes (cada uma tem tarefa de verificação que a resolve antes de usar o dado):
 | ID | Pergunta | Opções | Recomendada | Dono | Prazo |
 |---|---|---|---|---|---|
-| EF-Q05 | Instagram Graph API e TikTok Content Posting API têm agendamento nativo (data futura) para Reels/vídeo? Fontes: https://developers.facebook.com/docs/instagram-platform/content-publishing ; https://developers.tiktok.com/doc/content-posting-api-reference-direct-post | Sim → envio antecipado; Não → RN-07 com app na bandeja | Tratar como "não" até a fonte confirmar (buscas não acharam parâmetro de agendamento) | F3-1-T01 | antes de F3-2 |
-| EF-Q06 | Limites de metadados por rede (título, descrição/legenda, hashtags, tags). Fontes: referência de `videos.insert` (YouTube), Content Publishing (Instagram), Direct Post (TikTok) | Valores da doc oficial | Usar só valores com fonte; sem fonte, bloquear a rede | F2-3-T01 (YouTube), F3-1-T01 (Instagram, TikTok) | antes de F2-2-T05 e F3-2 |
-| EF-Q07 | Restrições de cliente não auditado no TikTok (visibilidade, nº de usuários) e se a troca do código exige `client_secret` (decide se o TikTok usa o callback). Fontes: https://developers.tiktok.com/doc/content-sharing-guidelines ; https://developers.tiktok.com/doc/login-kit-desktop | Com segredo → callback; sem segredo → loopback + PKCE | Callback se houver segredo | F3-1-T01 | antes de F3-1-T04 |
-| EF-Q08 | YouTube: restrição a privado para projeto não verificado; `status.publishAt` para agendamento; custo de quota do upload; envio de thumbnail. Fontes: https://developers.google.com/youtube/v3/docs/videos/insert ; https://developers.google.com/youtube/v3/docs/thumbnails/set ; https://developers.google.com/identity/protocols/oauth2/native-app | — | Registrar o que a doc diz | F2-3-T01 | antes de F2-3-T03 |
+| EF-Q38 | Quantidade máxima de hashtags por publicação no YouTube e no TikTok (RN-04). Não encontrada nas páginas lidas em F2-3-T01 e F3-1-T01. | Valor com fonte oficial; sem fonte | Sem fonte, a rede fica sem ajuste de quantidade de hashtags (regra de EF-Q06); nenhum número sem fonte | F3-2-T02 (TikTok), F4-T05 (YouTube) | antes de F3-3-T07 (TikTok) e F4-T07 (YouTube) |
+| EF-Q39 | Instagram: teto de publicações por 24 h, já que a mesma página cita 100 e 50 (RN-06). | Consultar `content_publishing_limit` antes de publicar; teto fixo de 50; teto fixo de 100 | Consultar `content_publishing_limit` e, se a consulta falhar, usar o menor (50) | F3-2-T01 (pergunta pela caixa de perguntas se o conflito persistir) | antes de F3-2-T01 |
+| EF-Q40 | Custo de quota de `thumbnails.set` no YouTube (RF-20). Não encontrado em F2-3-T01. | — | Registrar o que a doc diz | F4-T05 | antes de F4-T05 |
 | EF-Q15 | APIs oficiais de publicação de vídeo em Páginas do Facebook e no LinkedIn, escopos e aprovação exigida. Fontes: https://developers.facebook.com/docs/video-api ; https://learn.microsoft.com/linkedin/ | — | Registrar o que a doc diz | F5-T01 | antes de F5-T03 |
 | EF-Q18 | Biblioteca de detecção/rastreamento de rosto para o 9:16 (RF-19). | MediaPipe Face Detection; OpenCV (DNN/Haar) | MediaPipe (detecção pronta, roda em CPU) | Usuário, perguntado em F4-T02 | antes de F4-T02 |
 | EF-Q34 | Google Calendar API: escopo OAuth mínimo que permita criar e gerenciar só a agenda do app; sincronização incremental (token de sincronização) e o que fazer quando ele expira; limites de uso que definem o intervalo do ciclo; efeito do escopo na verificação do app Google. Fonte a conferir: https://developers.google.com/calendar/api/guides/sync e a página de escopos da Calendar API | Escopo restrito à agenda criada pelo app; escopo geral de agenda | Menor escopo que a doc permitir | F6-1-T01 | antes de F6-1-T05 |
 | EF-Q35 | YouTube: escopo OAuth e custo de quota para listar comentários de todos os vídeos do canal; paginação e como buscar só os novos. Fonte a conferir: https://developers.google.com/youtube/v3/docs/commentThreads/list | — | Registrar o que a doc diz | F6-2-T01 | antes de F6-2-T02 |
 | EF-Q36 | Instagram Graph API e TikTok têm API oficial para ler os comentários dos próprios vídeos? | Com API → `/especificar mudanca` para incluir a rede; sem API → fica só YouTube | Pesquisar e decidir pela fonte | F6-2-T01 | antes de F6-2-T05 |
-| EF-Q19 | Instagram: upload do arquivo local pelo protocolo retomável (`rupload.facebook.com`) sem expor o vídeo em URL pública (RN-01)? Meta aceita redirect só HTTPS (confirma o uso do callback)? | Upload retomável; URL pública | Upload retomável (URL pública violaria RN-01) | F3-1-T01 | antes de F3-2-T01 |
 
 Toda tarefa de verificação registra a fonte e o trecho em `docs/INTEGRACOES.md`. Se a fonte contradisser a EF, a tarefa para e pede `/especificar mudanca`.
 
@@ -358,3 +366,4 @@ Toda tarefa de verificação registra a fonte e o trecho em `docs/INTEGRACOES.md
 | 1.0 | 2026-12-15 | EF aprovada com o plano de fases | Aprovação (F0-T04) | Plano passa a valer; `/executar-plano` liberado | JHerodek |
 | 1.1 | 2026-12-15 | Novo RF-29 (identidade visual) e RN-17 (cores da marca); imagens do logo em `docs/` | Usuário enviou o logo (EF-Q22, EF-Q23) | Nova tarefa F1-1-T06; F1-3-T02 e F2-4-T06 dependem dela | JHerodek |
 | 1.2 | 2026-12-15 | Novos RF-30 a RF-34 (compromissos, Google Agenda bidirecional, coleta e análise de comentários, aba Comentários), RN-18 a RN-20; RN-02 e RNF-07 ampliados; ator Google Agenda; FL-04 e FL-05; entidades, integração e telas novas; EF-Q24 a EF-Q33 decididas, EF-Q34 a EF-Q36 pendentes | Pedido do usuário: agendador integrado ao Google Agenda e aba de análise de críticas e sugestões dos comentários | Nova Fase 6 (subfases 6-1 e 6-2); Correção, Validação e Produção passam a 7, 8 e 9; FC-T00 depende de F6-2-T05; F1-3-T05 inclui o escopo de agenda; nenhuma tarefa entregue ou concluída é afetada | JHerodek |
+| 1.3 | 2026-12-16 | Seção 15: EF-Q05, EF-Q06, EF-Q07, EF-Q08 e EF-Q19 passam a resolvidas, com o resultado das verificações; novas pendentes EF-Q38 (hashtags YouTube/TikTok), EF-Q39 (teto do Instagram) e EF-Q40 (quota da capa); EF-Q37 decidida. Seção 14: risco de publicação privada atualizado (YouTube revogado em 02/11/2026; TikTok confirmado) | A seção 15 listava como pendentes questões já resolvidas por F2-3-T01 e F3-1-T01 (EF-Q37) | Nenhum requisito ou regra muda; F3-2-T01, F3-2-T02 e F4-T05 ganham a verificação de EF-Q38 a EF-Q40; nenhuma tarefa entregue ou concluída é afetada | JHerodek |

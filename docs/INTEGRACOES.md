@@ -47,8 +47,9 @@ Fonte: https://developers.google.com/youtube/v3/docs/videos (`status.publishAt`)
 - **Regra de 28/07/2020:** vídeos enviados por `videos.insert` de projetos de API não verificados criados após 28/07/2020 ficavam restritos a visualização privada até a auditoria.
 - **Revogação em 02/11/2026:** o histórico de revisões da API informa que esses vídeos "are no longer restricted to private viewing mode" e que a mudança "reverses the policy announced on July 28, 2020". Projetos não verificados podem publicar vídeos públicos ou não listados dentro da cota padrão, sem auditoria.
 - Fontes: https://developers.google.com/youtube/v3/revision_history ; https://developers.google.com/youtube/v3/guides/quota_and_compliance_audits
-- Conferido: `trecho`. A data e a regra foram lidas por resumo de busca; a frase exata deve ser conferida no histórico de revisões antes de a regra entrar em código.
-- **Efeito no checklist:** `docs/APROVACOES-REDES.md` (seção Google, item G4 e "Consequência") ainda diz que a publicação pode ficar só privada até a auditoria. Esse texto está desatualizado em relação a esta fonte. A correção fica fora do escopo desta tarefa.
+- Conferido: `trecho`, lido na página do histórico de revisões em 2026-12-16 (EF v1.3): "November 2, 2026 Videos uploaded through the videos.insert method from unverified API projects are no longer restricted to private viewing mode. This change reverses the policy announced on July 28, 2020 […]. If you don't specify a value for the status.privacyStatus property in a videos.insert request, the uploaded video's privacy status defaults to public."
+- **Consequência para o adaptador:** enviar `status.privacyStatus` sempre explícito, para não publicar como público por padrão.
+- **Efeito no checklist:** `docs/APROVACOES-REDES.md` ("Consequência") atualizado na EF v1.3.
 
 ### Thumbnail (`thumbnails.set`, EF-Q08, RF-20)
 
