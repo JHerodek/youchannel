@@ -75,6 +75,7 @@ def test_rf02_importar_encadeia_transcricao_e_metadados(engine: Engine, tmp_path
     assert _kinds(engine) == [
         ("importar", JobState.CONCLUIDO),
         ("transcrever", JobState.CONCLUIDO),
+        ("cortar_silencios", JobState.CONCLUIDO),
         ("metadados", JobState.CONCLUIDO),
     ]
     with Session(engine) as session:
@@ -100,12 +101,25 @@ def test_rf02_importacao_sem_item_novo_nao_encadeia(engine: Engine, tmp_path: Pa
 def test_sem_modo_de_teste_a_cadeia_segue_ate_os_metadados(engine: Engine, tmp_path: Path) -> None:
     # F2-4-T04: a chave do LLM chega pelo main, então os metadados rodam fora do modo de teste.
     tipos = handlers_do_pipeline(_settings(tmp_path, fake=False), engine, JobQueue(engine))
-    assert set(tipos) == {"importar", "transcrever", "metadados", "baixar_modelo"}
+    assert set(tipos) == {
+        "importar",
+        "transcrever",
+        "cortar_silencios",
+        "metadados",
+        "baixar_modelo",
+    }
 
 
 def test_modo_de_teste_registra_metadados(engine: Engine, tmp_path: Path) -> None:
     tipos = handlers_do_pipeline(_settings(tmp_path, fake=True), engine, JobQueue(engine))
-    assert set(tipos) == {"importar", "transcrever", "metadados", "baixar_modelo", "publicar"}
+    assert set(tipos) == {
+        "importar",
+        "transcrever",
+        "cortar_silencios",
+        "metadados",
+        "baixar_modelo",
+        "publicar",
+    }
 
 
 @pytest.mark.parametrize(

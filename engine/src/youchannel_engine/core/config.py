@@ -12,6 +12,7 @@ ENV_PORT = "YOUCHANNEL_PORT"
 ENV_SESSION_TOKEN = "YOUCHANNEL_SESSION_TOKEN"
 ENV_DATA_DIR = "YOUCHANNEL_DATA_DIR"
 ENV_FFPROBE = "YOUCHANNEL_FFPROBE"
+ENV_FFMPEG = "YOUCHANNEL_FFMPEG"
 # Só para testes: troca o Whisper e o LLM por substitutos locais, sem rede e sem modelo.
 ENV_FAKE_PIPELINE = "YOUCHANNEL_FAKE_PIPELINE"
 APP_DIR_NAME = "YouChannel"
@@ -40,6 +41,8 @@ class Settings:
     data_dir: Path = field(default_factory=default_data_dir)
     # Caminho do ffprobe. No app empacotado, aponta para o binário dentro do instalador.
     ffprobe: str = "ffprobe"
+    # Caminho do ffmpeg, usado nas edições (corte de silêncios, RF-18).
+    ffmpeg: str = "ffmpeg"
     # Modo de teste (e2e): transcrição e LLM falsos. Nunca ligado no app empacotado.
     fake_pipeline: bool = False
 
@@ -62,10 +65,12 @@ class Settings:
         raw_dir = env.get(ENV_DATA_DIR, "")
         data_dir = Path(raw_dir) if raw_dir else default_data_dir(env)
         ffprobe = env.get(ENV_FFPROBE, "") or "ffprobe"
+        ffmpeg = env.get(ENV_FFMPEG, "") or "ffmpeg"
         return cls(
             port=port,
             session_token=env.get(ENV_SESSION_TOKEN, ""),
             data_dir=data_dir,
             ffprobe=ffprobe,
+            ffmpeg=ffmpeg,
             fake_pipeline=env.get(ENV_FAKE_PIPELINE, "") == "1",
         )

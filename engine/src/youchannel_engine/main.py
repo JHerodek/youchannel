@@ -20,11 +20,20 @@ from youchannel_engine.core.logging import configure_logging
 from youchannel_engine.core.segredos import SegredosEmMemoria
 from youchannel_engine.db.migrate import MigrationError, migrate_database
 from youchannel_engine.db.session import create_sqlite_engine, database_path
-from youchannel_engine.jobs.chain import depois_da_importacao, depois_da_transcricao
+from youchannel_engine.jobs.chain import (
+    KIND_CORTAR_SILENCIOS,
+    depois_da_importacao,
+    depois_da_transcricao,
+    depois_do_corte,
+)
 from youchannel_engine.jobs.errors import TemporaryJobError
 from youchannel_engine.jobs.queue import JobQueue
 from youchannel_engine.jobs.worker import Handler, JobContext, WorkerPool
 from youchannel_engine.pipeline.automatico import aplica_modo_automatico
+from youchannel_engine.pipeline.edit.handler import (
+    DERIVADOS_DIRNAME,
+    criar_handler_cortar_silencios,
+)
 from youchannel_engine.pipeline.fakes import LLMFalso, transcritor_falso
 from youchannel_engine.pipeline.importer.handler import criar_handler_importar
 from youchannel_engine.pipeline.metadata.factory import configuracao_llm, criar_cliente
@@ -114,7 +123,11 @@ def handlers_do_pipeline(
             preparar_derivado_de_teste(engine, ctx.item_id)
 
     transcrever = criar_handler_transcrever(engine, transcritor)
-    transcrever = depois_da_transcricao(fila, transcrever, REDES_DOS_METADADOS)
+    transcrever = depois_da_transcricao(fila, transcrever)
+    cortar = criar_handler_cortar_silencios(
+        engine, settings.data_dir / DERIVADOS_DIRNAME, ffmpeg=settings.ffmpeg
+    )
+    cortar = depois_do_corte(fila, cortar, REDES_DOS_METADADOS)
     tipos: dict[str, Handler] = {}
     tipos["metadados"] = metadados_e_modo_automatico
     tipos[KIND_BAIXAR_MODELO] = criar_handler_baixar_modelo(models_dir)
@@ -122,6 +135,7 @@ def handlers_do_pipeline(
         engine, fila, criar_handler_importar(engine, ffprobe=settings.ffprobe)
     )
     tipos["transcrever"] = transcrever
+    tipos[KIND_CORTAR_SILENCIOS] = cortar
     if settings.fake_pipeline:
         # Sem rede: o publicador falso aceita o envio (F2-4-T06b, só no modo de teste).
         tipos[KIND_PUBLICAR] = criar_handler_publicacao(
