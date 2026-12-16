@@ -1,0 +1,138 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { RevisaoDoVideo, YouChannelApi } from '../../src/shared/ipc'
+import { ReviewPage } from '../../src/renderer/src/features/review/ReviewPage'
+
+afterEach(() => {
+  cleanup()
+  Reflect.deleteProperty(window, 'youchannel')
+})
+
+const revisao = (sobrescrita: Partial<RevisaoDoVideo['item']> = {}): RevisaoDoVideo => ({
+  item: {
+    id: 7,
+    sourcePath: 'C:/videos/aula.mp4',
+    state: 'transcrito',
+    durationMs: 2000,
+    approvedAt: null,
+    scheduledFor: null,
+    ...sobrescrita,
+  },
+  transcript: { language: 'pt', text: 'olá mundo' },
+  metadata: [
+    {
+      network: 'youtube',
+      title: 'Aula 1',
+      description: 'Descrição',
+      hashtags: ['#aula'],
+      tags: ['aula'],
+      adjusted: false,
+      limits: {
+        titleMax: 100,
+        descriptionMax: 5000,
+        tagsTotalMax: 500,
+        tagMax: 30,
+        forbiddenChars: '<>',
+      },
+    },
+  ],
+})
+
+function instalar(overrides: Partial<YouChannelApi> = {}) {
+  const api = {
+    listarVideos: vi.fn().mockResolvedValue({
+      items: [
+        {
+          id: 7,
+          sourcePath: 'C:/videos/aula.mp4',
+          state: 'transcrito',
+          durationMs: 2000,
+          scheduledFor: null,
+        },
+      ],
+      total: 1,
+    }),
+    lerRevisao: vi.fn().mockResolvedValue(revisao()),
+    editarMetadados: vi.fn(),
+    aprovarRevisao: vi
+      .fn()
+      .mockResolvedValue(revisao({ state: 'aprovado', scheduledFor: '2026-12-20T13:30:00Z' })),
+    descartarRevisao: vi.fn().mockResolvedValue(revisao({ state: 'descartado' })),
+    ...overrides,
+  }
+  window.youchannel = api as unknown as YouChannelApi
+  return api
+}
+
+async function abrirVideo() {
+  render(<ReviewPage />)
+  const seletor = await screen.findByRole('combobox', { name: 'Vídeo a revisar' })
+  fireEvent.change(seletor, { target: { value: '7' } })
+  await screen.findByText('Metadados por rede')
+}
+
+describe('tela Revisão (RF-05, RN-03)', () => {
+  it('rf05_editar_e_aprovar: edita o título e aprova com o horário escolhido', async () => {
+    const api = instalar({
+      editarMetadados: vi.fn().mockResolvedValue(revisao()),
+    })
+    await abrirVideo()
+
+    fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Aula editada' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar metadados' }))
+    await waitFor(() =>
+      expect(api.editarMetadados).toHaveBeenCalledWith(
+        7,
+        'youtube',
+        expect.objectContaining({ title: 'Aula editada' }),
+      ),
+    )
+
+    fireEvent.change(screen.getByLabelText('Agendar para'), {
+      target: { value: '2026-12-20T10:30' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Aprovar e agendar' }))
+    await waitFor(() =>
+      expect(api.aprovarRevisao).toHaveBeenCalledWith(7, expect.stringMatching(/Z$/)),
+    )
+  })
+
+  it('rn03_sem_aprovacao_nao_agenda: sem horário o botão fica desligado e nada é enviado', async () => {
+    const api = instalar()
+    await abrirVideo()
+
+    const aprovar = screen.getByRole('button', { name: 'Aprovar e agendar' })
+    expect(aprovar.hasAttribute('disabled')).toBe(true)
+    fireEvent.click(aprovar)
+    expect(api.aprovarRevisao).not.toHaveBeenCalled()
+  })
+
+  it('rn04_contador_desliga_salvar_quando_passa_do_limite', async () => {
+    instalar()
+    await abrirVideo()
+
+    fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'x'.repeat(101) } })
+    expect(screen.getByRole('button', { name: 'Salvar metadados' }).hasAttribute('disabled')).toBe(
+      true,
+    )
+    expect(screen.getByText('Passa do limite da rede. Encurte antes de salvar.')).toBeTruthy()
+  })
+
+  it('rf05_descartar_chama_o_motor_e_mostra_o_novo_estado', async () => {
+    const api = instalar()
+    await abrirVideo()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar' }))
+    await screen.findByText('Descartado')
+    expect(api.descartarRevisao).toHaveBeenCalledWith(7)
+  })
+
+  it('mostra erro quando o motor recusa a edição', async () => {
+    instalar({ editarMetadados: vi.fn().mockRejectedValue(new Error('422')) })
+    await abrirVideo()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar metadados' }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+  })
+})

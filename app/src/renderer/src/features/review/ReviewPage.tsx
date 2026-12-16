@@ -1,0 +1,317 @@
+import { useEffect, useState } from 'react'
+import type {
+  EdicaoDeMetadados,
+  MetadadosDaRede,
+  RevisaoDoVideo,
+  VideoResumo,
+} from '../../../../shared/ipc'
+import { TEXTOS } from '../../lib/strings'
+import {
+  contadoresDaRede,
+  type Contador,
+  edicaoDoFormulario,
+  horarioParaUtc,
+  podeAprovar,
+  rotuloDaRede,
+  textoDaLista,
+} from './revisaoLogica'
+
+/** Intervalo entre consultas da lista de vídeos da tela Revisão. */
+export const INTERVALO_LISTA_VIDEOS_MS = 2000
+
+/** Tela Revisão (RF-05): nada é agendado sem clique explícito em "Aprovar e agendar" (RN-03). */
+export function ReviewPage() {
+  const [videos, setVideos] = useState<VideoResumo[] | null>(null)
+  const [erroLista, setErroLista] = useState(false)
+  const [revisao, setRevisao] = useState<RevisaoDoVideo | null>(null)
+  const [versao, setVersao] = useState(0)
+  const [erro, setErro] = useState<string | null>(null)
+  const [horarioLocal, setHorarioLocal] = useState('')
+
+  useEffect(() => {
+    let ativo = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // A biblioteca muda com as importações: a lista se atualiza sozinha, como a Fila (RF-05).
+    const consultar = async (): Promise<void> => {
+      try {
+        const lista = await window.youchannel.listarVideos()
+        if (!ativo) return
+        setVideos(lista.items)
+        setErroLista(false)
+      } catch {
+        if (ativo) setErroLista(true)
+      }
+      if (ativo) timer = setTimeout(() => void consultar(), INTERVALO_LISTA_VIDEOS_MS)
+    }
+    void consultar()
+    return () => {
+      ativo = false
+      clearTimeout(timer)
+    }
+  }, [])
+
+  async function abrir(videoId: number): Promise<void> {
+    try {
+      setRevisao(await window.youchannel.lerRevisao(videoId))
+      setVersao((v) => v + 1)
+      setHorarioLocal('')
+      setErro(null)
+    } catch {
+      setErro(TEXTOS.revisao.erroCarregar)
+    }
+  }
+
+  async function salvar(rede: string, edicao: EdicaoDeMetadados): Promise<void> {
+    if (!revisao) return
+    try {
+      setRevisao(await window.youchannel.editarMetadados(revisao.item.id, rede, edicao))
+      setErro(null)
+    } catch {
+      setErro(TEXTOS.revisao.erroAcao)
+    }
+  }
+
+  async function aprovar(): Promise<void> {
+    const utc = horarioParaUtc(horarioLocal)
+    if (!revisao || utc === null) return
+    try {
+      setRevisao(await window.youchannel.aprovarRevisao(revisao.item.id, utc))
+      setErro(null)
+    } catch {
+      setErro(TEXTOS.revisao.erroAcao)
+    }
+  }
+
+  async function descartar(): Promise<void> {
+    if (!revisao) return
+    try {
+      setRevisao(await window.youchannel.descartarRevisao(revisao.item.id))
+      setErro(null)
+    } catch {
+      setErro(TEXTOS.revisao.erroAcao)
+    }
+  }
+
+  const textos = TEXTOS.revisao
+  return (
+    <section aria-labelledby="titulo-revisao" className="w-full max-w-2xl space-y-4">
+      <h2 id="titulo-revisao" className="text-xl font-semibold">
+        {textos.titulo}
+      </h2>
+      <p className="text-sm">{textos.instrucao}</p>
+      {erroLista && <p role="alert">{textos.erroLista}</p>}
+      {videos !== null && videos.length === 0 && <p>{textos.nenhumVideo}</p>}
+      {videos !== null && videos.length > 0 && (
+        <label className="block space-y-1">
+          <span className="font-medium">{textos.escolher}</span>
+          <select
+            className="w-full rounded border border-neutral-400 p-2"
+            value={revisao?.item.id ?? ''}
+            onChange={(evento) => void abrir(Number(evento.target.value))}
+          >
+            <option value="" disabled>
+              {textos.escolher}
+            </option>
+            {videos.map((video) => (
+              <option key={video.id} value={video.id}>
+                {video.sourcePath}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {erro && <p role="alert">{erro}</p>}
+      {revisao && (
+        <div className="space-y-4">
+          <p className="text-sm font-medium">
+            {textos.estados[revisao.item.state as keyof typeof textos.estados] ??
+              revisao.item.state}
+            {revisao.item.scheduledFor &&
+              ` · ${textos.agendadoPara(new Date(revisao.item.scheduledFor).toLocaleString('pt-BR'))}`}
+          </p>
+          <div>
+            <h3 className="font-semibold">{textos.transcricao}</h3>
+            {revisao.transcript ? (
+              <>
+                <p className="text-sm">{textos.idioma(revisao.transcript.language)}</p>
+                <p className="whitespace-pre-wrap text-sm">{revisao.transcript.text}</p>
+              </>
+            ) : (
+              <p className="text-sm">{textos.semTranscricao}</p>
+            )}
+          </div>
+          <div className="space-y-4">
+            <h3 className="font-semibold">{textos.metadados}</h3>
+            {revisao.metadata.length === 0 && <p className="text-sm">{textos.semMetadados}</p>}
+            {revisao.metadata.map((linha) => (
+              <FormularioDaRede
+                key={`${versao}-${linha.network}`}
+                linha={linha}
+                onSalvar={(edicao) => salvar(linha.network, edicao)}
+              />
+            ))}
+          </div>
+          <div className="space-y-2 border-t border-neutral-400 pt-4">
+            <div className="space-y-1">
+              <label htmlFor="agendar-revisao" className="font-medium">
+                {textos.agendamento}
+              </label>
+              <input
+                id="agendar-revisao"
+                type="datetime-local"
+                className="rounded border border-neutral-400 p-2"
+                value={horarioLocal}
+                onChange={(evento) => setHorarioLocal(evento.target.value)}
+              />
+              <p className="text-sm">{textos.agendamentoAjuda}</p>
+            </div>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                className="rounded border border-neutral-400 px-3 py-1 disabled:opacity-50"
+                disabled={!podeAprovar(revisao.item.state, horarioLocal)}
+                onClick={() => void aprovar()}
+              >
+                {textos.aprovar}
+              </button>
+              <button
+                type="button"
+                className="rounded border border-neutral-400 px-3 py-1 disabled:opacity-50"
+                disabled={revisao.item.state === 'descartado'}
+                onClick={() => void descartar()}
+              >
+                {textos.descartar}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function FormularioDaRede({
+  linha,
+  onSalvar,
+}: {
+  linha: MetadadosDaRede
+  onSalvar: (edicao: EdicaoDeMetadados) => Promise<void>
+}) {
+  const textos = TEXTOS.revisao
+  const [titulo, setTitulo] = useState(linha.title)
+  const [descricao, setDescricao] = useState(linha.description)
+  const [hashtags, setHashtags] = useState(textoDaLista(linha.hashtags))
+  const [tags, setTags] = useState(textoDaLista(linha.tags))
+  const [salvando, setSalvando] = useState(false)
+
+  const edicao = edicaoDoFormulario(titulo, descricao, hashtags, tags)
+  const contadores = contadoresDaRede(edicao, linha.limits)
+  const excedido = Object.values(contadores).some((c: Contador) => c.excedido)
+  const rotulo = rotuloDaRede(linha.network)
+
+  async function salvar(): Promise<void> {
+    setSalvando(true)
+    try {
+      await onSalvar(edicao)
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  return (
+    <fieldset className="space-y-3 rounded-lg border border-neutral-400 p-3">
+      <legend className="px-1 font-medium">{rotulo}</legend>
+      {linha.adjusted && <p className="text-sm">{textos.ajustado}</p>}
+      <ContadorDeCampo
+        id={`titulo-${linha.network}`}
+        rotulo={textos.tituloCampo}
+        valor={titulo}
+        onMudar={setTitulo}
+        contador={contadores.titulo}
+        multilinha={false}
+      />
+      <ContadorDeCampo
+        id={`descricao-${linha.network}`}
+        rotulo={textos.descricaoCampo}
+        valor={descricao}
+        onMudar={setDescricao}
+        contador={contadores.descricao}
+        multilinha
+      />
+      <label className="block space-y-1">
+        <span className="text-sm">{textos.hashtagsCampo}</span>
+        <input
+          className="w-full rounded border border-neutral-400 p-2"
+          value={hashtags}
+          onChange={(evento) => setHashtags(evento.target.value)}
+        />
+      </label>
+      <ContadorDeCampo
+        id={`tags-${linha.network}`}
+        rotulo={textos.tagsCampo}
+        valor={tags}
+        onMudar={setTags}
+        contador={contadores.tags}
+        multilinha={false}
+      />
+      {excedido && (
+        <p role="alert" className="text-sm">
+          {textos.excedido}
+        </p>
+      )}
+      <button
+        type="button"
+        className="rounded border border-neutral-400 px-3 py-1 disabled:opacity-50"
+        disabled={excedido || salvando || titulo.trim() === ''}
+        onClick={() => void salvar()}
+      >
+        {salvando ? textos.salvando : textos.salvar}
+      </button>
+    </fieldset>
+  )
+}
+
+function ContadorDeCampo({
+  id,
+  rotulo,
+  valor,
+  onMudar,
+  contador,
+  multilinha,
+}: {
+  id: string
+  rotulo: string
+  valor: string
+  onMudar: (valor: string) => void
+  contador: Contador
+  multilinha: boolean
+}) {
+  const classeCampo = 'w-full rounded border border-neutral-400 p-2'
+  const campo = multilinha ? (
+    <textarea
+      id={id}
+      className={classeCampo}
+      rows={4}
+      value={valor}
+      onChange={(evento) => onMudar(evento.target.value)}
+    />
+  ) : (
+    <input
+      id={id}
+      className={classeCampo}
+      value={valor}
+      onChange={(evento) => onMudar(evento.target.value)}
+    />
+  )
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="text-sm">
+        {rotulo}
+      </label>
+      {campo}
+      <p className={`text-sm ${contador.excedido ? 'font-semibold' : ''}`}>
+        {TEXTOS.revisao.contador(contador.usado, contador.maximo)}
+      </p>
+    </div>
+  )
+}

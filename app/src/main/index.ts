@@ -10,6 +10,7 @@ import {
   registerEngineHandlers,
   registerImportHandlers,
   registerQueueHandlers,
+  registerReviewHandlers,
   registerIpcHandlers,
   registerLogsHandlers,
 } from './ipc'
@@ -85,6 +86,14 @@ void app.whenReady().then(() => {
   registerQueueHandlers(ipcMain, {
     listar: () => motorPronto().listarJobs(),
     acao: (jobId, acao) => motorPronto().acaoNoJob(jobId, acao),
+  })
+  registerReviewHandlers(ipcMain, {
+    listarVideos: () => motorPronto().listarVideos(),
+    lerRevisao: (videoId) => motorPronto().lerRevisao(videoId),
+    editarMetadados: (videoId, rede, edicao) =>
+      motorPronto().editarMetadados(videoId, rede, edicao),
+    aprovar: (videoId, agendadoPara) => motorPronto().aprovarRevisao(videoId, agendadoPara),
+    descartar: (videoId) => motorPronto().descartarRevisao(videoId),
   })
   registerImportHandlers(ipcMain, {
     importar: (caminhos) => motorPronto().importar(caminhos),

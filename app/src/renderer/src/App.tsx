@@ -6,6 +6,7 @@ import { TEXTOS } from './lib/strings'
 import { useTemaEscuro } from './hooks/useTemaEscuro'
 import { ImportPage } from './features/import/ImportPage'
 import { QueuePage } from './features/queue/QueuePage'
+import { ReviewPage } from './features/review/ReviewPage'
 
 const TEXTO_DO_MOTOR: Record<EngineStatus['state'], string> = {
   starting: TEXTOS.motorIniciando,
@@ -78,6 +79,7 @@ export function App() {
       </p>
       <ImportPage />
       <QueuePage />
+      <ReviewPage />
     </main>
   )
 }

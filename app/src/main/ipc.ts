@@ -6,9 +6,14 @@ import {
   IPC_CHANNELS,
   type JobResumo,
   type ListaDeJobs,
+  type ListaDeVideos,
+  type RevisaoDoVideo,
   validaAcaoNaFila,
+  validaAprovacao,
   validaCaminhos,
+  validaEdicaoDeMetadados,
   validaJobId,
+  validaVideoDaRevisao,
 } from '../shared/ipc'
 
 // Subconjunto de ipcMain usado aqui; permite testar sem o Electron.
@@ -69,4 +74,35 @@ export function registerQueueHandlers(ipc: IpcMainLike, handlers: QueueHandlers)
     const { jobId, acao } = validaAcaoNaFila(args)
     return handlers.acao(jobId, acao)
   })
+}
+
+export interface ReviewHandlers {
+  listarVideos: () => Promise<ListaDeVideos>
+  lerRevisao: (videoId: number) => Promise<RevisaoDoVideo>
+  editarMetadados: (
+    videoId: number,
+    rede: string,
+    edicao: ReturnType<typeof validaEdicaoDeMetadados>['edicao'],
+  ) => Promise<RevisaoDoVideo>
+  aprovar: (videoId: number, agendadoPara: string) => Promise<RevisaoDoVideo>
+  descartar: (videoId: number) => Promise<RevisaoDoVideo>
+}
+
+/** Canais da tela Revisão (RF-05). Cada entrada é validada aqui antes de chegar ao motor. */
+export function registerReviewHandlers(ipc: IpcMainLike, handlers: ReviewHandlers): void {
+  handleWithoutArguments(ipc, IPC_CHANNELS.listarVideos, () => handlers.listarVideos())
+  ipc.handle(IPC_CHANNELS.lerRevisao, (_event, ...args) =>
+    handlers.lerRevisao(validaVideoDaRevisao(args, IPC_CHANNELS.lerRevisao)),
+  )
+  ipc.handle(IPC_CHANNELS.editarMetadados, (_event, ...args) => {
+    const { videoId, rede, edicao } = validaEdicaoDeMetadados(args)
+    return handlers.editarMetadados(videoId, rede, edicao)
+  })
+  ipc.handle(IPC_CHANNELS.aprovarRevisao, (_event, ...args) => {
+    const { videoId, agendadoPara } = validaAprovacao(args)
+    return handlers.aprovar(videoId, agendadoPara)
+  })
+  ipc.handle(IPC_CHANNELS.descartarRevisao, (_event, ...args) =>
+    handlers.descartar(validaVideoDaRevisao(args, IPC_CHANNELS.descartarRevisao)),
+  )
 }

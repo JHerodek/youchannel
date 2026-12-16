@@ -11,7 +11,78 @@ export const IPC_CHANNELS = {
   buscarJob: 'jobs:get',
   listarJobs: 'jobs:list',
   acaoNoJob: 'jobs:action',
+  listarVideos: 'videos:list',
+  lerRevisao: 'review:get',
+  editarMetadados: 'review:edit-metadata',
+  aprovarRevisao: 'review:approve',
+  descartarRevisao: 'review:discard',
 } as const
+
+/** Item da biblioteca, como a tela Revisão o lista (RF-05). */
+export interface VideoResumo {
+  id: number
+  sourcePath: string
+  state: string
+  durationMs: number | null
+  scheduledFor: string | null
+}
+
+export interface ListaDeVideos {
+  items: VideoResumo[]
+  total: number
+}
+
+/** Limites de uma rede (RN-04) para o contador da revisão. Valores nulos: sem limite conhecido. */
+export interface LimitesDaRede {
+  titleMax: number | null
+  descriptionMax: number | null
+  tagsTotalMax: number | null
+  tagMax: number | null
+  forbiddenChars: string
+}
+
+/** Metadados de um item para uma rede, como o motor os devolve (RF-04, RN-04). */
+export interface MetadadosDaRede {
+  network: string
+  title: string
+  description: string
+  hashtags: string[]
+  tags: string[]
+  adjusted: boolean
+  limits: LimitesDaRede | null
+}
+
+export interface TranscricaoDoItem {
+  language: string
+  text: string
+}
+
+export interface ItemDaRevisao {
+  id: number
+  sourcePath: string
+  state: string
+  durationMs: number | null
+  approvedAt: string | null
+  scheduledFor: string | null
+}
+
+/** Revisão de um vídeo: transcrição, metadados por rede e estado da aprovação (RF-05). */
+export interface RevisaoDoVideo {
+  item: ItemDaRevisao
+  transcript: TranscricaoDoItem | null
+  metadata: MetadadosDaRede[]
+}
+
+/** Edição de metadados de uma rede. Os campos seguem o que o motor aceita (`MetadadosIn`). */
+export interface EdicaoDeMetadados {
+  title: string
+  description: string
+  hashtags: string[]
+  tags: string[]
+}
+
+/** Limite de caracteres do texto de revisão, por segurança contra colagens enormes. */
+export const MAX_TEXTO_DA_REVISAO = 20_000
 
 export interface AppVersionResult {
   version: string
@@ -70,6 +141,15 @@ export interface YouChannelApi {
   buscarJob: (jobId: number) => Promise<JobResumo>
   listarJobs: () => Promise<ListaDeJobs>
   acaoNoJob: (jobId: number, acao: AcaoDaFila) => Promise<JobResumo>
+  listarVideos: () => Promise<ListaDeVideos>
+  lerRevisao: (videoId: number) => Promise<RevisaoDoVideo>
+  editarMetadados: (
+    videoId: number,
+    rede: string,
+    edicao: EdicaoDeMetadados,
+  ) => Promise<RevisaoDoVideo>
+  aprovarRevisao: (videoId: number, agendadoPara: string) => Promise<RevisaoDoVideo>
+  descartarRevisao: (videoId: number) => Promise<RevisaoDoVideo>
   /** Caminho real de um arquivo ou pasta arrastado (Electron `webUtils`; não passa pelo IPC). */
   caminhoDoArquivo: (arquivo: File) => string
 }
@@ -116,4 +196,71 @@ export function validaAcaoNaFila(args: readonly unknown[]): { jobId: number; aca
     throw new Error('ação de fila inválida')
   }
   return { jobId, acao: acao as AcaoDaFila }
+}
+
+const MAX_CAMPO_DE_METADADO = 500
+const MAX_ITENS_DE_LISTA = 100
+const REGEX_DATA_COM_FUSO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/
+
+function idValido(valor: unknown): valor is number {
+  return typeof valor === 'number' && Number.isSafeInteger(valor) && valor > 0
+}
+
+function listaDeTextos(valor: unknown, maximo: number): valor is string[] {
+  return (
+    Array.isArray(valor) &&
+    valor.length <= maximo &&
+    valor.every((t) => typeof t === 'string' && t.length <= MAX_CAMPO_DE_METADADO)
+  )
+}
+
+/** Valida um ID de vídeo em `review:get` e `review:discard`. */
+export function validaVideoDaRevisao(args: readonly unknown[], canal: string): number {
+  if (args.length !== 1) throw new Error(`${canal} espera o ID do vídeo`)
+  const [videoId] = args
+  if (!idValido(videoId)) throw new Error('ID de vídeo inválido')
+  return videoId
+}
+
+/** Valida `review:edit-metadata`: ID do vídeo, rede e os campos editáveis da revisão. */
+export function validaEdicaoDeMetadados(args: readonly unknown[]): {
+  videoId: number
+  rede: string
+  edicao: EdicaoDeMetadados
+} {
+  if (args.length !== 3) throw new Error('review:edit-metadata espera vídeo, rede e metadados')
+  const [videoId, rede, edicao] = args
+  if (!idValido(videoId)) throw new Error('ID de vídeo inválido')
+  if (typeof rede !== 'string' || !/^[a-z_]{1,32}$/.test(rede)) throw new Error('rede inválida')
+  const campos = edicao as Partial<Record<keyof EdicaoDeMetadados, unknown>> | null
+  const valida =
+    typeof campos === 'object' &&
+    campos !== null &&
+    typeof campos.title === 'string' &&
+    campos.title.trim() !== '' &&
+    campos.title.length <= MAX_CAMPO_DE_METADADO &&
+    typeof campos.description === 'string' &&
+    campos.description.length <= MAX_TEXTO_DA_REVISAO &&
+    listaDeTextos(campos.hashtags, MAX_ITENS_DE_LISTA) &&
+    listaDeTextos(campos.tags, MAX_ITENS_DE_LISTA)
+  if (!valida) throw new Error('metadados inválidos')
+  return { videoId, rede, edicao: campos as EdicaoDeMetadados }
+}
+
+/** Valida `review:approve`: ID do vídeo e horário com fuso (RN-09: o motor guarda em UTC). */
+export function validaAprovacao(args: readonly unknown[]): {
+  videoId: number
+  agendadoPara: string
+} {
+  if (args.length !== 2) throw new Error('review:approve espera vídeo e horário')
+  const [videoId, agendadoPara] = args
+  if (!idValido(videoId)) throw new Error('ID de vídeo inválido')
+  if (
+    typeof agendadoPara !== 'string' ||
+    !REGEX_DATA_COM_FUSO.test(agendadoPara) ||
+    Number.isNaN(Date.parse(agendadoPara))
+  ) {
+    throw new Error('horário de agendamento inválido')
+  }
+  return { videoId, agendadoPara }
 }

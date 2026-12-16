@@ -6,7 +6,10 @@ import {
   type ImportacaoAceita,
   IPC_CHANNELS,
   type JobResumo,
+  type EdicaoDeMetadados,
   type ListaDeJobs,
+  type ListaDeVideos,
+  type RevisaoDoVideo,
   type YouChannelApi,
 } from '../shared/ipc'
 
@@ -24,6 +27,19 @@ const api: YouChannelApi = {
   listarJobs: (): Promise<ListaDeJobs> => ipcRenderer.invoke(IPC_CHANNELS.listarJobs),
   acaoNoJob: (jobId: number, acao: AcaoDaFila): Promise<JobResumo> =>
     ipcRenderer.invoke(IPC_CHANNELS.acaoNoJob, jobId, acao),
+  listarVideos: (): Promise<ListaDeVideos> => ipcRenderer.invoke(IPC_CHANNELS.listarVideos),
+  lerRevisao: (videoId: number): Promise<RevisaoDoVideo> =>
+    ipcRenderer.invoke(IPC_CHANNELS.lerRevisao, videoId),
+  editarMetadados: (
+    videoId: number,
+    rede: string,
+    edicao: EdicaoDeMetadados,
+  ): Promise<RevisaoDoVideo> =>
+    ipcRenderer.invoke(IPC_CHANNELS.editarMetadados, videoId, rede, edicao),
+  aprovarRevisao: (videoId: number, agendadoPara: string): Promise<RevisaoDoVideo> =>
+    ipcRenderer.invoke(IPC_CHANNELS.aprovarRevisao, videoId, agendadoPara),
+  descartarRevisao: (videoId: number): Promise<RevisaoDoVideo> =>
+    ipcRenderer.invoke(IPC_CHANNELS.descartarRevisao, videoId),
   // webUtils lê o caminho real do arquivo arrastado; o File do navegador não o expõe mais.
   caminhoDoArquivo: (arquivo: File): string => webUtils.getPathForFile(arquivo),
   onEngineStatusChanged: (listener) => {
