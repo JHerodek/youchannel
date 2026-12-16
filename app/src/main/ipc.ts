@@ -8,6 +8,7 @@ import {
   IPC_CHANNELS,
   type JobResumo,
   type ListaDeJobs,
+  type DetalheDaPublicacao,
   type ListaDePublicacoes,
   type ListaDeVideos,
   type MudancasDeConfiguracao,
@@ -164,6 +165,7 @@ export function registerAccountHandlers(ipc: IpcMainLike, handlers: AccountHandl
 
 export interface PublicationHandlers {
   listar: () => Promise<ListaDePublicacoes>
+  buscar: (publicacaoId: number) => Promise<DetalheDaPublicacao>
   reagendar: (publicacaoId: number, agendadaPara: string) => Promise<PublicacaoResumo>
   cancelar: (publicacaoId: number) => Promise<PublicacaoResumo>
 }
@@ -171,6 +173,9 @@ export interface PublicationHandlers {
 /** Canais do Calendário e da Lista de publicações (RF-13). Só leem e enviam ao motor. */
 export function registerPublicationHandlers(ipc: IpcMainLike, handlers: PublicationHandlers): void {
   handleWithoutArguments(ipc, IPC_CHANNELS.listarPublicacoes, () => handlers.listar())
+  ipc.handle(IPC_CHANNELS.buscarPublicacao, (_event, ...args) =>
+    handlers.buscar(validaIdDaPublicacao(args)),
+  )
   ipc.handle(IPC_CHANNELS.reagendarPublicacao, (_event, ...args) => {
     const { publicacaoId, agendadaPara } = validaReagendamento(args)
     return handlers.reagendar(publicacaoId, agendadaPara)

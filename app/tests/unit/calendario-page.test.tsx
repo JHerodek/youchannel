@@ -17,6 +17,7 @@ const agendada: PublicacaoResumo = {
   id: 7,
   itemId: 1,
   accountId: 1,
+  accountName: 'Conta de teste',
   network: 'youtube',
   state: 'agendado',
   scheduledFor: '2026-12-17T18:00:00Z',
@@ -87,6 +88,33 @@ describe('Calendário (RF-13)', () => {
         screen.getAllByRole('listitem').some((li) => li.textContent?.includes('Cancelado')),
       ).toBe(true),
     )
+  })
+
+  it('rf14_historico_mostra_tentativas_erro_id_final_e_job', async () => {
+    instalar({
+      buscarPublicacao: vi.fn().mockResolvedValue({
+        ...agendada,
+        externalId: 'vid-9',
+        attempts: [
+          {
+            startedAt: '2026-12-16T15:00:00Z',
+            finishedAt: '2026-12-16T15:00:02Z',
+            result: 'aguardando_quota',
+            errorCode: 'quota',
+            errorMessage: 'Cota diária excedida',
+          },
+        ],
+        jobs: [{ id: 4, state: 'falhou', attempts: 3, error: 'rede recusou' }],
+      }),
+    })
+    render(<CalendarioPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Lista' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver histórico' }))
+
+    expect(await screen.findByText('Cota diária excedida')).toBeTruthy()
+    expect(screen.getByText(/Tentativa 1 · Aguardando quota/)).toBeTruthy()
+    expect(screen.getByText(/ID na rede: vid-9/)).toBeTruthy()
+    expect(screen.getByText(/Job 4 · .* · 3 tentativas · rede recusou/)).toBeTruthy()
   })
 
   it('rf13_publicacao_publicada_nao_pode_ser_reagendada_nem_cancelada', async () => {

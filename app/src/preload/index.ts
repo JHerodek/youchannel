@@ -11,6 +11,7 @@ import {
   type JobResumo,
   type EdicaoDeMetadados,
   type ListaDeJobs,
+  type DetalheDaPublicacao,
   type ListaDePublicacoes,
   type ListaDeVideos,
   type PublicacaoResumo,
@@ -68,6 +69,8 @@ const api: YouChannelApi = {
     ipcRenderer.invoke(IPC_CHANNELS.reagendarPublicacao, publicacaoId, agendadaPara),
   cancelarPublicacao: (publicacaoId: number): Promise<PublicacaoResumo> =>
     ipcRenderer.invoke(IPC_CHANNELS.cancelarPublicacao, publicacaoId),
+  buscarPublicacao: (publicacaoId: number): Promise<DetalheDaPublicacao> =>
+    ipcRenderer.invoke(IPC_CHANNELS.buscarPublicacao, publicacaoId),
   // webUtils lê o caminho real do arquivo arrastado; o File do navegador não o expõe mais.
   caminhoDoArquivo: (arquivo: File): string => webUtils.getPathForFile(arquivo),
   onEngineStatusChanged: (listener) => {

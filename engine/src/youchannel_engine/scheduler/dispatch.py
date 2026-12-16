@@ -20,7 +20,12 @@ from typing import Any, cast
 from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
-from youchannel_engine.db.models import Derivative, ItemMetadata, Publication
+from youchannel_engine.db.models import (
+    Derivative,
+    ItemMetadata,
+    Publication,
+    PublicationAttempt,
+)
 from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
 from youchannel_engine.jobs.queue import JobQueue
 from youchannel_engine.jobs.worker import Handler, JobContext
@@ -41,6 +46,13 @@ AGUARDANDO_QUOTA = "aguardando_quota"
 FALHOU = "falhou"
 
 KIND_PUBLICAR = "publicar"
+# Resultado de cada tentativa de envio (RF-14). Mensagens de erro passam por limite de tamanho.
+TENTATIVA_PUBLICADA = "publicado"
+TENTATIVA_QUOTA = "aguardando_quota"
+TENTATIVA_TEMPORARIA = "erro_temporario"
+TENTATIVA_REJEITADA = "rejeitado"
+TENTATIVA_ERRO = "erro"
+MAX_MENSAGEM_DE_ERRO = 500
 REDES_COM_AGENDAMENTO_NATIVO = frozenset({"youtube"})
 JANELA_AGENDAMENTO_NATIVO = timedelta(hours=24)
 TOLERANCIA_ATRASO = timedelta(hours=2)
@@ -137,6 +149,29 @@ def _marca(engine: Engine, publicacao_id: int, de: tuple[str, ...], para: str) -
     return int(cast(Any, resultado).rowcount)
 
 
+def _registra_tentativa(
+    engine: Engine,
+    publicacao_id: int,
+    inicio: datetime,
+    resultado: str,
+    codigo: str | None = None,
+    mensagem: str | None = None,
+) -> None:
+    """RF-14: uma linha por tentativa de envio, com o erro da rede quando houver."""
+    with Session(engine) as session:
+        session.add(
+            PublicationAttempt(
+                publication_id=publicacao_id,
+                started_at=inicio,
+                finished_at=datetime.now(UTC),
+                result=resultado,
+                error_code=codigo,
+                error_message=mensagem[:MAX_MENSAGEM_DE_ERRO] if mensagem else None,
+            )
+        )
+        session.commit()
+
+
 def criar_handler_publicacao(
     engine: Engine,
     publicadores: Mapping[str, Publisher],
@@ -221,16 +256,30 @@ def criar_handler_publicacao(
                 resultado = adaptador.schedule(token, pedido, arquivo, agendada, retomada)
             else:
                 resultado = adaptador.upload(token, pedido, arquivo, retomada)
-        except QuotaExceededError:
+        except QuotaExceededError as erro:
+            _registra_tentativa(engine, publicacao_id, agora, TENTATIVA_QUOTA, "quota", str(erro))
             _marca(engine, publicacao_id, (PUBLICANDO,), AGUARDANDO_QUOTA)
             raise
-        except TemporaryJobError:
+        except TemporaryJobError as erro:
+            _registra_tentativa(
+                engine, publicacao_id, agora, TENTATIVA_TEMPORARIA, "temporario", str(erro)
+            )
             _marca(engine, publicacao_id, (PUBLICANDO,), ENFILEIRADA)
             raise
-        except PublisherRejectedError:
+        except PublisherRejectedError as erro:
+            _registra_tentativa(
+                engine, publicacao_id, agora, TENTATIVA_REJEITADA, "rejeitado", str(erro)
+            )
             _marca(engine, publicacao_id, (PUBLICANDO,), FALHOU)
             raise
+        except Exception as erro:
+            # Outro erro: registra a tentativa e segue o tratamento que o worker já dá ao job.
+            _registra_tentativa(
+                engine, publicacao_id, agora, TENTATIVA_ERRO, type(erro).__name__, str(erro)
+            )
+            raise
 
+        _registra_tentativa(engine, publicacao_id, agora, TENTATIVA_PUBLICADA)
         with Session(engine) as session:
             session.execute(
                 update(Publication)

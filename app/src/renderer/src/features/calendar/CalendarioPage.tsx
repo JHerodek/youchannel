@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { PublicacaoResumo } from '../../../../shared/ipc'
 import { TEXTOS } from '../../lib/strings'
+import { HistoricoDaPublicacao } from './HistoricoDaPublicacao'
 import {
   agruparPorDia,
   chaveDoDia,
@@ -31,6 +32,7 @@ export function CalendarioPage() {
   const [filtros, setFiltros] = useState<FiltrosDaLista>({ rede: '', estado: '' })
   const [arrastando, setArrastando] = useState<number | null>(null)
   const [erro, setErro] = useState<string | null>(null)
+  const [historicoAberto, setHistoricoAberto] = useState<number | null>(null)
 
   useEffect(() => {
     // O motor pode não estar pronto na primeira carga: tenta de novo, como a tela Fila (RF-13).
@@ -175,20 +177,38 @@ export function CalendarioPage() {
                 className="flex flex-wrap items-center gap-2 rounded border border-neutral-400 p-2 text-sm"
               >
                 <span className="font-medium">{rotuloDaRede(p.network)}</span>
+                <span>{p.accountName}</span>
                 <span>
                   {p.scheduledFor === null
                     ? '—'
                     : `${chaveDoDia(new Date(p.scheduledFor), fuso)} ${horarioLocal(p.scheduledFor, fuso)}`}
                 </span>
                 <span>{rotuloDoEstadoDaPublicacao(p.state)}</span>
-                {podeCancelar(p.state) && (
+                <div className="ml-auto flex gap-2">
                   <button
                     type="button"
-                    onClick={() => void cancelar(p)}
-                    className="ml-auto rounded border border-neutral-300 px-2 py-0.5"
+                    aria-expanded={historicoAberto === p.id}
+                    onClick={() => setHistoricoAberto(historicoAberto === p.id ? null : p.id)}
+                    className="rounded border border-neutral-300 px-2 py-0.5"
                   >
-                    {TEXTOS.calendario.cancelar}
+                    {historicoAberto === p.id
+                      ? TEXTOS.calendario.ocultarHistorico
+                      : TEXTOS.calendario.verHistorico}
                   </button>
+                  {podeCancelar(p.state) && (
+                    <button
+                      type="button"
+                      onClick={() => void cancelar(p)}
+                      className="rounded border border-neutral-300 px-2 py-0.5"
+                    >
+                      {TEXTOS.calendario.cancelar}
+                    </button>
+                  )}
+                </div>
+                {historicoAberto === p.id && (
+                  <div className="w-full">
+                    <HistoricoDaPublicacao publicacaoId={p.id} fuso={fuso} />
+                  </div>
                 )}
               </li>
             ))}

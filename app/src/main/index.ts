@@ -296,6 +296,7 @@ void app.whenReady().then(() => {
   })
   registerPublicationHandlers(ipcMain, {
     listar: () => motorPronto().listarPublicacoes(),
+    buscar: (publicacaoId) => motorPronto().buscarPublicacao(publicacaoId),
     reagendar: (publicacaoId, agendadaPara) =>
       motorPronto().reagendarPublicacao(publicacaoId, agendadaPara),
     cancelar: (publicacaoId) => motorPronto().cancelarPublicacao(publicacaoId),

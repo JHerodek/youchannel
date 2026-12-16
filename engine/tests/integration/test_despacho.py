@@ -18,6 +18,7 @@ from youchannel_engine.db.models import (
     ItemMetadata,
     Job,
     Publication,
+    PublicationAttempt,
 )
 from youchannel_engine.db.session import create_sqlite_engine
 from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
@@ -284,3 +285,31 @@ def test_erros_do_adaptador_mudam_o_estado(
     with pytest.raises(type(erro)):
         criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")(_ctx(banco, pid))
     assert _estado(banco, pid)[0] == estado_final
+
+
+def test_rf14_historico_tentativas(banco: Engine, tmp_path: Path) -> None:
+    """Cada envio gera uma tentativa: quota, erro temporário e, por fim, a publicação."""
+    pid = _publicacao(banco, tmp_path, agendada=AGORA - timedelta(minutes=5), estado=ENFILEIRADA)
+    cota = PublisherFalso(erro=QuotaExceededError("cota diária da rede"))
+    with pytest.raises(QuotaExceededError):
+        criar_handler_publicacao(banco, {"tiktok": cota}, lambda rede: "t")(_ctx(banco, pid))
+    rede_caiu = PublisherFalso(erro=TemporaryJobError("rede caiu"))
+    with pytest.raises(TemporaryJobError):
+        criar_handler_publicacao(banco, {"tiktok": rede_caiu}, lambda rede: "t")(_ctx(banco, pid))
+    criar_handler_publicacao(banco, {"tiktok": PublisherFalso()}, lambda rede: "t")(
+        _ctx(banco, pid)
+    )
+
+    with Session(banco) as session:
+        tentativas = session.scalars(
+            select(PublicationAttempt)
+            .where(PublicationAttempt.publication_id == pid)
+            .order_by(PublicationAttempt.id)
+        ).all()
+    assert [(t.result, t.error_code) for t in tentativas] == [
+        ("aguardando_quota", "quota"),
+        ("erro_temporario", "temporario"),
+        ("publicado", None),
+    ]
+    assert tentativas[0].error_message == "cota diária da rede"
+    assert all(t.finished_at is not None and t.finished_at >= t.started_at for t in tentativas)

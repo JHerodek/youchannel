@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from youchannel_engine.scheduler import peaks
+import youchannel_engine.scheduler.peaks as peaks
 
 
 def test_rf11_proximo_pico_exemplo_da_ef() -> None:
