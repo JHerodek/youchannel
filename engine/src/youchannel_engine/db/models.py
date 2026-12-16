@@ -290,3 +290,65 @@ class SugestaoDePico(Base):
     amostras: Mapped[int] = mapped_column(Integer)
     criada_em: Mapped[datetime] = mapped_column(UtcDateTime())
     decidida_em: Mapped[datetime | None] = mapped_column(UtcDateTime())
+
+
+class Appointment(Base):
+    """Compromisso do usuário que não é publicação (RF-30, F6-1-T02).
+
+    Datas em UTC pelo `UtcDateTime` (RN-09). Para dia inteiro, `all_day` é verdadeiro e
+    `starts_at`/`ends_at` marcam o início e o fim do dia no fuso do usuário, convertidos para UTC.
+    """
+
+    __tablename__ = "appointments"
+    __table_args__ = (
+        CheckConstraint("ends_at > starts_at", name="ends_after_start"),
+        CheckConstraint(
+            "kind IN ('gravacao', 'reuniao', 'parceria', 'prazo', 'outro')",
+            name="kind_values",
+        ),
+        CheckConstraint("state IN ('ativo', 'cancelado')", name="state_values"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    title: Mapped[str] = mapped_column(String(200))
+    all_day: Mapped[bool] = mapped_column(Boolean, default=False)
+    starts_at: Mapped[datetime] = mapped_column(UtcDateTime())
+    ends_at: Mapped[datetime] = mapped_column(UtcDateTime())
+    location: Mapped[str | None] = mapped_column(String(500))
+    link: Mapped[str | None] = mapped_column(Text)
+    notes: Mapped[str | None] = mapped_column(Text)
+    reminder_minutes: Mapped[int | None] = mapped_column(Integer)
+    state: Mapped[str] = mapped_column(String(16), default="ativo")
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
+
+
+class CalendarLink(Base):
+    """Vínculo 1:1 entre um compromisso ou uma publicação e um evento do Google Agenda (RF-31).
+
+    Exatamente um dos dois alvos é preenchido. `remote_etag` é a versão remota usada para
+    resolver conflito pela edição mais recente (RN-19).
+    """
+
+    __tablename__ = "calendar_links"
+    __table_args__ = (
+        CheckConstraint(
+            "(appointment_id IS NULL) <> (publication_id IS NULL)",
+            name="exactly_one_target",
+        ),
+        UniqueConstraint("appointment_id", name="uq_calendar_links_appointment"),
+        UniqueConstraint("publication_id", name="uq_calendar_links_publication"),
+        UniqueConstraint("google_event_id", name="uq_calendar_links_google_event"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    appointment_id: Mapped[int | None] = mapped_column(
+        ForeignKey("appointments.id", ondelete="CASCADE")
+    )
+    publication_id: Mapped[int | None] = mapped_column(
+        ForeignKey("publications.id", ondelete="CASCADE")
+    )
+    google_event_id: Mapped[str] = mapped_column(String(255))
+    remote_etag: Mapped[str | None] = mapped_column(String(255))
+    synced_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
