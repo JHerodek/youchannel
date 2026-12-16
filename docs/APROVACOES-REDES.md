@@ -41,7 +41,7 @@ Data da última conferência: 2026-12-15.
 | T3 | Limites antes da auditoria | Clientes não auditados: até 5 usuários postando em uma janela de 24 horas, e todas as contas precisam estar privadas no momento da publicação. | [Content Sharing Guidelines (zh-Hans)](https://developers.tiktok.com/docs/zh-Hans/content-sharing-guidelines) | trecho |
 | T4 | Prazo da auditoria | Não encontrei um prazo oficial da auditoria da Content Posting API. Os prazos que aparecem em guias de terceiros se referem à revisão do app, não à auditoria. | — | não encontrado |
 
-**Consequência para o projeto:** até a auditoria (T2) passar, o YouTube e o TikTok não conseguem publicar em modo público. A RF-10 (TikTok) fica limitada a contas privadas até lá.
+**Consequência para o projeto:** até a auditoria (T2) passar, o TikTok não consegue publicar em modo público, e a RF-10 fica limitada a contas privadas. O YouTube não tem mais essa restrição: a regra de privado para projeto não verificado foi revogada em 02/11/2026 (ver `docs/INTEGRACOES.md`, EF-Q08).
 
 ## Próximos passos (do usuário)
 
