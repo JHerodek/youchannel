@@ -27,7 +27,18 @@ DEFAULTS: dict[str, str] = {
     "timezone": "America/Sao_Paulo",
     "review_mode": "revisao",
     "start_with_windows": "true",
+    # Corte de silêncios (RF-18): desligado por padrão até a tela de etapas (F4-T06).
+    "silence_cut_enabled": "false",
+    "silence_threshold_db": "-35",
+    "silence_min_duration_s": "0.5",
 }
+
+
+def _numero(valor: str, nome: str) -> float:
+    try:
+        return float(valor.strip().replace(",", "."))
+    except ValueError as erro:
+        raise ValueError(f"{nome} deve ser um número") from erro
 
 
 def valida(chave: str, valor: str) -> str:
@@ -65,6 +76,20 @@ def valida(chave: str, valor: str) -> str:
         if valor not in ("true", "false"):
             raise ValueError("valor booleano inválido")
         return valor
+    if chave == "silence_cut_enabled":
+        if valor not in ("true", "false"):
+            raise ValueError("valor booleano inválido")
+        return valor
+    if chave == "silence_threshold_db":
+        limiar = _numero(valor, "limiar de silêncio")
+        if not -90 <= limiar <= 0:
+            raise ValueError("limiar de silêncio deve estar entre -90 e 0 dB")
+        return f"{limiar:g}"
+    if chave == "silence_min_duration_s":
+        duracao = _numero(valor, "duração mínima do silêncio")
+        if not 0.1 <= duracao <= 60:
+            raise ValueError("duração mínima do silêncio deve estar entre 0,1 e 60 s")
+        return f"{duracao:g}"
     raise ValueError(f"configuração não persistida: {chave!r}")
 
 
