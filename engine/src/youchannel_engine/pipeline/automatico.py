@@ -1,7 +1,7 @@
-"""Modo automático (RF-06, RN-03): aprova sozinho e cria a publicação agendada no YouTube.
+"""Modo automático (RF-06, RN-03): aprova sozinho e agenda as publicações nas redes da regra.
 
-Só age com o modo automático ligado, um item transcrito com metadados e uma conta YouTube
-conectada. Sem conta, o item fica para revisão, sem agendamento.
+Só age com o modo automático ligado, um item transcrito com metadados e uma conta conectada
+nas redes da regra. Sem conta, o item fica para revisão, sem agendamento.
 """
 
 from __future__ import annotations
@@ -13,9 +13,11 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from youchannel_engine import review, settings_store
-from youchannel_engine.db.models import Account, Item, ItemMetadata, Publication
+from youchannel_engine.db.models import Account, CrosspostRule, Item, ItemMetadata, Publication
+from youchannel_engine.scheduler.crosspost import Regra, de_linha, horarios
 
-REDE_AUTOMATICA = "youtube"
+# Sem regra de cross-posting, o modo automático publica só no YouTube, no mesmo horário.
+REGRA_PADRAO = Regra(nome="padrao", redes=("youtube",), intervalo_minutos=0)
 ESTADO_AGENDADO = "agendado"
 ESTADO_CONTA_CONECTADA = "conectada"
 
@@ -27,31 +29,42 @@ def proxima_hora_cheia(agora: datetime, fuso: ZoneInfo) -> datetime:
     return proxima.astimezone(UTC)
 
 
+def regra_ativa(session: Session) -> Regra:
+    """Primeira regra de cross-posting cadastrada (RF-12); sem regra, a padrão."""
+    linha = session.scalars(select(CrosspostRule).order_by(CrosspostRule.id)).first()
+    return de_linha(linha) if linha is not None else REGRA_PADRAO
+
+
 def aplica_modo_automatico(engine: Engine, item_id: int, agora: datetime) -> bool:
-    """Aprova e agenda o item se as condições do RF-06 valem. Devolve se agendou."""
+    """Aprova e agenda o item nas redes da regra (RF-06, RF-12). Devolve se agendou."""
     with Session(engine) as session:
         if settings_store.valor(engine, "review_mode") != "automatico":
             return False
         item = session.get(Item, item_id)
         if item is None or item.state != "transcrito":
             return False
+        regra = regra_ativa(session)
         contas = session.scalars(
             select(Account).where(
-                Account.network == REDE_AUTOMATICA,
+                Account.network.in_(regra.redes),
                 Account.state == ESTADO_CONTA_CONECTADA,
             )
         ).all()
+        metadados = {
+            m.network: m
+            for m in session.scalars(
+                select(ItemMetadata).where(
+                    ItemMetadata.item_id == item_id, ItemMetadata.network.in_(regra.redes)
+                )
+            ).all()
+        }
+        # Só agenda numa rede com conta conectada e metadados gerados para ela.
+        contas = [c for c in contas if c.network in metadados]
         if not contas:
-            return False
-        metadado = session.scalars(
-            select(ItemMetadata).where(
-                ItemMetadata.item_id == item_id, ItemMetadata.network == REDE_AUTOMATICA
-            )
-        ).first()
-        if metadado is None:
             return False
         fuso = ZoneInfo(settings_store.valor(engine, "timezone"))
         horario = proxima_hora_cheia(agora, fuso)
+        horario_da_rede = dict(horarios(regra, horario))
         review.aprova(session, item_id, horario, agora=agora)
         for conta in contas:
             session.add(
@@ -59,9 +72,9 @@ def aplica_modo_automatico(engine: Engine, item_id: int, agora: datetime) -> boo
                     item_id=item_id,
                     account_id=conta.id,
                     derivative_id=None,
-                    metadata_id=metadado.id,
-                    network=REDE_AUTOMATICA,
-                    scheduled_for=horario,
+                    metadata_id=metadados[conta.network].id,
+                    network=conta.network,
+                    scheduled_for=horario_da_rede[conta.network],
                     state=ESTADO_AGENDADO,
                     created_at=agora,
                     updated_at=agora,
