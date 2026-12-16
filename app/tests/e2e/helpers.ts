@@ -4,8 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 // Vídeo e pasta gerados aqui, sem mídia real no repositório (.claude/rules/testing.md).
-export function pastaComVideoSintetico(): string {
+// `identificador` dá nome e frequência de áudio próprios: o motor guarda os itens entre execuções
+// e deduplica pelo hash do arquivo, então cada teste precisa de um vídeo diferente.
+export function pastaComVideoSintetico(identificador?: string): string {
   const pasta = mkdtempSync(join(tmpdir(), 'yc-e2e-'))
+  const frequencia = identificador ? 300 + ((identificador.length * 37 + Date.now()) % 500) : 440
+  const nome = identificador ? `aula-${identificador}.mp4` : 'aula.mp4'
   execFileSync(
     'ffmpeg',
     [
@@ -19,7 +23,7 @@ export function pastaComVideoSintetico(): string {
       '-f',
       'lavfi',
       '-i',
-      'sine=frequency=440:duration=2',
+      `sine=frequency=${frequencia}:duration=2`,
       '-shortest',
       '-c:v',
       'libx264',
@@ -27,7 +31,7 @@ export function pastaComVideoSintetico(): string {
       'yuv420p',
       '-c:a',
       'aac',
-      join(pasta, 'aula.mp4'),
+      join(pasta, nome),
     ],
     { timeout: 60_000 },
   )

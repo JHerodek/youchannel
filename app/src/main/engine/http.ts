@@ -2,10 +2,14 @@
 // O token de sessão vai só no cabeçalho de cada chamada; nada disso é gravado.
 import type {
   AcaoDaFila,
+  EdicaoDeMetadados,
   ImportacaoAceita,
   JobResumo,
   ListaDeJobs,
+  ListaDeVideos,
   ResultadoDeImportacao,
+  RevisaoDoVideo,
+  VideoResumo,
 } from '../../shared/ipc'
 
 /** Verbo da rota do motor para cada ação da fila (`/api/v1/jobs/{id}/{verbo}`). */
@@ -81,7 +85,52 @@ export class EngineHttp {
     return paraJob(job)
   }
 
-  private async pedir(metodo: 'GET' | 'POST', caminho: string, corpo?: unknown): Promise<unknown> {
+  async listarVideos(limite = 200): Promise<ListaDeVideos> {
+    const dados = (await this.pedir('GET', `/api/v1/videos?limit=${limite}`)) as {
+      items: ItemJson[]
+      total: number
+    }
+    return { items: dados.items.map(paraVideo), total: dados.total }
+  }
+
+  async lerRevisao(videoId: number): Promise<RevisaoDoVideo> {
+    return paraRevisao(
+      (await this.pedir('GET', `/api/v1/videos/${videoId}/revisao`)) as RevisaoJson,
+    )
+  }
+
+  async editarMetadados(
+    videoId: number,
+    rede: string,
+    edicao: EdicaoDeMetadados,
+  ): Promise<RevisaoDoVideo> {
+    const corpo = {
+      title: edicao.title,
+      description: edicao.description,
+      hashtags: edicao.hashtags,
+      tags: edicao.tags,
+    }
+    const dados = await this.pedir('PUT', `/api/v1/videos/${videoId}/metadados/${rede}`, corpo)
+    return paraRevisao(dados as RevisaoJson)
+  }
+
+  async aprovarRevisao(videoId: number, agendadoPara: string): Promise<RevisaoDoVideo> {
+    const dados = await this.pedir('POST', `/api/v1/videos/${videoId}/aprovar`, {
+      scheduled_for: agendadoPara,
+    })
+    return paraRevisao(dados as RevisaoJson)
+  }
+
+  async descartarRevisao(videoId: number): Promise<RevisaoDoVideo> {
+    const dados = await this.pedir('POST', `/api/v1/videos/${videoId}/descartar`)
+    return paraRevisao(dados as RevisaoJson)
+  }
+
+  private async pedir(
+    metodo: 'GET' | 'POST' | 'PUT',
+    caminho: string,
+    corpo?: unknown,
+  ): Promise<unknown> {
     const resposta = await this.fetchImpl(`${this.opcoes.baseUrl}${caminho}`, {
       method: metodo,
       headers: {
@@ -114,5 +163,77 @@ function paraResultado(bruto: NonNullable<JobJson['result']>): ResultadoDeImport
   return {
     imported: bruto.imported ?? 0,
     ignored: (bruto.ignored ?? []).map((i) => ({ path: i.path, reason: i.reason })),
+  }
+}
+
+// Formato JSON do motor para a revisão (snake_case, como em `api/v1/schemas.py`).
+interface ItemJson {
+  id: number
+  source_path: string
+  state: string
+  duration_ms: number | null
+  approved_at: string | null
+  scheduled_for: string | null
+}
+
+interface RevisaoJson {
+  item: ItemJson
+  transcript: { language: string; text: string } | null
+  metadata: Array<{
+    network: string
+    title: string
+    description: string
+    hashtags: string[]
+    tags: string[]
+    adjusted: boolean
+    limits: {
+      title_max: number | null
+      description_max: number | null
+      tags_total_max: number | null
+      tag_max: number | null
+      forbidden_chars: string
+    } | null
+  }>
+}
+
+function paraVideo(item: ItemJson): VideoResumo {
+  return {
+    id: item.id,
+    sourcePath: item.source_path,
+    state: item.state,
+    durationMs: item.duration_ms,
+    scheduledFor: item.scheduled_for,
+  }
+}
+
+function paraRevisao(dados: RevisaoJson): RevisaoDoVideo {
+  return {
+    item: {
+      id: dados.item.id,
+      sourcePath: dados.item.source_path,
+      state: dados.item.state,
+      durationMs: dados.item.duration_ms,
+      approvedAt: dados.item.approved_at,
+      scheduledFor: dados.item.scheduled_for,
+    },
+    transcript: dados.transcript,
+    metadata: dados.metadata.map((linha) => ({
+      network: linha.network,
+      title: linha.title,
+      description: linha.description,
+      hashtags: linha.hashtags,
+      tags: linha.tags,
+      adjusted: linha.adjusted,
+      limits:
+        linha.limits === null
+          ? null
+          : {
+              titleMax: linha.limits.title_max,
+              descriptionMax: linha.limits.description_max,
+              tagsTotalMax: linha.limits.tags_total_max,
+              tagMax: linha.limits.tag_max,
+              forbiddenChars: linha.limits.forbidden_chars,
+            },
+    })),
   }
 }
