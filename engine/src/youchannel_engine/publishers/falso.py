@@ -6,7 +6,7 @@ Sem rede e sem conta real: só existem para o e2e de publicação com a janela f
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import Engine, select
@@ -26,6 +26,7 @@ from youchannel_engine.publishers.base import (
     ResultadoEnvio,
     Retomada,
 )
+from youchannel_engine.publishers.youtube import MetricasDoVideo
 
 
 class PublicadorFalso:
@@ -55,6 +56,39 @@ class PublicadorFalso:
 
     def status(self, token: str, external_id: str) -> EstadoPublicacao:
         raise NotImplementedError("o modo de teste não consulta o estado na rede")
+
+
+VALORES_DE_METRICA_DE_TESTE = {
+    "views": 1234.0,
+    "likes": 56.0,
+    "comments": 7.0,
+    "shares": 3.0,
+    "averageViewDuration": 42.0,
+    "averageViewPercentage": 37.5,
+    "estimatedMinutesWatched": 900.0,
+    "subscribersGained": 2.0,
+}
+
+
+class ColetorFalsoDeMetricas:
+    """Coletor de métricas do modo de teste: valores fixos, sem rede (RF-26)."""
+
+    def metricas(
+        self,
+        token: str,
+        video_id: str,
+        inicio: date,
+        fim: date,
+        coletado_em: datetime | None = None,
+    ) -> MetricasDoVideo:
+        agora = coletado_em or datetime.now(UTC)
+        return MetricasDoVideo(
+            video_id,
+            inicio.isoformat(),
+            fim.isoformat(),
+            agora.isoformat(),
+            dict(VALORES_DE_METRICA_DE_TESTE),
+        )
 
 
 def preparar_derivado_de_teste(engine: Engine, item_id: int) -> None:
