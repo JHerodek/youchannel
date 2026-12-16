@@ -19,7 +19,7 @@ const TEMPO_MAXIMO_CONSENTIMENTO_MS = 5 * 60_000
 
 export type FetchLike = (
   url: string,
-  init: { method: string; headers: Record<string, string>; body: string },
+  init: { method: string; headers: Record<string, string>; body?: string },
 ) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>
 
 export interface GoogleOAuthDeps {

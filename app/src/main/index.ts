@@ -28,8 +28,15 @@ import {
 } from './ipc'
 import { EngineHttp } from './engine/http'
 import { ContaYoutube } from './conta/contaYoutube'
-import { ativoModoDeTesteOAuth, fetchCanalFalso, oauthFalso } from './conta/fakes'
+import { ContaInstagram } from './conta/contaInstagram'
+import {
+  ativoModoDeTesteOAuth,
+  fetchCanalFalso,
+  fetchPerfilMetaFalso,
+  oauthFalso,
+} from './conta/fakes'
 import { entregarChaveSalva, salvarChaveLlm } from './configuracao/chaveLlm'
+import { MetaOAuth } from './oauth/meta'
 import { GoogleOAuth, type FetchLike } from './oauth/google'
 import { Vault } from './vault/vault'
 import { TEXTOS_MAIN } from './textos'
@@ -55,6 +62,7 @@ let engine: EngineHandle | undefined
 let motor: EngineHttp | undefined
 let cofre: Vault | undefined
 let contaYoutubeServico: ContaYoutube | undefined
+let contaInstagramServico: ContaInstagram | undefined
 
 /** Cofre do sistema (RN-08): criado depois que o app está pronto, ao primeiro uso. */
 function cofreDoApp(): Vault {
@@ -80,6 +88,26 @@ function contaYoutube(): ContaYoutube {
     })
   }
   return contaYoutubeServico
+}
+
+/** Conta do Instagram: OAuth da Meta pelo callback (RN-15), ou o modo de teste (e2e) sem rede. */
+function contaInstagram(): ContaInstagram {
+  if (!contaInstagramServico) {
+    const modoDeTeste = ativoModoDeTesteOAuth(process.env)
+    contaInstagramServico = new ContaInstagram({
+      oauth: modoDeTeste
+        ? oauthFalso()
+        : new MetaOAuth({
+            appId: process.env['YOUCHANNEL_META_APP_ID'] ?? '',
+            callbackUrl: process.env['YOUCHANNEL_OAUTH_CALLBACK_URL'] ?? '',
+            vault: cofreDoApp(),
+            openExternal: (url) => shell.openExternal(url),
+          }),
+      fetch: modoDeTeste ? fetchPerfilMetaFalso : (globalThis.fetch as unknown as FetchLike),
+      motor: motorPronto,
+    })
+  }
+  return contaInstagramServico
 }
 
 function motorPronto(): EngineHttp {
@@ -226,7 +254,12 @@ void app.whenReady().then(() => {
   registerAccountHandlers(ipcMain, {
     listar: () => motorPronto().listarContas(),
     conectarYoutube: () => contaYoutube().conectar(),
-    desconectar: (id) => contaYoutube().desconectar(id),
+    conectarInstagram: () => contaInstagram().conectar(),
+    desconectar: async (id) => {
+      const conta = (await motorPronto().listarContas()).find((c) => c.id === id)
+      if (conta?.network === 'instagram') return contaInstagram().desconectar(id)
+      return contaYoutube().desconectar(id)
+    },
   })
   registerReviewHandlers(ipcMain, {
     listarVideos: () => motorPronto().listarVideos(),

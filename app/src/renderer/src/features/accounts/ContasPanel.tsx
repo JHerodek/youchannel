@@ -5,7 +5,7 @@ import { TEXTOS } from '../../lib/strings'
 /** Intervalo entre novas tentativas enquanto o motor não responde. */
 export const INTERVALO_CONTAS_MS = 1000
 
-/** Tela Contas (RF-07): conectar e desconectar o YouTube. O token nunca aparece aqui. */
+/** Tela Contas (RF-07): conectar e desconectar YouTube e Instagram. O token nunca aparece aqui. */
 export function ContasPanel() {
   const textos = TEXTOS.contas
   const [contas, setContas] = useState<ContaDaRede[] | null>(null)
@@ -34,15 +34,18 @@ export function ContasPanel() {
     }
   }, [textos.erroLista])
 
-  async function conectar(): Promise<void> {
+  async function conectarComRede(conectar: () => Promise<ContaDaRede>): Promise<void> {
     try {
-      const nova = await window.youchannel.conectarContaYoutube()
+      const nova = await conectar()
       setContas((atual) => [...(atual ?? []).filter((c) => c.id !== nova.id), nova])
       setErro(null)
     } catch {
       setErro(textos.erro)
     }
   }
+
+  const conectar = () => conectarComRede(() => window.youchannel.conectarContaYoutube())
+  const conectarInstagram = () => conectarComRede(() => window.youchannel.conectarContaInstagram())
 
   async function desconectar(conta: ContaDaRede): Promise<void> {
     try {
@@ -72,7 +75,8 @@ export function ContasPanel() {
             className="flex items-center justify-between gap-3 rounded border border-neutral-400 p-3"
           >
             <span>
-              <span className="font-medium">{conta.displayName}</span> · {textos.youtube} ·{' '}
+              <span className="font-medium">{conta.displayName}</span> ·{' '}
+              {conta.network === 'instagram' ? textos.instagram : textos.youtube} ·{' '}
               {textos.conectada}
             </span>
             <button type="button" className="underline" onClick={() => void desconectar(conta)}>
@@ -87,6 +91,13 @@ export function ContasPanel() {
         onClick={() => void conectar()}
       >
         {textos.conectar}
+      </button>
+      <button
+        type="button"
+        className="ml-2 rounded border border-neutral-400 px-3 py-1"
+        onClick={() => void conectarInstagram()}
+      >
+        {textos.conectarInstagram}
       </button>
     </section>
   )

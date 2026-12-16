@@ -79,6 +79,7 @@ describe('RF-22 e RN-08: entrada das Configurações validada no main', () => {
     const alvo = {
       listar: vi.fn().mockResolvedValue([]),
       conectarYoutube: vi.fn().mockResolvedValue({}),
+      conectarInstagram: vi.fn().mockResolvedValue({}),
       desconectar: vi.fn().mockResolvedValue(undefined),
     }
     registerAccountHandlers(ipc, alvo)

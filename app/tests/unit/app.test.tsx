@@ -32,6 +32,7 @@ function instalarApi(overrides: Partial<YouChannelApi> = {}): {
     baixarModeloTranscricao: vi.fn().mockResolvedValue({ jobId: 1 }),
     listarContas: vi.fn().mockResolvedValue([]),
     conectarContaYoutube: vi.fn(),
+    conectarContaInstagram: vi.fn(),
     desconectarConta: vi.fn().mockResolvedValue(undefined),
     buscarJob: vi.fn().mockResolvedValue({
       id: 1,
@@ -136,6 +137,7 @@ describe('RNF-03: caminhos de falha e desmontagem da tela do motor', () => {
       baixarModeloTranscricao: vi.fn().mockResolvedValue({ jobId: 1 }),
       listarContas: vi.fn().mockResolvedValue([]),
       conectarContaYoutube: vi.fn(),
+      conectarContaInstagram: vi.fn(),
       desconectarConta: vi.fn().mockResolvedValue(undefined),
       buscarJob: vi.fn().mockResolvedValue({
         id: 1,

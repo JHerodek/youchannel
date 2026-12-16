@@ -186,3 +186,14 @@ Fonte: https://developers.tiktok.com/doc/content-sharing-guidelines
 | Troca de código TikTok | Exige `client_secret` → callback | F3-1-T02, F3-1-T04 |
 | Redirect HTTPS da Meta | Não confirmado como regra explícita | F3-1-T02 (usa HTTPS de qualquer forma) |
 | Cliente não auditado TikTok | 5 contas por 24 h; só `SELF_ONLY` | tela Contas, F3-3 |
+
+---
+
+## Meta: OAuth e identidade (F3-1-T03)
+
+Fontes: https://developers.facebook.com/docs/facebook-login/guides/advanced/manual-flow ; https://developers.facebook.com/docs/graph-api/overview (lidas em 2026-12-16).
+
+- **Autorização:** `https://www.facebook.com/v27.0/dialog/oauth?client_id={app-id}&redirect_uri={redirect-uri}&…`. Trecho do guia: "GET https://graph.facebook.com/v27.0/oauth/access_token?client_id={app-id}&redirect_uri={redirect-uri}&client_secret={app-secret}&code={code-parameter}" (troca de código, feita pelo Worker, F3-1-T02).
+- **Escopos:** "A comma or space separated list of Permissions". O app usa vírgula.
+- **Identidade:** "you could retrieve a User's name and ID by using: curl -i -X GET \"https://graph.facebook.com/me?access_token=ACCESS-TOKEN\"" (página Graph API overview). Campos `id` e `name` na referência de usuário (`https://developers.facebook.com/docs/graph-api/reference/user`).
+- **Não confirmado nesta leitura:** o alias `/me` está no overview; o app usa `https://graph.facebook.com/v27.0/me?fields=id,name` e passa o token em `access_token`. A conta profissional do Instagram fica para F3-2.
