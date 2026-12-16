@@ -255,6 +255,8 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 ## 12. Decisões tomadas
 | Data | ID da tarefa | Pergunta | Escolha |
 |---|---|---|---|
+| 2026-12-16 | F3-1-T03 | Como o app recebe os tokens devolvidos pelo callback (hoje, na query string do redirect para 127.0.0.1)? | Troca de uso único em memória (Recomendado). Limitação: pela RN-15 o Worker não grava nada, então o código de uso único não pode ser emitido nem trocado pelo Worker; o loopback recebe os tokens uma vez, guarda-os no cofre e responde com redirect para URL sem parâmetros |
+| 2026-12-16 | F3-1-T03 | Qual produto de login da Meta o app usa? | Facebook Login for Business (Recomendado): escopos `instagram_basic`, `instagram_content_publish`, `pages_read_engagement`; é o único caminho em que o upload retomável de arquivo local está documentado (RN-01). URL de autorização: `https://www.facebook.com/v27.0/dialog/oauth` |
 | 2026-12-16 | F3-1-T02 | Onde ficam o segredo do app Meta/TikTok e o token da Cloudflare? | Segredos do Worker e do GitHub (Recomendado): nada no repositório; o CI grava os secrets do Worker |
 | 2026-12-16 | F3-1-T02 | Quem faz o deploy do Worker de callback? | CI com a conta Cloudflare (Recomendado), workflow `oauth-callback.yml` com deploy manual (`workflow_dispatch`) |
 | 2026-12-15 | EF-Q01 | Quem registra os apps nas redes e como o OAuth volta ao app? | Apps do projeto + callback HTTPS mínimo onde a rede exigir |
