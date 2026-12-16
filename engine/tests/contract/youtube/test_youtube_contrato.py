@@ -206,3 +206,38 @@ def test_status_com_video_existente_e_ausente() -> None:
 
     ausente = TransporteGravado([(200, {}, _gravada("status_vazio.json"))])
     assert YouTubePublisher(ausente).status(TOKEN, VIDEO_ID).existe is False
+
+
+def test_rf20_envia_capa_youtube(tmp_path: Path) -> None:
+    imagem = tmp_path / "capa.jpg"
+    imagem.write_bytes(b"\xff\xd8\xff" + bytes(200))
+    transporte = TransporteGravado([(200, {}, _gravada("capa_ok.json"))])
+
+    YouTubePublisher(transporte).definir_capa(TOKEN, VIDEO_ID, imagem)
+
+    metodo, url, cabecalhos, corpo = transporte.pedidos[0]
+    assert metodo == "POST"
+    assert "thumbnails/set" in url
+    assert "uploadType=media" in url
+    assert f"videoId={VIDEO_ID}" in url
+    assert cabecalhos["Content-Type"] == "image/jpeg"
+    assert corpo == imagem.read_bytes()
+
+
+def test_rf20_capa_com_quota_esgotada_vira_quota(tmp_path: Path) -> None:
+    imagem = tmp_path / "capa.png"
+    imagem.write_bytes(b"\x89PNG" + bytes(200))
+    transporte = TransporteGravado([(403, {}, _gravada("erro_quota.json"))])
+
+    with pytest.raises(QuotaExceededError):
+        YouTubePublisher(transporte).definir_capa(TOKEN, VIDEO_ID, imagem)
+
+
+def test_rf20_capa_fora_do_formato_nao_chega_a_rede(tmp_path: Path) -> None:
+    imagem = tmp_path / "capa.gif"
+    imagem.write_bytes(b"GIF89a" + bytes(200))
+    transporte = TransporteGravado([])
+
+    with pytest.raises(PublisherRejectedError):
+        YouTubePublisher(transporte).definir_capa(TOKEN, VIDEO_ID, imagem)
+    assert transporte.pedidos == []
