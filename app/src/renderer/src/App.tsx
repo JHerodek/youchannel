@@ -7,6 +7,8 @@ import { useTemaEscuro } from './hooks/useTemaEscuro'
 import { ImportPage } from './features/import/ImportPage'
 import { QueuePage } from './features/queue/QueuePage'
 import { ReviewPage } from './features/review/ReviewPage'
+import { SettingsPage } from './features/settings/SettingsPage'
+import { ContasPanel } from './features/accounts/ContasPanel'
 
 const TEXTO_DO_MOTOR: Record<EngineStatus['state'], string> = {
   starting: TEXTOS.motorIniciando,
@@ -80,6 +82,8 @@ export function App() {
       <ImportPage />
       <QueuePage />
       <ReviewPage />
+      <ContasPanel />
+      <SettingsPage />
     </main>
   )
 }

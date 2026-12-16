@@ -8,6 +8,7 @@ dependencies = [
     "fastapi>=0.168.1",
     "faster-whisper>=1.2.1",
     "sqlalchemy>=2.1.10",
+    "tzdata>=2026.6",
     "uvicorn>=0.57.0",
 ]
 

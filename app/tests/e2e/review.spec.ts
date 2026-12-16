@@ -22,6 +22,11 @@ async function importarEEsperarRevisao(
   window: Awaited<ReturnType<typeof abrirApp>>['window'],
   nome: string,
 ) {
+  // Os testes de revisão precisam do modo revisão: o modo automático agendaria sozinho.
+  const config = window.getByRole('region', { name: 'Configurações' })
+  await config.getByLabel('Revisão (eu aprovo cada vídeo)').check()
+  await config.getByRole('button', { name: 'Salvar configurações' }).click()
+  await expect(config.getByRole('status')).toHaveText(/Configurações salvas\.|Nenhuma alteração/)
   await window.getByRole('button', { name: 'Escolher arquivos ou pastas' }).click()
   await expect(window.getByRole('status').filter({ hasText: '1 vídeo importado' })).toBeVisible({
     timeout: 60_000,

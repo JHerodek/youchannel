@@ -1,5 +1,7 @@
 import {
   type AppVersionResult,
+  type ConfiguracoesDoUsuario,
+  type ContaDaRede,
   type EngineStatus,
   hasNoArguments,
   type ImportacaoAceita,
@@ -7,12 +9,17 @@ import {
   type JobResumo,
   type ListaDeJobs,
   type ListaDeVideos,
+  type MudancasDeConfiguracao,
   type RevisaoDoVideo,
   validaAcaoNaFila,
   validaAprovacao,
   validaCaminhos,
+  validaChaveLlm,
+  validaDownloadDeModelo,
   validaEdicaoDeMetadados,
+  validaIdDeConta,
   validaJobId,
+  validaMudancasDeConfiguracao,
   validaVideoDaRevisao,
 } from '../shared/ipc'
 
@@ -104,5 +111,43 @@ export function registerReviewHandlers(ipc: IpcMainLike, handlers: ReviewHandler
   })
   ipc.handle(IPC_CHANNELS.descartarRevisao, (_event, ...args) =>
     handlers.descartar(validaVideoDaRevisao(args, IPC_CHANNELS.descartarRevisao)),
+  )
+}
+
+export interface SettingsHandlers {
+  ler: () => Promise<ConfiguracoesDoUsuario>
+  gravar: (mudancas: MudancasDeConfiguracao) => Promise<ConfiguracoesDoUsuario>
+  salvarChave: (provedor: string, modelo: string | null, chave: string) => Promise<void>
+  baixarModelo: (modelo: string) => Promise<ImportacaoAceita>
+}
+
+/** Canais de Configurações (RF-22). Cada entrada é validada aqui antes de chegar ao motor. */
+export function registerSettingsHandlers(ipc: IpcMainLike, handlers: SettingsHandlers): void {
+  handleWithoutArguments(ipc, IPC_CHANNELS.lerConfiguracoes, () => handlers.ler())
+  ipc.handle(IPC_CHANNELS.gravarConfiguracoes, (_event, ...args) =>
+    handlers.gravar(validaMudancasDeConfiguracao(args)),
+  )
+  ipc.handle(IPC_CHANNELS.salvarChaveLlm, (_event, ...args) => {
+    const { provedor, modelo, chave } = validaChaveLlm(args)
+    return handlers.salvarChave(provedor, modelo, chave)
+  })
+  ipc.handle(IPC_CHANNELS.baixarModeloTranscricao, (_event, ...args) => {
+    const { modelo } = validaDownloadDeModelo(args)
+    return handlers.baixarModelo(modelo)
+  })
+}
+
+export interface AccountHandlers {
+  listar: () => Promise<ContaDaRede[]>
+  conectarYoutube: () => Promise<ContaDaRede>
+  desconectar: (id: number) => Promise<void>
+}
+
+/** Canais de contas (RF-07). O ID é validado aqui antes de chegar ao motor. */
+export function registerAccountHandlers(ipc: IpcMainLike, handlers: AccountHandlers): void {
+  handleWithoutArguments(ipc, IPC_CHANNELS.listarContas, () => handlers.listar())
+  handleWithoutArguments(ipc, IPC_CHANNELS.conectarContaYoutube, () => handlers.conectarYoutube())
+  ipc.handle(IPC_CHANNELS.desconectarConta, (_event, ...args) =>
+    handlers.desconectar(validaIdDeConta(args)),
   )
 }

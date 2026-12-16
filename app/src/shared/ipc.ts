@@ -16,6 +16,13 @@ export const IPC_CHANNELS = {
   editarMetadados: 'review:edit-metadata',
   aprovarRevisao: 'review:approve',
   descartarRevisao: 'review:discard',
+  lerConfiguracoes: 'settings:get',
+  gravarConfiguracoes: 'settings:save',
+  salvarChaveLlm: 'settings:save-llm-key',
+  baixarModeloTranscricao: 'settings:download-transcription-model',
+  listarContas: 'accounts:list',
+  conectarContaYoutube: 'accounts:connect-youtube',
+  desconectarConta: 'accounts:disconnect',
 } as const
 
 /** Item da biblioteca, como a tela Revisão o lista (RF-05). */
@@ -152,6 +159,13 @@ export interface YouChannelApi {
   descartarRevisao: (videoId: number) => Promise<RevisaoDoVideo>
   /** Caminho real de um arquivo ou pasta arrastado (Electron `webUtils`; não passa pelo IPC). */
   caminhoDoArquivo: (arquivo: File) => string
+  lerConfiguracoes: () => Promise<ConfiguracoesDoUsuario>
+  gravarConfiguracoes: (mudancas: MudancasDeConfiguracao) => Promise<ConfiguracoesDoUsuario>
+  salvarChaveLlm: (provedor: string, modelo: string | null, chave: string) => Promise<void>
+  baixarModeloTranscricao: (modelo: string) => Promise<ImportacaoAceita>
+  listarContas: () => Promise<ContaDaRede[]>
+  conectarContaYoutube: () => Promise<ContaDaRede>
+  desconectarConta: (id: number) => Promise<void>
 }
 
 /** Os canais de consulta não recebem argumentos; qualquer argumento é rejeitado no main. */
@@ -263,4 +277,113 @@ export function validaAprovacao(args: readonly unknown[]): {
     throw new Error('horário de agendamento inválido')
   }
   return { videoId, agendadoPara }
+}
+
+// ---- Configurações (RF-22) e contas (RF-07) ----
+
+/** Chaves de configuração que o motor grava. As demais de RF-22 aparecem desligadas na tela. */
+export const CHAVES_DE_CONFIGURACAO = [
+  'work_folder',
+  'llm_provider',
+  'llm_model',
+  'transcription_model',
+  'transcription_language',
+  'metadata_language',
+  'timezone',
+  'review_mode',
+  'start_with_windows',
+] as const
+export type ChaveDeConfiguracao = (typeof CHAVES_DE_CONFIGURACAO)[number]
+
+/** Valores como o motor os devolve (texto), com o padrão quando nada foi gravado. */
+export interface ConfiguracoesDoUsuario {
+  values: Record<string, string>
+}
+
+/** Mudanças enviadas à tela Configurações. Só chaves de `CHAVES_DE_CONFIGURACAO`. */
+export type MudancasDeConfiguracao = Partial<Record<ChaveDeConfiguracao, string | boolean>>
+
+export const PROVEDORES_DE_LLM = ['anthropic', 'openai', 'gemini'] as const
+export const MODELOS_DE_TRANSCRICAO = ['tiny', 'base', 'small', 'medium', 'large-v3'] as const
+
+export interface ContaDaRede {
+  id: number
+  network: string
+  displayName: string
+  externalId: string
+  state: string
+}
+
+const MAX_CHAVE_LLM = 512
+
+function objetoSimples(valor: unknown): valor is Record<string, unknown> {
+  return typeof valor === 'object' && valor !== null && !Array.isArray(valor)
+}
+
+/** Valida `settings:save`: só chaves conhecidas, com texto ou booleano. */
+export function validaMudancasDeConfiguracao(args: readonly unknown[]): MudancasDeConfiguracao {
+  if (args.length !== 1) throw new Error('settings:save espera as mudanças')
+  const [mudancas] = args
+  if (!objetoSimples(mudancas)) throw new Error('mudanças de configuração inválidas')
+  const aceitas: MudancasDeConfiguracao = {}
+  for (const [chave, valor] of Object.entries(mudancas)) {
+    if (!(CHAVES_DE_CONFIGURACAO as readonly string[]).includes(chave)) {
+      throw new Error(`configuração desconhecida: ${chave}`)
+    }
+    const aceitaTexto = typeof valor === 'string' && valor.length <= 256
+    if (chave === 'start_with_windows') {
+      if (typeof valor !== 'boolean') throw new Error('start_with_windows precisa ser booleano')
+    } else if (!aceitaTexto) {
+      throw new Error(`valor inválido para ${chave}`)
+    }
+    ;(aceitas as Record<string, unknown>)[chave] = valor
+  }
+  return aceitas
+}
+
+/** Valida `settings:save-llm-key`: provedor conhecido, modelo opcional e chave não vazia. */
+export function validaChaveLlm(args: readonly unknown[]): {
+  provedor: string
+  modelo: string | null
+  chave: string
+} {
+  if (args.length !== 3) throw new Error('settings:save-llm-key espera provedor, modelo e chave')
+  const [provedor, modelo, chave] = args
+  if (
+    typeof provedor !== 'string' ||
+    !(PROVEDORES_DE_LLM as readonly string[]).includes(provedor)
+  ) {
+    throw new Error('provedor de LLM inválido')
+  }
+  if (modelo !== null && (typeof modelo !== 'string' || modelo.length > 128)) {
+    throw new Error('modelo de LLM inválido')
+  }
+  if (typeof chave !== 'string' || chave.trim() === '' || chave.length > MAX_CHAVE_LLM) {
+    throw new Error('chave de LLM inválida')
+  }
+  return { provedor, modelo: modelo === '' ? null : modelo, chave: chave.trim() }
+}
+
+/** Valida o download do modelo: precisa de modelo conhecido e do consentimento explícito. */
+export function validaDownloadDeModelo(args: readonly unknown[]): { modelo: string } {
+  if (args.length !== 2) throw new Error('download de modelo espera modelo e consentimento')
+  const [modelo, consentimento] = args
+  if (
+    typeof modelo !== 'string' ||
+    !(MODELOS_DE_TRANSCRICAO as readonly string[]).includes(modelo)
+  ) {
+    throw new Error('modelo de transcrição inválido')
+  }
+  if (consentimento !== true) throw new Error('o download precisa do seu consentimento')
+  return { modelo }
+}
+
+/** Valida o ID da conta em `accounts:disconnect`. */
+export function validaIdDeConta(args: readonly unknown[]): number {
+  if (args.length !== 1) throw new Error('accounts:disconnect espera o ID da conta')
+  const [id] = args
+  if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) {
+    throw new Error('ID de conta inválido')
+  }
+  return id
 }
