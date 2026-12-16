@@ -3,7 +3,7 @@
 ## 1. Identificação
 | Projeto | Versão | Data | Autor | Aprovador | Status |
 |---|---|---|---|---|---|
-| YouChannel | 1.3 | 2026-12-16 | Claude Code (`/especificar`) | JHerodek (usuário, pela caixa de perguntas) | Aprovada |
+| YouChannel | 1.4 | 2026-12-16 | Claude Code (`/especificar`) | JHerodek (usuário, pela caixa de perguntas) | Aprovada |
 
 ## 2. Objetivo e contexto
 **Problema.** Criador de conteúdo que publica vídeos curtos (Shorts, Reels, TikTok) e longos gasta tempo repetindo o mesmo trabalho manual para cada rede: transcrever, escrever título, descrição e hashtags, recortar, legendar, reenquadrar para 9:16, gerar capa e agendar em cada plataforma.
@@ -102,7 +102,7 @@
 | RN-12 | Só APIs oficiais e documentadas. Recurso sem API (agendamento nativo, capa, métrica) não é simulado por automação de navegador. |
 | RN-13 | Formatos de entrada: qualquer arquivo em que o FFmpeg encontre uma faixa de vídeo; os demais são ignorados com motivo. |
 | RN-14 | Metadados no idioma da transcrição, salvo idioma fixado nas configurações. |
-| RN-15 | O serviço de callback OAuth (`services/oauth-callback/`, Cloudflare Workers) só troca o código de autorização por tokens usando o segredo do app e os devolve ao app em `127.0.0.1`; não grava tokens, códigos nem dados do usuário, e não registra em log nada além de status HTTP e tempo. Nenhum vídeo passa por ele. |
+| RN-15 | O serviço de callback OAuth (`services/oauth-callback/`, Cloudflare Workers) só troca o código de autorização por tokens e, quando a rede exige o segredo do app também na renovação (hoje só o TikTok, `POST /refresh/tiktok`), renova o token; usa o segredo do app e devolve os tokens ao app em `127.0.0.1` ou na resposta da renovação; não grava tokens, códigos nem dados do usuário, e não registra em log nada além de status HTTP e tempo. Nenhum vídeo passa por ele. |
 | RN-17 | Cores da marca (amostradas das imagens do logo, aproximadas): gradiente rosa `#FF3265` → roxo `#822BFF`; texto escuro `#101B2E`; fundo escuro `#0B0F1A`. Mudança de cor ou de logo passa por `/especificar mudanca`. |
 | RN-16 | Todo valor padrão da tabela de horários de pico tem fonte registrada (estudo público citado com link); valor sem fonte não entra no padrão. |
 | RN-18 | Comentários são dados de terceiros: nem o app nem o LLM recebem ou guardam nome, ID de canal, foto ou link do autor; ao LLM vai só o texto. Comentários e análises ficam só no SQLite local. |
@@ -124,7 +124,7 @@
 **Alternativos e erros:** arquivo sem vídeo → ignorado com motivo (RN-13). Falha do LLM → job com nova tentativa (RN-06); o usuário pode escrever os metadados à mão na revisão. Conta desconectada ou token expirado sem renovação → publicação `requer_ação` e notificação. Quota → `aguardando_quota` (RN-06). PC desligado no horário → RN-07.
 
 ### FL-02 — Conectar conta (RF-07)
-O usuário escolhe a rede, o app abre o navegador do sistema no consentimento da rede, recebe o retorno em `127.0.0.1` (YouTube e TikTok, com PKCE) ou pelo serviço de callback (Meta, RN-15), obtém os tokens, guarda no cofre e mostra a conta conectada. Erros: consentimento negado, escopo faltando, app da rede sem aprovação (restrições: EF-Q07, EF-Q08).
+O usuário escolhe a rede, o app abre o navegador do sistema no consentimento da rede, recebe o retorno em `127.0.0.1` (YouTube, com PKCE) ou pelo serviço de callback (Meta e TikTok, RN-15; o TikTok também renova o token por ele), obtém os tokens, guarda no cofre e mostra a conta conectada. Erros: consentimento negado, escopo faltando, app da rede sem aprovação (restrições: EF-Q07, EF-Q08).
 
 ### FL-04 — Sincronizar com o Google Agenda (RF-30, RF-31)
 O usuário conecta o Google Agenda (consentimento do escopo de agenda na conta Google), o app cria a agenda "YouChannel" e, a cada ciclo, envia as mudanças locais e busca as mudanças da agenda de forma incremental, aplicando RN-19. Erros: consentimento negado, agenda "YouChannel" apagada pelo usuário (o app pergunta se a recria), token revogado (estado `requer_ação` na tela Contas), quota (RN-06).
@@ -184,7 +184,7 @@ Ao abrir e a cada 6 h com o app aberto, o app consulta o GitHub Releases; havend
 | Google Calendar API | ida e volta (agenda "YouChannel", eventos) | REST JSON | OAuth 2.0 da conta Google (mesmo app do projeto, escopo de agenda) | RN-06; sincronização retoma no ciclo seguinte | EF-Q34 |
 | Instagram (Graph API, Content Publishing) | saída (Reels); entrada (estado, métricas) | REST JSON + upload retomável | OAuth da Meta | RN-06 | https://developers.facebook.com/docs/instagram-platform/content-publishing |
 | TikTok Content Posting API | saída (vídeo); entrada (estado) | REST JSON + upload em partes | OAuth TikTok (Login Kit desktop, PKCE) | RN-06 | https://developers.tiktok.com/doc/content-posting-api-reference-direct-post ; https://developers.tiktok.com/doc/login-kit-desktop |
-| Serviço de callback OAuth (Cloudflare Workers, do projeto) | ida e volta (código → tokens) | HTTPS JSON | segredo do app como variável do Worker | conexão falha com mensagem; nada a refazer | https://developers.cloudflare.com/workers/ |
+| Serviço de callback OAuth (Cloudflare Workers, do projeto) | ida e volta (código → tokens; renovação do token do TikTok) | HTTPS JSON | segredo do app como variável do Worker | conexão falha com mensagem; nada a refazer | https://developers.cloudflare.com/workers/ |
 | Facebook (Páginas) | saída | REST JSON | OAuth da Meta | RN-06 | EF-Q15 |
 | LinkedIn | saída | REST JSON | OAuth LinkedIn | RN-06 | EF-Q15 |
 | Kwai | — | — | — | — | EF-Q09 |
@@ -268,6 +268,7 @@ Resolvidas pelas tarefas de verificação (F2-3-T01 e F3-1-T01, fontes e trechos
 | EF-Q07 | Cliente não auditado no TikTok e segredo na troca do código. | Só `SELF_ONLY` e até 5 contas por 24 h; a troca exige `client_secret`, então o TikTok usa o callback (RN-15). |
 | EF-Q08 | YouTube: restrição a privado, `publishAt`, quota de upload, thumbnail. | Restrição a privado revogada em 02/11/2026; `status.publishAt` só com `privacyStatus` `private`; `videos.insert` com bucket próprio de 100 uploads por dia; `thumbnails.set` aceita JPEG/PNG até 50 MiB, também em Shorts; custo de quota da capa sem fonte: EF-Q40. OAuth de app instalado: loopback `127.0.0.1` + PKCE. |
 | EF-Q19 | Instagram: arquivo local sem URL pública; redirect só HTTPS? | Upload retomável por arquivo local (`rupload.facebook.com`); `file_url` descartado por violar RN-01. Regra explícita de redirect só HTTPS não encontrada; o callback em HTTPS atende de qualquer forma. |
+| EF-Q41 | O PR #47 (F3-1-T04) pôs a renovação do token do TikTok no Worker, mas a RN-15 dizia "só troca o código". Como resolver? | Mudança v1.4: a RN-15 passa a permitir a renovação quando a rede exige o segredo do app nela (TikTok: "Each request includes your client secret", `docs/INTEGRACOES.md`), sem gravar nada (escolha do usuário, 2026-12-16). |
 | EF-Q37 | A seção 15 listava como pendentes questões já resolvidas pelas verificações. Como corrigir? | Mudança v1.3 que só registra os resultados, sem alterar requisito (escolha do usuário, 2026-12-16). |
 
 Pendentes (cada uma tem tarefa de verificação que a resolve antes de usar o dado):
@@ -337,7 +338,7 @@ Toda tarefa de verificação registra a fonte e o trecho em `docs/INTEGRACOES.md
 | RN-12 | todas as integrações | F2-3-T01, F3-1-T01, F5-T01, F5-T02, F6-1-T01, F6-2-T01 |
 | RN-13 | 2-2 | F2-2-T01 |
 | RN-14 | 2-2 | F2-2-T04 |
-| RN-15 | 3-1 | F3-1-T02 |
+| RN-15 | 3-1 | F3-1-T02, F3-1-T04 |
 | RN-16 | 3-3 | F3-3-T01 |
 | RNF-01, RNF-12 | 1-3, 2-4 | F1-3-T01, F2-4-T07 |
 | RNF-02, RNF-05, RNF-08 | 2-4 | F2-4-T07 |
@@ -367,3 +368,4 @@ Toda tarefa de verificação registra a fonte e o trecho em `docs/INTEGRACOES.md
 | 1.1 | 2026-12-15 | Novo RF-29 (identidade visual) e RN-17 (cores da marca); imagens do logo em `docs/` | Usuário enviou o logo (EF-Q22, EF-Q23) | Nova tarefa F1-1-T06; F1-3-T02 e F2-4-T06 dependem dela | JHerodek |
 | 1.2 | 2026-12-15 | Novos RF-30 a RF-34 (compromissos, Google Agenda bidirecional, coleta e análise de comentários, aba Comentários), RN-18 a RN-20; RN-02 e RNF-07 ampliados; ator Google Agenda; FL-04 e FL-05; entidades, integração e telas novas; EF-Q24 a EF-Q33 decididas, EF-Q34 a EF-Q36 pendentes | Pedido do usuário: agendador integrado ao Google Agenda e aba de análise de críticas e sugestões dos comentários | Nova Fase 6 (subfases 6-1 e 6-2); Correção, Validação e Produção passam a 7, 8 e 9; FC-T00 depende de F6-2-T05; F1-3-T05 inclui o escopo de agenda; nenhuma tarefa entregue ou concluída é afetada | JHerodek |
 | 1.3 | 2026-12-16 | Seção 15: EF-Q05, EF-Q06, EF-Q07, EF-Q08 e EF-Q19 passam a resolvidas, com o resultado das verificações; novas pendentes EF-Q38 (hashtags YouTube/TikTok), EF-Q39 (teto do Instagram) e EF-Q40 (quota da capa); EF-Q37 decidida. Seção 14: risco de publicação privada atualizado (YouTube revogado em 02/11/2026; TikTok confirmado) | A seção 15 listava como pendentes questões já resolvidas por F2-3-T01 e F3-1-T01 (EF-Q37) | Nenhum requisito ou regra muda; F3-2-T01, F3-2-T02 e F4-T05 ganham a verificação de EF-Q38 a EF-Q40; nenhuma tarefa entregue ou concluída é afetada | JHerodek |
+| 1.4 | 2026-12-16 | RN-15 permite ao callback renovar o token quando a rede exige o segredo do app na renovação (TikTok); FL-02 e seção 11 corrigidas (TikTok vai pelo callback, não pelo loopback); rastreabilidade de RN-15 inclui F3-1-T04; EF-Q41 decidida | O PR #47 (F3-1-T04) foi mergeado com a renovação do TikTok no Worker, divergindo da RN-15; o TikTok exige o `client_secret` em toda chamada de token | Nenhuma tarefa nova: o código da `main` já cumpre a nova RN-15 (testes `rn15_*` do Worker cobrem a rota de renovação); F3-1-T04 continua concluída | JHerodek |
