@@ -1,0 +1,228 @@
+"""Rotas de revisão `/api/v1/videos/{id}/...` (F2-4-T03b, RF-05, RN-03, RN-04)."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from youchannel_engine.core.config import Settings
+from youchannel_engine.db.migrate import migrate_database
+from youchannel_engine.db.models import Item, ItemMetadata, Job, Publication, Transcript
+from youchannel_engine.main import create_app
+from youchannel_engine.scheduler.dispatch import enfileira_vencidas
+
+TOKEN = "token-de-teste-da-sessao"
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
+T0 = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def app(tmp_path: Path) -> Iterator[FastAPI]:
+    migrate_database(tmp_path / "dados")
+    aplicacao = create_app(Settings(port=8765, session_token=TOKEN, data_dir=tmp_path / "dados"))
+    yield aplicacao
+    aplicacao.state.engine.dispose()
+
+
+@pytest.fixture
+def client(app: FastAPI) -> TestClient:
+    # Sem `with`: sem workers, nada muda o banco durante o teste.
+    return TestClient(app)
+
+
+def _item_em_revisao(app: FastAPI, *, com_metadados: bool = True) -> int:
+    with Session(app.state.engine) as session:
+        item = Item(
+            source_path="/videos/aula.mp4", file_hash="h", state="transcrito", created_at=T0
+        )
+        session.add(item)
+        session.flush()
+        session.add(
+            Transcript(
+                item_id=item.id, language="pt", text="texto da aula", segments=[], created_at=T0
+            )
+        )
+        if com_metadados:
+            session.add(
+                ItemMetadata(
+                    item_id=item.id,
+                    network="youtube",
+                    title="Título original",
+                    description="Descrição original",
+                    hashtags=["#aula"],
+                    tags=["aula"],
+                    adjusted=False,
+                    created_at=T0,
+                )
+            )
+        session.commit()
+        return item.id
+
+
+def _corpo(titulo: str = "Título editado") -> dict[str, object]:
+    return {
+        "title": titulo,
+        "description": "Descrição editada",
+        "hashtags": ["#aula"],
+        "tags": ["aula", "dica"],
+    }
+
+
+def _em_uma_hora() -> str:
+    return (datetime.now(UTC) + timedelta(hours=1)).isoformat()
+
+
+def test_rf05_revisao_devolve_transcricao_metadados_e_limites(
+    client: TestClient, app: FastAPI
+) -> None:
+    video = _item_em_revisao(app)
+    resposta = client.get(f"/api/v1/videos/{video}/revisao", headers=AUTH)
+    assert resposta.status_code == 200
+    corpo = resposta.json()
+    assert corpo["transcript"] == {"language": "pt", "text": "texto da aula"}
+    [youtube] = corpo["metadata"]
+    assert (youtube["network"], youtube["title"]) == ("youtube", "Título original")
+    assert youtube["limits"]["title_max"] == 100
+    assert corpo["item"]["state"] == "transcrito"
+
+
+def test_rf05_revisao_de_item_inexistente_responde_404(client: TestClient) -> None:
+    assert client.get("/api/v1/videos/999/revisao", headers=AUTH).status_code == 404
+
+
+def test_rf05_editar_e_aprovar_grava_titulo_e_horario(client: TestClient, app: FastAPI) -> None:
+    video = _item_em_revisao(app)
+    editado = client.put(f"/api/v1/videos/{video}/metadados/youtube", json=_corpo(), headers=AUTH)
+    assert editado.status_code == 200
+    assert editado.json()["metadata"][0]["title"] == "Título editado"
+
+    horario = _em_uma_hora()
+    aprovado = client.post(
+        f"/api/v1/videos/{video}/aprovar", json={"scheduled_for": horario}, headers=AUTH
+    )
+    assert aprovado.status_code == 200
+    item = aprovado.json()["item"]
+    assert item["state"] == "aprovado"
+    assert item["approved_at"] is not None
+    assert datetime.fromisoformat(item["scheduled_for"]) == datetime.fromisoformat(horario)
+    with Session(app.state.engine) as session:
+        titulo = session.scalars(select(ItemMetadata.title)).one()
+    assert titulo == "Título editado"
+
+
+def test_rn04_edicao_acima_do_limite_e_recusada(client: TestClient, app: FastAPI) -> None:
+    video = _item_em_revisao(app)
+    resposta = client.put(
+        f"/api/v1/videos/{video}/metadados/youtube", json=_corpo("x" * 101), headers=AUTH
+    )
+    assert resposta.status_code == 422
+    assert "100" in resposta.json()["detail"]
+    with Session(app.state.engine) as session:
+        assert session.scalars(select(ItemMetadata.title)).one() == "Título original"
+
+
+def test_rn03_sem_aprovacao_nao_agenda(client: TestClient, app: FastAPI) -> None:
+    video = _item_em_revisao(app)
+    client.put(f"/api/v1/videos/{video}/metadados/youtube", json=_corpo(), headers=AUTH)
+    depois = datetime.now(UTC) + timedelta(days=30)
+    assert enfileira_vencidas(app.state.engine, app.state.queue, depois) == []
+    with Session(app.state.engine) as session:
+        assert session.scalar(select(func.count()).select_from(Publication)) == 0
+        assert session.scalars(select(Job).where(Job.kind == "publicar")).first() is None
+        assert session.get(Item, video).state == "transcrito"  # type: ignore[union-attr]
+
+
+def test_rn03_aprovar_sem_conta_nao_cria_publicacao(client: TestClient, app: FastAPI) -> None:
+    video = _item_em_revisao(app)
+    client.post(
+        f"/api/v1/videos/{video}/aprovar", json={"scheduled_for": _em_uma_hora()}, headers=AUTH
+    )
+    with Session(app.state.engine) as session:
+        assert session.scalar(select(func.count()).select_from(Publication)) == 0
+
+
+def test_aprovar_com_horario_passado_responde_422(client: TestClient, app: FastAPI) -> None:
+    video = _item_em_revisao(app)
+    passado = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
+    resposta = client.post(
+        f"/api/v1/videos/{video}/aprovar", json={"scheduled_for": passado}, headers=AUTH
+    )
+    assert resposta.status_code == 422
+
+
+def test_aprovar_horario_sem_fuso_responde_422(client: TestClient, app: FastAPI) -> None:
+    video = _item_em_revisao(app)
+    resposta = client.post(
+        f"/api/v1/videos/{video}/aprovar",
+        json={"scheduled_for": "2030-01-01T10:00:00"},
+        headers=AUTH,
+    )
+    assert resposta.status_code == 422
+
+
+def test_aprovar_sem_metadados_responde_409(client: TestClient, app: FastAPI) -> None:
+    video = _item_em_revisao(app, com_metadados=False)
+    resposta = client.post(
+        f"/api/v1/videos/{video}/aprovar", json={"scheduled_for": _em_uma_hora()}, headers=AUTH
+    )
+    assert resposta.status_code == 409
+
+
+def test_aprovar_duas_vezes_e_editar_depois_respondem_409(client: TestClient, app: FastAPI) -> None:
+    video = _item_em_revisao(app)
+    corpo = {"scheduled_for": _em_uma_hora()}
+    assert (
+        client.post(f"/api/v1/videos/{video}/aprovar", json=corpo, headers=AUTH).status_code == 200
+    )
+    assert (
+        client.post(f"/api/v1/videos/{video}/aprovar", json=corpo, headers=AUTH).status_code == 409
+    )
+    editar = client.put(f"/api/v1/videos/{video}/metadados/youtube", json=_corpo(), headers=AUTH)
+    assert editar.status_code == 409
+
+
+def test_descartar_limpa_a_aprovacao(client: TestClient, app: FastAPI) -> None:
+    video = _item_em_revisao(app)
+    client.post(
+        f"/api/v1/videos/{video}/aprovar", json={"scheduled_for": _em_uma_hora()}, headers=AUTH
+    )
+    resposta = client.post(f"/api/v1/videos/{video}/descartar", headers=AUTH)
+    assert resposta.status_code == 200
+    item = resposta.json()["item"]
+    assert (item["state"], item["approved_at"], item["scheduled_for"]) == (
+        "descartado",
+        None,
+        None,
+    )
+    assert client.post(f"/api/v1/videos/{video}/descartar", headers=AUTH).status_code == 409
+
+
+def test_rede_desconhecida_e_item_inexistente_respondem_404(
+    client: TestClient, app: FastAPI
+) -> None:
+    video = _item_em_revisao(app)
+    assert (
+        client.put(
+            f"/api/v1/videos/{video}/metadados/orkut", json=_corpo(), headers=AUTH
+        ).status_code
+        == 404
+    )
+    # Rede válida, mas sem metadados gerados para ela.
+    assert (
+        client.put(
+            f"/api/v1/videos/{video}/metadados/tiktok", json=_corpo(), headers=AUTH
+        ).status_code
+        == 404
+    )
+    assert (
+        client.put("/api/v1/videos/999/metadados/youtube", json=_corpo(), headers=AUTH).status_code
+        == 404
+    )
+    assert client.post("/api/v1/videos/999/descartar", headers=AUTH).status_code == 404

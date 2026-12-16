@@ -170,3 +170,21 @@ def test_rp04_upgrade_e_downgrade_da_inicial(tmp_path: Path) -> None:
     command.upgrade(config, "head")
     assert "meta" in _tabelas(db)
     assert _revisao(db) == REVISAO_ATUAL
+
+
+def _colunas(db: Path, tabela: str) -> set[str]:
+    return {str(linha[1]) for linha in _consulta(db, f"PRAGMA table_info({tabela})")}
+
+
+def test_rf05_migracao_da_aprovacao_vai_e_volta(tmp_path: Path) -> None:
+    dados = tmp_path / "dados"
+    migrate_database(dados)
+    db = database_path(dados)
+    config = _alembic_config(db, None)
+    assert {"approved_at", "scheduled_for"} <= _colunas(db, "items")
+
+    command.downgrade(config, "0005_sessao_upload")
+    assert {"approved_at", "scheduled_for"}.isdisjoint(_colunas(db, "items"))
+
+    command.upgrade(config, "head")
+    assert {"approved_at", "scheduled_for"} <= _colunas(db, "items")
