@@ -231,3 +231,18 @@ Leitura em 2026-12-16 pelo WebFetch (resumo das páginas, não cópia literal):
 
 **Não confirmado:** a página de consulta de estado (`content-posting-api-reference-get-post-status`) respondeu 404 nos dois endereços. O adaptador usa `POST /v2/post/publish/status/fetch/` com `publish_id`, e os valores `PROCESSING_UPLOAD`, `PUBLISH_COMPLETE` e `FAILED` vêm do conhecimento do executor. Conferir antes de qualquer teste com conta real.
 
+
+## Horários de pico (F3-3-T01, RF-11, RN-16)
+
+Padrões de `engine/src/youchannel_engine/scheduler/peaks.py`. Cada valor vem de um trecho citado da fonte, conferido em 2026-12-16. Janelas são [início, fim) em horas locais; a sugestão usa o início da janela.
+
+| Rede | Janela padrão | Fonte e trecho citado |
+|---|---|---|
+| Instagram | seg 14h–16h; ter 13h–19h; qua 12h–21h; qui 12h–14h | Sprout Social, [Best times to post on Instagram](https://sproutsocial.com/insights/best-times-to-post-on-instagram/), dados de 27/11/2025 a 27/02/2026: "The best times to post on Instagram are Mondays 2–4 p.m., Tuesdays 1–7 p.m., Wednesdays 12–9 p.m. and Thursdays 12–2 p.m." |
+| TikTok | ter, qua e qui 14h–18h | Sprout Social, [Best times to post on TikTok](https://sproutsocial.com/insights/best-times-to-post-on-tiktok/), mesmo período: "The overall best times to post on TikTok are Tuesdays through Thursdays between 2 p.m. and 6 p.m. Local Time." |
+| YouTube | dom 10h–11h (vídeo longo) | Buffer, [The Best Time to Post on YouTube](https://buffer.com/resources/best-time-to-post-on-youtube/), publicado em 24/07/2026, mediana de engajamento de 1,8 milhão de vídeos: "The best time to post long-form videos on YouTube is Sunday at 10 a.m." |
+
+Observações:
+- A Sprout Social não traz horário para o YouTube. Buffer 2025 e Iconosquare 2026 dão resultados diferentes; a escolha da Buffer 2026 foi do usuário (F3-3-T01, decisão de 2026-12-16).
+- Os estudos medem engajamento, não alcance, e não se aplicam a todo público. A tabela é um ponto de partida, editável pelo usuário.
+- Shorts (sexta 16h–19h, segundo a mesma Buffer) não entra no padrão: o padrão é por rede, e o vídeo longo é o formato da fase.
