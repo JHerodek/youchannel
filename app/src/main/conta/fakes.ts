@@ -1,6 +1,7 @@
 // Modo de teste das contas (e2e): sem navegador nem rede. Ligado só com YOUCHANNEL_FAKE_OAUTH=1.
 import type { FetchLike } from '../oauth/google'
 import type { OAuthDaConta } from './contaYoutube'
+import type { OAuthDoTikTok } from './contaTikTok'
 
 export const CANAL_FALSO = { id: 'UC-canal-de-teste', titulo: 'Canal de teste' }
 export const PERFIL_META_FALSO = { id: '17841-perfil-de-teste', nome: 'Perfil de teste' }
@@ -23,6 +24,28 @@ export function oauthFalso(): OAuthDaConta & { conectado: boolean } {
     },
     async getAccessToken() {
       return 'token-de-teste'
+    },
+  }
+}
+
+/** OAuth do TikTok no modo de teste (e2e): conta fictícia, sem rede. */
+export const OPEN_ID_TIKTOK_FALSO = 'open-id-tiktok-falso'
+
+export function oauthTikTokFalso(): OAuthDoTikTok {
+  const estado = { conectado: false }
+  return {
+    async connect() {
+      estado.conectado = true
+      return { connected: true }
+    },
+    async disconnect() {
+      estado.conectado = false
+    },
+    async getAccessToken() {
+      return 'token-de-teste'
+    },
+    async getOpenId() {
+      return OPEN_ID_TIKTOK_FALSO
     },
   }
 }

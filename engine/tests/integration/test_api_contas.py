@@ -71,3 +71,14 @@ def test_rf07_conta_instagram_conecta_e_reconecta_sem_duplicar(app: FastAPI) -> 
     assert criada.json()["state"] == "conectada"
     segunda = cliente.post("/api/v1/accounts", json=corpo, headers=AUTH).json()["id"]
     assert segunda == criada.json()["id"]
+
+
+def test_rf07_conta_tiktok_conecta_com_open_id_e_reconecta_sem_duplicar(app: FastAPI) -> None:
+    cliente = TestClient(app)
+    corpo = {"network": "tiktok", "display_name": "Conta TikTok", "external_id": "open-id-teste"}
+    criada = cliente.post("/api/v1/accounts", json=corpo, headers=AUTH)
+    assert criada.status_code == 201
+    assert criada.json()["network"] == "tiktok"
+    assert criada.json()["state"] == "conectada"
+    segunda = cliente.post("/api/v1/accounts", json=corpo, headers=AUTH).json()["id"]
+    assert segunda == criada.json()["id"]

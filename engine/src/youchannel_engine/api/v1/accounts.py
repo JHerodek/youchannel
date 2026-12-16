@@ -20,7 +20,7 @@ router = APIRouter(prefix="/accounts", tags=["contas"])
 
 class ContaIn(BaseModel):
     # Redes com conta aceita; o adaptador de publicação de cada uma vem em sua fase.
-    network: Literal["youtube", "instagram"]
+    network: Literal["youtube", "instagram", "tiktok"]
     display_name: str = Field(min_length=1, max_length=255)
     external_id: str = Field(min_length=1, max_length=255)
 

@@ -46,6 +46,13 @@ export function ContasPanel() {
 
   const conectar = () => conectarComRede(() => window.youchannel.conectarContaYoutube())
   const conectarInstagram = () => conectarComRede(() => window.youchannel.conectarContaInstagram())
+  const conectarTikTok = () => conectarComRede(() => window.youchannel.conectarContaTikTok())
+
+  function rotuloDaRede(rede: ContaDaRede['network']): string {
+    if (rede === 'instagram') return textos.instagram
+    if (rede === 'tiktok') return textos.tiktok
+    return textos.youtube
+  }
 
   async function desconectar(conta: ContaDaRede): Promise<void> {
     try {
@@ -76,8 +83,7 @@ export function ContasPanel() {
           >
             <span>
               <span className="font-medium">{conta.displayName}</span> ·{' '}
-              {conta.network === 'instagram' ? textos.instagram : textos.youtube} ·{' '}
-              {textos.conectada}
+              {rotuloDaRede(conta.network)} · {textos.conectada}
             </span>
             <button type="button" className="underline" onClick={() => void desconectar(conta)}>
               {textos.desconectar}
@@ -98,6 +104,13 @@ export function ContasPanel() {
         onClick={() => void conectarInstagram()}
       >
         {textos.conectarInstagram}
+      </button>
+      <button
+        type="button"
+        className="ml-2 rounded border border-neutral-400 px-3 py-1"
+        onClick={() => void conectarTikTok()}
+      >
+        {textos.conectarTikTok}
       </button>
     </section>
   )

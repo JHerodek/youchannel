@@ -23,6 +23,7 @@ export const IPC_CHANNELS = {
   listarContas: 'accounts:list',
   conectarContaYoutube: 'accounts:connect-youtube',
   conectarContaInstagram: 'accounts:connect-instagram',
+  conectarContaTikTok: 'accounts:connect-tiktok',
   desconectarConta: 'accounts:disconnect',
 } as const
 
@@ -167,6 +168,7 @@ export interface YouChannelApi {
   listarContas: () => Promise<ContaDaRede[]>
   conectarContaYoutube: () => Promise<ContaDaRede>
   conectarContaInstagram: () => Promise<ContaDaRede>
+  conectarContaTikTok: () => Promise<ContaDaRede>
   desconectarConta: (id: number) => Promise<void>
 }
 
