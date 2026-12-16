@@ -20,6 +20,7 @@ function publicacao(overrides: Partial<PublicacaoResumo>): PublicacaoResumo {
   return {
     id: 1,
     itemId: 1,
+    itemName: 'video.mp4',
     accountId: 1,
     accountName: 'Conta de teste',
     network: 'youtube',

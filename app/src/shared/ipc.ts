@@ -147,6 +147,8 @@ export type AcaoDaFila = (typeof ACOES_DA_FILA)[number]
 export interface PublicacaoResumo {
   id: number
   itemId: number
+  /** Nome do arquivo de origem do vídeo (RF-16: a notificação mostra o item). */
+  itemName: string
   accountId: number
   accountName: string
   network: string
