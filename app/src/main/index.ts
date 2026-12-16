@@ -29,14 +29,17 @@ import {
 import { EngineHttp } from './engine/http'
 import { ContaYoutube } from './conta/contaYoutube'
 import { ContaInstagram } from './conta/contaInstagram'
+import { ContaTikTok } from './conta/contaTikTok'
 import {
   ativoModoDeTesteOAuth,
   fetchCanalFalso,
   fetchPerfilMetaFalso,
   oauthFalso,
+  oauthTikTokFalso,
 } from './conta/fakes'
 import { entregarChaveSalva, salvarChaveLlm } from './configuracao/chaveLlm'
 import { MetaOAuth } from './oauth/meta'
+import { TikTokOAuth, type FetchLikeTikTok } from './oauth/tiktok'
 import { GoogleOAuth, type FetchLike } from './oauth/google'
 import { Vault } from './vault/vault'
 import { TEXTOS_MAIN } from './textos'
@@ -63,6 +66,7 @@ let motor: EngineHttp | undefined
 let cofre: Vault | undefined
 let contaYoutubeServico: ContaYoutube | undefined
 let contaInstagramServico: ContaInstagram | undefined
+let contaTikTokServico: ContaTikTok | undefined
 
 /** Cofre do sistema (RN-08): criado depois que o app está pronto, ao primeiro uso. */
 function cofreDoApp(): Vault {
@@ -108,6 +112,24 @@ function contaInstagram(): ContaInstagram {
     })
   }
   return contaInstagramServico
+}
+
+/** Conta do TikTok: OAuth pelo callback (RN-15; renovação no Worker), ou o modo de teste (e2e). */
+function contaTikTok(): ContaTikTok {
+  if (!contaTikTokServico) {
+    const modoDeTeste = ativoModoDeTesteOAuth(process.env)
+    const oauth = modoDeTeste
+      ? oauthTikTokFalso()
+      : new TikTokOAuth({
+          clientKey: process.env['YOUCHANNEL_TIKTOK_CLIENT_KEY'] ?? '',
+          callbackUrl: process.env['YOUCHANNEL_OAUTH_CALLBACK_URL'] ?? '',
+          vault: cofreDoApp(),
+          openExternal: (url) => shell.openExternal(url),
+          fetch: globalThis.fetch as unknown as FetchLikeTikTok,
+        })
+    contaTikTokServico = new ContaTikTok({ oauth, motor: motorPronto })
+  }
+  return contaTikTokServico
 }
 
 function motorPronto(): EngineHttp {
@@ -255,9 +277,11 @@ void app.whenReady().then(() => {
     listar: () => motorPronto().listarContas(),
     conectarYoutube: () => contaYoutube().conectar(),
     conectarInstagram: () => contaInstagram().conectar(),
+    conectarTikTok: () => contaTikTok().conectar(),
     desconectar: async (id) => {
       const conta = (await motorPronto().listarContas()).find((c) => c.id === id)
       if (conta?.network === 'instagram') return contaInstagram().desconectar(id)
+      if (conta?.network === 'tiktok') return contaTikTok().desconectar(id)
       return contaYoutube().desconectar(id)
     },
   })

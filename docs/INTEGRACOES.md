@@ -198,3 +198,22 @@ Fontes: https://developers.facebook.com/docs/facebook-login/guides/advanced/manu
 - **Escopos:** "A comma or space separated list of Permissions". O app usa vírgula.
 - **Identidade:** "you could retrieve a User's name and ID by using: curl -i -X GET \"https://graph.facebook.com/me?access_token=ACCESS-TOKEN\"" (página Graph API overview). Campos `id` e `name` na referência de usuário (`https://developers.facebook.com/docs/graph-api/reference/user`).
 - **Não confirmado nesta leitura:** o alias `/me` está no overview; o app usa `https://graph.facebook.com/v27.0/me?fields=id,name` e passa o token em `access_token`. A conta profissional do Instagram fica para F3-2.
+
+## TikTok: OAuth, renovação e identidade (F3-1-T04)
+
+Fatos verificados na documentação do TikTok (Login Kit e Content Posting API):
+
+- **Autorização:** `https://www.tiktok.com/v2/auth/authorize/` com `client_key`, `scope` (separado por vírgula), `response_type=code`, `redirect_uri` e `state`. Escopos usados: `user.info.basic` e `video.publish` (Direct Post).
+- **Troca do código:** `POST https://open.tiktokapis.com/v2/oauth/token/`, corpo `application/x-www-form-urlencoded` com `client_key`, `client_secret`, `code`, `grant_type=authorization_code` e `redirect_uri`. O `client_secret` é exigido, por isso a troca roda no Worker (RN-15).
+- **Renovação:** mesmo endpoint, com `grant_type=refresh_token`, `refresh_token` e `client_secret`.
+- **Validade:** access token de 2 horas (`expires_in`); refresh token de 180 dias (`refresh_expires_in`).
+- **Rotação:** cada renovação devolve um novo refresh token, e o anterior deixa de valer. O app guarda o par novo no cofre; duas renovações simultâneas com o mesmo refresh token fariam a segunda falhar, por isso o app renova uma vez por vez.
+- **Resposta do token:** `access_token`, `refresh_token`, `expires_in`, `refresh_expires_in`, `open_id`, `scope`.
+- **Identidade:** o `open_id` da resposta é o ID externo da conta. O endpoint de dados do usuário (nome de exibição) **não foi confirmado** na documentação lida (as páginas consultadas responderam 404); por isso a conta recebe o nome genérico "Conta TikTok" até a confirmação.
+
+Rota do Worker (F3-1-T04, decisão registrada na seção 12 do plano):
+
+- `GET /callback/tiktok`: troca o código e devolve ao loopback, como no Meta.
+- `POST /refresh/tiktok`: formulário com `refresh_token`; responde o novo par em JSON com `Cache-Control: no-store`. Não grava nada. Falha de rede ou de troca vira 502 genérico, sem detalhe.
+
+Limite do cliente não auditado (EF-Q07, RN-12): até 5 usuários por 24 h e só visibilidade `SELF_ONLY`. Isso afeta a publicação (F3-2-T02), não a conexão.
