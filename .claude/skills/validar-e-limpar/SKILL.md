@@ -12,7 +12,7 @@ Argumentos recebidos: `$ARGUMENTS` (uma categoria limita o escopo; vazio = todas
 
 Dúvidas: `.claude/rules/asking-questions.md`. Estados: `.claude/rules/plan-status.md`.
 
-1. **Prepare a branch.** Sincronize o plano seguindo `.claude/rules/plan-status.md`. Garanta a árvore limpa. Crie `chore/FV-limpeza` a partir do topo da pilha de PRs do plano e da correção (a branch mais recente com PR aberto) ou de `origin/main`, se tudo já foi mergeado. O PR vai empilhado sobre ela.
+1. **Prepare a branch.** Sincronize o plano seguindo `.claude/rules/plan-status.md`. Garanta a árvore limpa. Atualize a principal (`git fetch origin main`) e crie `chore/FV-limpeza` a partir de `origin/main`. Se houver tarefa do plano ou da correção ainda `- [~]` (merge pendente), pergunte pela caixa de perguntas antes de seguir.
 2. **Valide antes de mexer.** Rode `make test`, `make lint` e `make build` e guarde o resultado como linha de base. Se algo já falhar, pergunte pela caixa de perguntas se deve corrigir primeiro (Recomendado), seguir só com o inventário ou parar.
 3. **Faça o inventário, sem apagar nada.** Para cada categoria (código, documentos, banco, organização):
    - **Código (`code`):** arquivos, funções, exports, dependências (`pyproject.toml`, `package.json`), canais IPC e rotas da API sem referência. Confirme cada item com busca textual e confira usos dinâmicos: imports por string, registro por nome (adaptadores de rede, workers da fila), canais IPC referenciados por string no preload, configs do electron-builder e do electron-vite, scripts do Makefile, testes e CI.
@@ -24,7 +24,7 @@ Dúvidas: `.claude/rules/asking-questions.md`. Estados: `.claude/rules/plan-stat
 5. **Aplique em commits pequenos, um por categoria** (`chore(cleanup): ...`). Depois de cada commit, rode a validação. Se quebrar, reverta aquele commit (`git revert`) e reclassifique o item como `manter (quebrou: <motivo>)`.
 6. **Banco de dados:** só gerar migração Alembic reversível (com `downgrade`) dentro do PR. Ela roda no SQLite de cada usuário na próxima atualização, depois do backup automático que o app faz antes de migrar. Nunca rode comando avulso contra um banco e nunca aplique a migração em dados reais.
 7. **Valide de novo** e compare com a linha de base. Tudo que passava tem que continuar passando.
-8. **Entregue.** Commit, push (`git push -u origin chore/FV-limpeza`) e `gh pr create --base <branch-do-topo-da-pilha>`. Corpo do PR: tabela do inventário (item, categoria, ação, evidência), decisões tomadas, validação antes e depois, e a descrição da migração de banco, se houver. Marque as tarefas `FV` como entregues (`- [~]`) no plano e diga ao usuário que o próximo passo é `/implantar`.
+8. **Entregue na `main`.** Siga "Entrega na `main`" em `.claude/rules/plan-status.md`: push (`git push -u origin chore/FV-limpeza`), PR com `--base main` (corpo: tabela do inventário com item, categoria, ação e evidência; decisões tomadas; validação antes e depois; descrição da migração de banco, se houver), commit que marca as tarefas `FV` como concluídas (`- [x]`), CI verde e merge. Depois, diga ao usuário que o próximo passo é `/implantar`.
 
 ## Quando parar
 
@@ -34,7 +34,7 @@ Dúvidas: `.claude/rules/asking-questions.md`. Estados: `.claude/rules/plan-stat
 
 ## Nunca
 
-- Fazer merge, force push, push na branch principal, tag ou release.
+- Force push, push direto na branch principal, merge com validação ou CI vermelho, tag ou release.
 - Rodar qualquer coisa contra um banco com dados reais, ou apagar dados fora de migração revisável.
 - Remover algo só porque a busca não achou referência, sem checar usos dinâmicos, testes, configs e CI.
 - Mudar o comportamento da aplicação ou adicionar funcionalidade.

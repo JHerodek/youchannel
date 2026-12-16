@@ -15,14 +15,14 @@ Argumentos recebidos: `$ARGUMENTS`
 
 ## Configuração
 - Disparo: **pelo CI**. A tag `vX.Y.Z` enviada ao `origin` dispara `.github/workflows/release.yml` (runner Windows) que gera o `.exe` e publica a release; o Claude acompanha com `gh run watch`.
-- Merge da pilha: **o Claude faz o merge, de baixo para cima**, com CI verde em cada PR e depois da confirmação do usuário.
+- Merge: cada fluxo já leva o próprio PR à `main` ("Entrega na `main`" em `.claude/rules/plan-status.md`). Aqui só entram PRs que ficaram com merge pendente (`- [~]`), na ordem do plano, com CI verde.
 - Homologação: **não há** (escolha do usuário: direto em produção). O build Windows do CI em cada fase substitui parcialmente esse teste; o risco está registrado no plano.
 - Falha em produção: **despublicar e avisar** — a release volta a rascunho para o auto-update parar de entregá-la, e a correção vira tarefa.
 - Plataforma, comandos, verificação e plano de volta: `.claude/skills/implantar/deploy-config.md`.
 - Dúvidas: `.claude/rules/asking-questions.md`. Estados: `.claude/rules/plan-status.md`.
 
 ## Passos
-1. **Confira as pré-condições.** Sincronize o plano. Em `docs/PLANO-DESENVOLVIMENTO.md`, todas as tarefas anteriores estão entregues (`- [~]`) ou concluídas (`- [x]`), incluindo `FC-T00` (correção convergida) e as `FV`. Se faltar algo, pergunte pela caixa de perguntas: voltar ao fluxo que falta (Recomendado) ou seguir mesmo assim, com o risco escrito no registro.
+1. **Confira as pré-condições.** Sincronize o plano. Em `docs/PLANO-DESENVOLVIMENTO.md`, todas as tarefas anteriores estão concluídas (`- [x]`) ou com merge pendente (`- [~]`), incluindo `FC-T00` (correção convergida) e as `FV`. Se faltar algo, pergunte pela caixa de perguntas: voltar ao fluxo que falta (Recomendado) ou seguir mesmo assim, com o risco escrito no registro.
 2. **Confira a prontidão.** Verifique, sem ler valores de segredos:
    - os secrets que o workflow de release usa existem no repositório (`gh secret list` mostra só nomes) — ver `deploy-config.md`;
    - `electron-builder.yml` publica no GitHub e gera `latest.yml` (necessário ao electron-updater);
@@ -31,7 +31,7 @@ Argumentos recebidos: `$ARGUMENTS`
    - logs locais e relatório de erro do app estão ligados;
    - versão em `app/package.json` e `engine/pyproject.toml` coerente com a tag.
    O que faltar e der para fazer no código vira tarefa `FP-Txx` em "Fase de implementação em produção", executada antes de seguir. O que depende do usuário (secret no GitHub, conta de desenvolvedor das redes, certificado) vira pergunta pela caixa de perguntas, com o passo exato.
-3. **Integre a pilha.** Faça o merge dos PRs **de baixo para cima**: antes de cada merge, aponte o PR para a `main` (`gh pr edit <n> --base main`), espere o CI verde (`gh pr checks <n> --watch`) e use `gh pr merge <n> --squash --delete-branch=false`. Se um PR de cima entrar em conflito, faça rebase sobre `origin/main` na branch dele, rode a validação, dê push normal (sem force; se o rebase exigir force, pergunte pela caixa de perguntas e ofereça um merge de `main` na branch como alternativa) e só então faça o merge. Depois, sincronize o plano: todas as tarefas da pilha devem ficar `- [x]`. Leve essa atualização num PR próprio (`chore(plano): sincroniza status`) e faça o merge dele da mesma forma.
+3. **Integre o que ficou pendente.** Para cada tarefa `- [~]` (merge pendente), na ordem do plano: aponte o PR para a `main` se preciso, resolva conflito com um merge da `main` na branch (sem force push), rode a validação, espere o CI verde e faça o merge com merge commit. Depois, sincronize o plano: todas as tarefas devem ficar `- [x]`. Leve essa atualização num PR próprio (`chore(plano): sincroniza status`) e faça o merge dele da mesma forma. Se não houver nada pendente, siga.
 4. **Feche a versão.** Na `main` atualizada, rode `make test`, `make lint` e `make build`. Atualize a versão e o `CHANGELOG.md` (o que muda, migrações e riscos) num PR `chore(release): vX.Y.Z` e faça o merge. Não crie a tag ainda.
 5. **Homologação:** não há. Em vez dela, confirme que o último run do CI de build Windows na `main` passou (instalador gerado e smoke test).
 6. **Peça a confirmação de produção.** Pela caixa de perguntas, mostre na descrição: a versão, o que muda, as migrações, o resultado do CI Windows e o plano de volta. Opções: "Publicar vX.Y.Z agora (Recomendado)", quando tudo está verde; "Adiar"; "Cancelar". Sem a resposta "publicar", pare e registre.
@@ -48,7 +48,7 @@ Argumentos recebidos: `$ARGUMENTS`
 
 ## Nunca
 - Publicar release ou criar tag sem a confirmação do passo 6, ou sem a verificação em produção depois.
-- Force push ou push direto na `main`; merge fora da ordem da pilha ou com CI vermelho.
+- Force push ou push direto na `main`; merge fora da ordem do plano ou com CI vermelho.
 - Publicar de verdade em rede social como parte da verificação.
 - Ler, imprimir, copiar ou gravar o valor de um segredo.
 - Dar o projeto como concluído antes de ele estar em produção e verificado, ou com alguma tarefa ainda fora da `main`.
