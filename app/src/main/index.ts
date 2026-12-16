@@ -1,4 +1,14 @@
-import { app, BrowserWindow, dialog, ipcMain, Notification, safeStorage, shell } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  Notification,
+  safeStorage,
+  shell,
+  Tray,
+} from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { join } from 'node:path'
 import { IPC_CHANNELS } from '../shared/ipc'
@@ -25,8 +35,22 @@ import { Vault } from './vault/vault'
 import { TEXTOS_MAIN } from './textos'
 import { UpdaterController } from './updater/updater'
 import { buildSecureWebPreferences } from './window-options'
+import {
+  abreOcultoAoIniciar,
+  ControladorDaBandeja,
+  CicloDeVida,
+  estadoDaBandeja,
+  opcoesDeInicio,
+} from './bandeja/bandeja'
+
+// Uma instância só: a segunda abre a janela da primeira (o motor não pode rodar duas vezes).
+if (!app.requestSingleInstanceLock()) app.exit(0)
 
 const engineStatus = new EngineStatusStore()
+const ciclo = new CicloDeVida()
+const ocultoAoIniciar = abreOcultoAoIniciar(process.argv)
+let janela: BrowserWindow | undefined
+let bandeja: ControladorDaBandeja | undefined
 let engine: EngineHandle | undefined
 let motor: EngineHttp | undefined
 let cofre: Vault | undefined
@@ -71,13 +95,57 @@ function createWindow(): void {
     icon: join(app.getAppPath(), 'resources', 'icon.png'),
     webPreferences: buildSecureWebPreferences(join(__dirname, '../preload/index.js')),
   })
-  window.once('ready-to-show', () => window.show())
+  janela = window
+  // Fechar a janela esconde o app na bandeja: o motor segue publicando (RF-15).
+  window.on('close', (evento) => {
+    if (ciclo.aoFecharJanela() === 'ocultar') {
+      evento.preventDefault()
+      window.hide()
+    }
+  })
+  window.once('ready-to-show', () => {
+    if (!ocultoAoIniciar) window.show()
+  })
 
   const rendererUrl = process.env['ELECTRON_RENDERER_URL']
   if (rendererUrl) {
     void window.loadURL(rendererUrl)
   } else {
     void window.loadFile(join(__dirname, '../renderer/index.html'))
+  }
+}
+
+function mostrarJanela(): void {
+  if (!janela) createWindow()
+  janela?.show()
+  janela?.focus()
+}
+
+function criarBandeja(): void {
+  const tray = new Tray(join(app.getAppPath(), 'resources', 'tray.png'))
+  bandeja = new ControladorDaBandeja(
+    tray,
+    {
+      abrir: mostrarJanela,
+      sair: () => {
+        ciclo.sinalizarSaida()
+        app.quit()
+      },
+    },
+    TEXTOS_MAIN.bandeja,
+    (modelo) => Menu.buildFromTemplate(modelo),
+  )
+  bandeja.iniciar()
+}
+
+/** Início com o Windows: aplica a escolha salva (só no app instalado, nunca em desenvolvimento). */
+async function sincronizarInicioComWindows(logs: AppLog): Promise<void> {
+  if (!app.isPackaged) return
+  try {
+    const { values } = await motorPronto().lerConfiguracoes()
+    app.setLoginItemSettings(opcoesDeInicio(values['start_with_windows'] !== 'false'))
+  } catch (erro) {
+    logs.escrever('erro', `início com o Windows não aplicado: ${String(erro)}`)
   }
 }
 
@@ -109,6 +177,7 @@ async function startMotor(logs: AppLog): Promise<void> {
     motor = new EngineHttp({ baseUrl: `http://127.0.0.1:${engine.port}`, token: engine.token })
     engineStatus.set({ state: 'ready' })
     await entregarChaveNoInicio(logs)
+    await sincronizarInicioComWindows(logs)
   } catch (error) {
     console.error(error)
     logs.escrever('erro', `falha ao iniciar o motor: ${String(error)}`)
@@ -121,11 +190,16 @@ engineStatus.subscribe((status) => {
   for (const window of BrowserWindow.getAllWindows()) {
     window.webContents.send(IPC_CHANNELS.engineStatusChanged, status)
   }
+  bandeja?.atualizarEstado(estadoDaBandeja(status.state))
 })
+
+app.on('second-instance', () => mostrarJanela())
+app.on('before-quit', () => ciclo.sinalizarSaida())
 
 void app.whenReady().then(() => {
   const logs = new AppLog(pastaDeLogs(app.getPath('appData')))
   logs.escrever('info', `app ${app.getVersion()} iniciado`)
+  criarBandeja()
   registerIpcHandlers(ipcMain, () => app.getVersion())
   registerEngineHandlers(ipcMain, () => engineStatus.get())
   registerLogsHandlers(ipcMain, async () => {
@@ -140,8 +214,8 @@ void app.whenReady().then(() => {
     ler: () => motorPronto().lerConfiguracoes(),
     gravar: async (mudancas) => {
       const atual = await motorPronto().gravarConfiguracoes(mudancas)
-      if (typeof mudancas.start_with_windows === 'boolean') {
-        app.setLoginItemSettings({ openAtLogin: mudancas.start_with_windows })
+      if (typeof mudancas.start_with_windows === 'boolean' && app.isPackaged) {
+        app.setLoginItemSettings(opcoesDeInicio(mudancas.start_with_windows))
       }
       return atual
     },
@@ -193,9 +267,7 @@ function iniciarAtualizacao(logs: AppLog): void {
   app.on('will-quit', () => controller.parar())
 }
 
-app.on('window-all-closed', () => {
-  app.quit()
-})
+// Sem `window-all-closed`: fechar a janela não encerra o app; a saída é pelo menu da bandeja.
 
 app.on('will-quit', () => {
   engine?.stop()
