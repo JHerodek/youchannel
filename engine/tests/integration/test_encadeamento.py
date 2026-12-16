@@ -71,6 +71,7 @@ def test_rf02_importar_encadeia_transcricao_e_metadados(engine: Engine, tmp_path
 
     _processa_tudo(fila, tipos)
 
+    # Um job de metadados para o item, que gera uma linha por rede de destino.
     assert _kinds(engine) == [
         ("importar", JobState.CONCLUIDO),
         ("transcrever", JobState.CONCLUIDO),
@@ -79,10 +80,11 @@ def test_rf02_importar_encadeia_transcricao_e_metadados(engine: Engine, tmp_path
     with Session(engine) as session:
         item = session.scalars(select(Item)).one()
         transcricao = session.scalars(select(Transcript)).one()
-        metadados = session.scalars(select(ItemMetadata)).one()
+        metadados = session.scalars(select(ItemMetadata)).all()
         assert transcricao.item_id == item.id
         assert transcricao.text == TEXTO_FALSO
-        assert (metadados.network, metadados.title) == ("youtube", "Título gerado de teste")
+        assert {m.network for m in metadados} == {"youtube", "instagram", "tiktok"}
+        assert {m.title for m in metadados} == {"Título gerado de teste"}
 
 
 def test_rf02_importacao_sem_item_novo_nao_encadeia(engine: Engine, tmp_path: Path) -> None:

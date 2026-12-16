@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from youchannel_engine.db.models import (
     Account,
+    CrosspostRule,
     Derivative,
     Item,
     Publication,
@@ -30,7 +31,8 @@ from youchannel_engine.publishers.base import (
 class PublicadorFalso:
     """Aceita o envio e devolve um ID de publicação; não fala com nenhuma rede."""
 
-    network = "youtube"
+    def __init__(self, rede: str = "youtube") -> None:
+        self.network = rede
 
     def upload(
         self,
@@ -141,4 +143,30 @@ def semear_publicacao_de_teste(engine: Engine, agora: datetime) -> None:
                     error_message=SEMENTE_ERRO,
                 )
             )
+        session.commit()
+
+
+REGRA_DE_TESTE = "teste-tres-redes"
+REDES_DE_TESTE = ["youtube", "instagram", "tiktok"]
+INTERVALO_DE_TESTE_MIN = 120
+
+
+def semear_regra_de_teste(engine: Engine) -> None:
+    """Regra de cross-posting para o e2e (F3-3-T07): três redes com 2 h entre elas. Idempotente.
+
+    Não há tela para criar regras ainda; no modo de teste a regra entra pelo motor.
+    """
+    with Session(engine) as session:
+        existe = session.scalar(
+            select(CrosspostRule.id).where(CrosspostRule.name == REGRA_DE_TESTE)
+        )
+        if existe is not None:
+            return
+        session.add(
+            CrosspostRule(
+                name=REGRA_DE_TESTE,
+                networks=list(REDES_DE_TESTE),
+                interval_minutes=INTERVALO_DE_TESTE_MIN,
+            )
+        )
         session.commit()

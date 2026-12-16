@@ -39,14 +39,19 @@ jobs:
         run: make install
         shell: bash
 
+      - name: Baixar o FFmpeg (hash conferido)
+        run: python scripts/fetch-ffmpeg.py --url "$FFMPEG_URL" --sha256 "$FFMPEG_SHA256"
+        shell: bash
+
+      # Os testes chamam ffmpeg e ffprobe pelo nome: o binário baixado precisa estar no PATH.
+      - name: Pôr o FFmpeg no PATH
+        run: echo "$GITHUB_WORKSPACE/app/resources/ffmpeg" >> "$GITHUB_PATH"
+        shell: bash
+
       - name: Lint e testes
         run: |
           make lint
           make test
-        shell: bash
-
-      - name: Baixar o FFmpeg (hash conferido)
-        run: python scripts/fetch-ffmpeg.py --url "$FFMPEG_URL" --sha256 "$FFMPEG_SHA256"
         shell: bash
 
       - name: Build do motor (PyInstaller) e do app

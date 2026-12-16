@@ -39,9 +39,11 @@ from youchannel_engine.pipeline.transcribe.modelo import (
 from youchannel_engine.pipeline.transcribe.types import Transcriber, TranscriptResult
 from youchannel_engine.pipeline.transcribe.whisper import MODELS_DIRNAME, make_whisper_transcriber
 from youchannel_engine.publishers.falso import (
+    REDES_DE_TESTE,
     PublicadorFalso,
     preparar_derivado_de_teste,
     semear_publicacao_de_teste,
+    semear_regra_de_teste,
 )
 from youchannel_engine.scheduler.dispatch import (
     KIND_PUBLICAR,
@@ -49,8 +51,9 @@ from youchannel_engine.scheduler.dispatch import (
     enfileira_vencidas,
 )
 
-# Redes de destino dos metadados gerados após a transcrição. Só o YouTube existe na Fase 2.
-REDES_DOS_METADADOS = ["youtube"]
+# Redes de destino dos metadados gerados após a transcrição. Instagram e TikTok entram com a
+# F3-3-T07; gerar para todas custa chamadas ao LLM mesmo sem conta (pendência registrada no plano).
+REDES_DOS_METADADOS = ["youtube", "instagram", "tiktok"]
 
 
 def _transcritor_da_configuracao(engine: Engine, models_dir: Path) -> Transcriber:
@@ -122,7 +125,9 @@ def handlers_do_pipeline(
     if settings.fake_pipeline:
         # Sem rede: o publicador falso aceita o envio (F2-4-T06b, só no modo de teste).
         tipos[KIND_PUBLICAR] = criar_handler_publicacao(
-            engine, {"youtube": PublicadorFalso()}, lambda _rede: "token-de-teste"
+            engine,
+            {rede: PublicadorFalso(rede) for rede in REDES_DE_TESTE},
+            lambda _rede: "token-de-teste",
         )
     return tipos
 
@@ -154,6 +159,7 @@ def create_app(settings: Settings, handlers: Mapping[str, Handler] | None = None
         pool.start()
         if settings.fake_pipeline:
             # Publicação de teste para o e2e do Calendário (F3-3-T03); fora do modo de teste não há.
+            semear_regra_de_teste(engine)
             semear_publicacao_de_teste(engine, datetime.now(UTC))
         # O agendador só roda no modo de teste até a F3-3: sem ele, publicações não chegam à fila.
         tique = (

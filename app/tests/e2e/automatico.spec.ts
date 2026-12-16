@@ -1,28 +1,28 @@
 import { _electron as electron, expect, test } from '@playwright/test'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pastaComVideoSintetico } from './helpers'
 
 const RAIZ_DO_APP = join(__dirname, '..', '..')
 
-// Motor com transcrição e LLM falsos; conta do YouTube simulada (sem navegador nem rede).
-async function abrirApp(escolha: string) {
-  const app = await electron.launch({
-    args: [RAIZ_DO_APP],
-    env: { ...process.env, YOUCHANNEL_FAKE_PIPELINE: '1', YOUCHANNEL_FAKE_OAUTH: '1' },
-  })
-  await app.evaluate(({ dialog }, caminho) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [caminho] })
-  }, escolha)
-  const window = await app.firstWindow()
-  await expect(window.getByText('Motor pronto', { exact: true })).toBeVisible({ timeout: 30_000 })
-  return { app, window }
-}
-
 test('rf06_modo_automatico_agenda: com conta YouTube conectada, o vídeo sai agendado sem aprovação', async () => {
+  test.setTimeout(240_000)
   const nome = `automatico-${Date.now()}`
   const pasta = pastaComVideoSintetico(nome)
-  const { app, window } = await abrirApp(pasta)
+  // Banco limpo: a Lista só mostra as publicações deste teste (a semente do modo de teste fica de fora).
+  const home = mkdtempSync(join(tmpdir(), 'youchannel-automatico-'))
+  const app = await electron.launch({
+    args: [RAIZ_DO_APP],
+    env: { ...process.env, HOME: home, YOUCHANNEL_FAKE_PIPELINE: '1', YOUCHANNEL_FAKE_OAUTH: '1' },
+  })
   try {
+    await app.evaluate(({ dialog }, caminho) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [caminho] })
+    }, pasta)
+    const window = await app.firstWindow()
+    await expect(window.getByText('Motor pronto', { exact: true })).toBeVisible({ timeout: 30_000 })
+
     const config = window.getByRole('region', { name: 'Configurações' })
     await config.getByLabel('Automático (agenda sem aprovação)').check()
     await config.getByRole('button', { name: 'Salvar configurações' }).click()
@@ -37,20 +37,24 @@ test('rf06_modo_automatico_agenda: com conta YouTube conectada, o vídeo sai age
       timeout: 60_000,
     })
 
-    const revisao = window.getByRole('region', { name: 'Revisão' })
-    const seletor = revisao.getByRole('combobox', { name: 'Vídeo a revisar' })
-    const opcao = seletor.locator('option', { hasText: `aula-${nome}.mp4` })
-    await expect(opcao).toHaveCount(1, { timeout: 60_000 })
-    await seletor.selectOption((await opcao.getAttribute('value')) ?? '')
-
-    // Sem clique em aprovar: o motor agendou sozinho na próxima hora cheia.
-    await expect(revisao.getByText(/^Aprovado/)).toBeVisible({ timeout: 120_000 })
-    await expect(revisao.getByText(/Agendado para/)).toBeVisible()
+    // Sem clique em aprovar: o motor agenda sozinho. Vale qualquer estado: perto da hora cheia a
+    // publicação de teste já pode ter saído. A Lista não atualiza sozinha (F3-3-T03),
+    // então a leitura recarrega a janela.
+    const lerAgendadas = async (): Promise<number> => {
+      await window.reload()
+      await expect(window.getByText('Motor pronto', { exact: true })).toBeVisible({
+        timeout: 30_000,
+      })
+      const calendario = window.getByRole('region', { name: 'Calendário' })
+      await calendario.getByRole('button', { name: 'Lista' }).click()
+      const textos = await calendario.getByRole('listitem').allTextContents()
+      return textos.filter((texto) => texto.startsWith('YouTube') && !texto.includes('semente'))
+        .length
+    }
+    await expect
+      .poll(lerAgendadas, { timeout: 150_000, intervals: [3_000] })
+      .toBeGreaterThanOrEqual(1)
   } finally {
-    // Volta ao modo de revisão para os demais testes.
-    const config = window.getByRole('region', { name: 'Configurações' })
-    await config.getByLabel('Revisão (eu aprovo cada vídeo)').check()
-    await config.getByRole('button', { name: 'Salvar configurações' }).click()
     await app.close()
   }
 })
