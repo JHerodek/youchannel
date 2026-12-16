@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -37,6 +38,12 @@ from youchannel_engine.pipeline.transcribe.modelo import (
 )
 from youchannel_engine.pipeline.transcribe.types import Transcriber, TranscriptResult
 from youchannel_engine.pipeline.transcribe.whisper import MODELS_DIRNAME, make_whisper_transcriber
+from youchannel_engine.publishers.falso import PublicadorFalso, preparar_derivado_de_teste
+from youchannel_engine.scheduler.dispatch import (
+    KIND_PUBLICAR,
+    criar_handler_publicacao,
+    enfileira_vencidas,
+)
 
 # Redes de destino dos metadados gerados após a transcrição. Só o YouTube existe na Fase 2.
 REDES_DOS_METADADOS = ["youtube"]
@@ -93,8 +100,11 @@ def handlers_do_pipeline(
 
     def metadados_e_modo_automatico(ctx: JobContext) -> None:
         metadados(ctx)
-        if ctx.item_id is not None:
-            aplica_modo_automatico(engine, ctx.item_id, datetime.now(UTC))
+        if ctx.item_id is None:
+            return
+        agendou = aplica_modo_automatico(engine, ctx.item_id, datetime.now(UTC))
+        if agendou and settings.fake_pipeline:
+            preparar_derivado_de_teste(engine, ctx.item_id)
 
     transcrever = criar_handler_transcrever(engine, transcritor)
     transcrever = depois_da_transcricao(fila, transcrever, REDES_DOS_METADADOS)
@@ -105,7 +115,22 @@ def handlers_do_pipeline(
         engine, fila, criar_handler_importar(engine, ffprobe=settings.ffprobe)
     )
     tipos["transcrever"] = transcrever
+    if settings.fake_pipeline:
+        # Sem rede: o publicador falso aceita o envio (F2-4-T06b, só no modo de teste).
+        tipos[KIND_PUBLICAR] = criar_handler_publicacao(
+            engine, {"youtube": PublicadorFalso()}, lambda _rede: "token-de-teste"
+        )
     return tipos
+
+
+INTERVALO_DO_AGENDADOR_S = 1.0
+
+
+async def _tique_do_agendador(engine: Engine, fila: JobQueue) -> None:
+    """Enfileira as publicações vencidas a cada segundo (RN-07). Roda só no modo de teste."""
+    while True:
+        await asyncio.to_thread(enfileira_vencidas, engine, fila, datetime.now(UTC))
+        await asyncio.sleep(INTERVALO_DO_AGENDADOR_S)
 
 
 def create_app(settings: Settings, handlers: Mapping[str, Handler] | None = None) -> FastAPI:
@@ -123,9 +148,17 @@ def create_app(settings: Settings, handlers: Mapping[str, Handler] | None = None
         fila.recover_interrupted()
         pool = WorkerPool(fila, tipos)
         pool.start()
+        # O agendador só roda no modo de teste até a F3-3: sem ele, publicações não chegam à fila.
+        tique = (
+            asyncio.create_task(_tique_do_agendador(engine, fila))
+            if settings.fake_pipeline
+            else None
+        )
         try:
             yield
         finally:
+            if tique is not None:
+                tique.cancel()
             pool.stop()
             engine.dispose()
 
