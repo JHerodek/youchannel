@@ -105,6 +105,7 @@ def test_sem_modo_de_teste_a_cadeia_segue_ate_os_metadados(engine: Engine, tmp_p
         "importar",
         "transcrever",
         "cortar_silencios",
+        "gerar_thumbnails",
         "metadados",
         "baixar_modelo",
     }
@@ -116,6 +117,7 @@ def test_modo_de_teste_registra_metadados(engine: Engine, tmp_path: Path) -> Non
         "importar",
         "transcrever",
         "cortar_silencios",
+        "gerar_thumbnails",
         "metadados",
         "baixar_modelo",
         "publicar",

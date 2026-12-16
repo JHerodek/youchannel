@@ -15,6 +15,8 @@ ENV_FFPROBE = "YOUCHANNEL_FFPROBE"
 ENV_FFMPEG = "YOUCHANNEL_FFMPEG"
 # Só para testes: troca o Whisper e o LLM por substitutos locais, sem rede e sem modelo.
 ENV_FAKE_PIPELINE = "YOUCHANNEL_FAKE_PIPELINE"
+# Só para e2e: liga a etapa de quadros e capa (RF-20) no modo de teste, sem tocar nas Configurações.
+ENV_FAKE_THUMBNAILS = "YOUCHANNEL_FAKE_THUMBNAILS"
 APP_DIR_NAME = "YouChannel"
 
 
@@ -45,6 +47,8 @@ class Settings:
     ffmpeg: str = "ffmpeg"
     # Modo de teste (e2e): transcrição e LLM falsos. Nunca ligado no app empacotado.
     fake_pipeline: bool = False
+    # Modo de teste (e2e): liga `thumbnails_enabled` e enfileira os quadros depois dos metadados.
+    fake_thumbnails: bool = False
 
     def __post_init__(self) -> None:
         if not 1 <= self.port <= 65535:
@@ -73,4 +77,5 @@ class Settings:
             ffprobe=ffprobe,
             ffmpeg=ffmpeg,
             fake_pipeline=env.get(ENV_FAKE_PIPELINE, "") == "1",
+            fake_thumbnails=env.get(ENV_FAKE_THUMBNAILS, "") == "1",
         )

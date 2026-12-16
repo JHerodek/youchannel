@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type {
   EdicaoDeMetadados,
   MetadadosDaRede,
+  MiniaturaDaRevisao,
   RevisaoDoVideo,
   VideoResumo,
 } from '../../../../shared/ipc'
@@ -27,6 +28,8 @@ export function ReviewPage() {
   const [versao, setVersao] = useState(0)
   const [erro, setErro] = useState<string | null>(null)
   const [horarioLocal, setHorarioLocal] = useState('')
+  const [miniaturas, setMiniaturas] = useState<MiniaturaDaRevisao[]>([])
+  const [erroMiniaturas, setErroMiniaturas] = useState(false)
 
   useEffect(() => {
     let ativo = true
@@ -58,6 +61,29 @@ export function ReviewPage() {
       setErro(null)
     } catch {
       setErro(TEXTOS.revisao.erroCarregar)
+      return
+    }
+    await carregarMiniaturas(videoId)
+  }
+
+  async function carregarMiniaturas(videoId: number): Promise<void> {
+    try {
+      setMiniaturas((await window.youchannel.listarMiniaturas(videoId)).items)
+      setErroMiniaturas(false)
+    } catch {
+      setMiniaturas([])
+      setErroMiniaturas(true)
+    }
+  }
+
+  async function escolherMiniatura(derivadoId: number): Promise<void> {
+    if (!revisao) return
+    try {
+      const lista = await window.youchannel.escolherMiniatura(revisao.item.id, derivadoId)
+      setMiniaturas(lista.items)
+      setErroMiniaturas(false)
+    } catch {
+      setErroMiniaturas(true)
     }
   }
 
@@ -129,6 +155,47 @@ export function ReviewPage() {
             {revisao.item.scheduledFor &&
               ` · ${textos.agendadoPara(new Date(revisao.item.scheduledFor).toLocaleString('pt-BR'))}`}
           </p>
+          <div>
+            <h3 className="font-semibold">{textos.miniaturasTitulo}</h3>
+            {erroMiniaturas && <p role="alert">{textos.erroMiniaturas}</p>}
+            {miniaturas.length === 0 && !erroMiniaturas && (
+              <p className="text-sm">{textos.miniaturasVazias}</p>
+            )}
+            <ul className="grid grid-cols-2 gap-3">
+              {miniaturas.map((miniatura) => (
+                <li
+                  key={miniatura.id}
+                  data-testid={`miniatura-${miniatura.id}`}
+                  className={`space-y-1 rounded border p-2 ${miniatura.escolhida ? 'border-neutral-900' : 'border-neutral-300'}`}
+                >
+                  <img
+                    src={miniatura.dataUrl}
+                    alt={
+                      miniatura.kind === 'capa'
+                        ? textos.miniaturasTitulo
+                        : textos.tempoMiniatura(miniatura.tempoS ?? 0)
+                    }
+                    className="w-full rounded"
+                  />
+                  <p className="text-xs">
+                    {miniatura.kind === 'capa' ? 'Capa' : 'Quadro'}
+                    {miniatura.tempoS !== null && ` · ${textos.tempoMiniatura(miniatura.tempoS)}`}
+                  </p>
+                  {miniatura.escolhida ? (
+                    <p className="text-xs font-semibold">{textos.miniaturaEscolhida}</p>
+                  ) : (
+                    <button
+                      type="button"
+                      className="rounded border border-neutral-400 px-2 py-1 text-xs"
+                      onClick={() => void escolherMiniatura(miniatura.id)}
+                    >
+                      {textos.usarMiniatura}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
           <div>
             <h3 className="font-semibold">{textos.transcricao}</h3>
             {revisao.transcript ? (

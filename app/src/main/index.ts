@@ -295,6 +295,9 @@ void app.whenReady().then(() => {
       motorPronto().editarMetadados(videoId, rede, edicao),
     aprovar: (videoId, agendadoPara) => motorPronto().aprovarRevisao(videoId, agendadoPara),
     descartar: (videoId) => motorPronto().descartarRevisao(videoId),
+    listarMiniaturas: (videoId) => motorPronto().listarMiniaturas(videoId),
+    escolherMiniatura: (videoId, derivadoId) =>
+      motorPronto().escolherMiniatura(videoId, derivadoId),
   })
   registerPublicationHandlers(ipcMain, {
     listar: () => motorPronto().listarPublicacoes(),

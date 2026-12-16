@@ -59,6 +59,13 @@ export const TEXTOS = {
     nenhumVideo: 'Nenhum vídeo importado ainda.',
     erroLista: 'Não foi possível carregar os vídeos. Tentando de novo…',
     erroCarregar: 'Não foi possível abrir este vídeo. Confira se o motor está pronto.',
+    miniaturasTitulo: 'Quadro e capa',
+    miniaturasVazias:
+      'Os quadros e a capa aparecem aqui quando a etapa estiver ligada nas configurações.',
+    usarMiniatura: 'Usar esta',
+    miniaturaEscolhida: 'Escolhida',
+    tempoMiniatura: (segundos: number) => `aos ${segundos.toFixed(1)} s`,
+    erroMiniaturas: 'Não foi possível carregar os quadros. Tente abrir o vídeo de novo.',
     erroAcao: 'Não foi possível concluir a ação. Confira os dados e tente de novo.',
     transcricao: 'Transcrição',
     semTranscricao: 'Este vídeo ainda não tem transcrição.',
