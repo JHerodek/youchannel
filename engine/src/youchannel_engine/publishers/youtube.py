@@ -16,7 +16,8 @@ import re
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, BinaryIO
 from urllib.parse import urlencode
@@ -37,6 +38,19 @@ API_URL = "https://www.googleapis.com/youtube/v3/videos"
 CHUNK_BYTES = 8 * 1024 * 1024  # múltiplo de 256 KiB, como a doc recomenda em conexões instáveis
 TIMEOUT_SECONDS = 120.0
 MIME_VIDEO = "video/mp4"
+ANALYTICS_URL = "https://youtubeanalytics.googleapis.com/v2/reports"
+# Métricas de um vídeo, nomes exatos da doc (YouTube Analytics, `reports.query`).
+METRICAS_DO_VIDEO = (
+    "views",
+    "likes",
+    "comments",
+    "shares",
+    "averageViewDuration",
+    "averageViewPercentage",
+    "estimatedMinutesWatched",
+    "subscribersGained",
+)
+_ID_DE_VIDEO = re.compile(r"^[A-Za-z0-9_-]{6,20}$")
 CATEGORIA_PADRAO = "22"
 MOTIVOS_QUOTA = frozenset({"quotaExceeded", "uploadLimitExceeded", "dailyLimitExceeded"})
 _RANGE = re.compile(r"bytes=0-(\d+)")
@@ -117,6 +131,17 @@ def _recurso(pedido: PedidoPublicacao, publicar_em: datetime | None) -> dict[str
     }
 
 
+@dataclass(frozen=True, slots=True)
+class MetricasDoVideo:
+    """Métricas de um vídeo num período, com a data da coleta (RF-26)."""
+
+    video_id: str
+    inicio: str
+    fim: str
+    coletado_em: str
+    valores: dict[str, float]
+
+
 class YouTubePublisher:
     network = "youtube"
 
@@ -160,6 +185,56 @@ class YouTubePublisher:
             privacidade=item["status"].get("privacyStatus"),
             processamento=item.get("processingDetails", {}).get("processingStatus"),
             publica_em=item["status"].get("publishAt"),
+        )
+
+    def metricas(
+        self,
+        token: str,
+        video_id: str,
+        inicio: date,
+        fim: date,
+        coletado_em: datetime | None = None,
+    ) -> MetricasDoVideo:
+        """RF-26: métricas de um vídeo do canal conectado.
+
+        A doc põe o vídeo no filtro `video==ID`. Sem linhas na resposta, `valores` fica vazio:
+        a rede não tem dados para o período (a doc diz que as linhas podem faltar).
+        """
+        if not _ID_DE_VIDEO.match(video_id):
+            raise ValueError("ID de vídeo do YouTube inválido")
+        if fim < inicio:
+            raise ValueError("período de métricas invertido")
+        url = (
+            ANALYTICS_URL
+            + "?"
+            + urlencode(
+                {
+                    "ids": "channel==MINE",
+                    "startDate": inicio.isoformat(),
+                    "endDate": fim.isoformat(),
+                    "metrics": ",".join(METRICAS_DO_VIDEO),
+                    "filters": f"video=={video_id}",
+                }
+            )
+        )
+        status, _cab, dados = self._transporte(
+            "GET", url, {"Authorization": f"Bearer {token}"}, b"", TIMEOUT_SECONDS
+        )
+        if status != 200:
+            raise _erro_da_rede(status, dados)
+        corpo = json.loads(dados)
+        nomes = [coluna.get("name") for coluna in corpo.get("columnHeaders", [])]
+        linhas = corpo.get("rows", [])
+        valores: dict[str, float] = {}
+        if linhas:
+            valores = {
+                nome: float(valor)
+                for nome, valor in zip(nomes, linhas[0], strict=False)
+                if nome in METRICAS_DO_VIDEO
+            }
+        agora = coletado_em or datetime.now(UTC)
+        return MetricasDoVideo(
+            video_id, inicio.isoformat(), fim.isoformat(), agora.isoformat(), valores
         )
 
     def definir_capa(self, token: str, video_id: str, imagem: Path) -> None:

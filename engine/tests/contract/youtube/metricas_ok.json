@@ -1,0 +1,14 @@
+{
+  "kind": "youtubeAnalytics#resultTable",
+  "columnHeaders": [
+    {"name": "views", "columnType": "METRIC", "dataType": "NUMBER"},
+    {"name": "likes", "columnType": "METRIC", "dataType": "NUMBER"},
+    {"name": "comments", "columnType": "METRIC", "dataType": "NUMBER"},
+    {"name": "shares", "columnType": "METRIC", "dataType": "NUMBER"},
+    {"name": "averageViewDuration", "columnType": "METRIC", "dataType": "NUMBER"},
+    {"name": "averageViewPercentage", "columnType": "METRIC", "dataType": "NUMBER"},
+    {"name": "estimatedMinutesWatched", "columnType": "METRIC", "dataType": "NUMBER"},
+    {"name": "subscribersGained", "columnType": "METRIC", "dataType": "NUMBER"}
+  ],
+  "rows": [[1520, 88, 12, 7, 94.5, 41.2, 2398.0, 15]]
+}
