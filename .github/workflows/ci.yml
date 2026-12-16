@@ -31,7 +31,7 @@ jobs:
 
       # Os testes de importação geram e leem mídia sintética com ffmpeg e ffprobe (F2-2-T01).
       - name: Instalar FFmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg libegl1 libgles2 libgl1  # MediaPipe (F4-T02) precisa de EGL/GLES
 
       - name: Instalar dependências
         run: make install
