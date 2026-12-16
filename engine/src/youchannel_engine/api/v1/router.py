@@ -15,6 +15,7 @@ from youchannel_engine.api.v1 import (
     publicacoes,
     revisao,
     settings,
+    sugestoes_pico,
     videos,
 )
 from youchannel_engine.core.auth import require_session_token
@@ -30,4 +31,5 @@ api_router.include_router(settings.router)
 api_router.include_router(accounts.router)
 api_router.include_router(peaks.router)
 api_router.include_router(metricas.router)
+api_router.include_router(sugestoes_pico.router)
 api_router.include_router(publicacoes.router)

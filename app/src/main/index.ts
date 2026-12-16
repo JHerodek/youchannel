@@ -26,6 +26,7 @@ import {
   registerIpcHandlers,
   registerLogsHandlers,
   registerMetricsHandlers,
+  registerPeakSuggestionHandlers,
   registerPublicationHandlers,
 } from './ipc'
 import { EngineHttp } from './engine/http'
@@ -263,6 +264,10 @@ void app.whenReady().then(() => {
   registerQueueHandlers(ipcMain, {
     listar: () => motorPronto().listarJobs(),
     acao: (jobId, acao) => motorPronto().acaoNoJob(jobId, acao),
+  })
+  registerPeakSuggestionHandlers(ipcMain, {
+    listar: () => motorPronto().listarSugestoesPico(),
+    decidir: (id, aceitar) => motorPronto().decidirSugestaoPico(id, aceitar),
   })
   registerMetricsHandlers(ipcMain, {
     listar: () => motorPronto().listarMetricas(),

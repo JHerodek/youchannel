@@ -32,6 +32,9 @@ import {
   validaEtapasDoVideo,
   validaVideoDaRevisao,
   ColetaDeMetricas,
+  ListaDeSugestoesPico,
+  SugestaoDePico,
+  validaDecisaoDeSugestao,
   ListaDeMetricas,
 } from '../shared/ipc'
 
@@ -90,6 +93,23 @@ export interface MetricsHandlers {
 export function registerMetricsHandlers(ipc: IpcMainLike, handlers: MetricsHandlers): void {
   handleWithoutArguments(ipc, IPC_CHANNELS.listarMetricas, () => handlers.listar())
   handleWithoutArguments(ipc, IPC_CHANNELS.coletarMetricas, () => handlers.coletar())
+}
+
+export interface PeakSuggestionHandlers {
+  listar: () => Promise<ListaDeSugestoesPico>
+  decidir: (id: number, aceitar: boolean) => Promise<SugestaoDePico>
+}
+
+/** Sugestões de pico (RF-28): listar e decidir. Só lê e envia ao motor. */
+export function registerPeakSuggestionHandlers(
+  ipc: IpcMainLike,
+  handlers: PeakSuggestionHandlers,
+): void {
+  handleWithoutArguments(ipc, IPC_CHANNELS.listarSugestoesPico, () => handlers.listar())
+  ipc.handle(IPC_CHANNELS.decidirSugestaoPico, (_event, ...args) => {
+    const { id, aceitar } = validaDecisaoDeSugestao(args)
+    return handlers.decidir(id, aceitar)
+  })
 }
 
 export interface QueueHandlers {

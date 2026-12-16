@@ -32,6 +32,8 @@ function instalar(overrides: Partial<YouChannelApi> = {}) {
     listarJobs: vi.fn().mockResolvedValue({ items: [], total: 0 }),
     listarMetricas: vi.fn().mockResolvedValue({ ultimaColeta: null, items: [] }),
     coletarMetricas: vi.fn().mockResolvedValue({ jobId: 1 }),
+    listarSugestoesPico: vi.fn().mockResolvedValue({ items: [] }),
+    decidirSugestaoPico: vi.fn(),
     acaoNoJob: vi.fn(),
     ...overrides,
   } as unknown as YouChannelApi
