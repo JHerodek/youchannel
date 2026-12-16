@@ -48,7 +48,8 @@ test('fl01_do_video_a_publicacao: importa, gera metadados, agenda e publica no Y
     const opcao = seletor.locator('option', { hasText: `fl01-${nome.slice(5)}.mp4` })
     await expect(opcao).toHaveCount(1, { timeout: 60_000 })
     await seletor.selectOption((await opcao.getAttribute('value')) ?? '')
-    await expect(revisao.getByText(/^Aprovado/)).toBeVisible({ timeout: 120_000 })
+    // Sem a espera pelo rótulo "Aprovado": pela RF-21 o item vai a "concluído" logo após a
+    // publicação, e a Revisão não mostra esse estado. A checagem abaixo cobre o resultado.
 
     // A publicação chega à fila e termina como concluída.
     await expect
