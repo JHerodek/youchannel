@@ -44,6 +44,8 @@ import { TikTokOAuth, type FetchLikeTikTok } from './oauth/tiktok'
 import { GoogleOAuth, type FetchLike } from './oauth/google'
 import { Vault } from './vault/vault'
 import { TEXTOS_MAIN } from './textos'
+import { mensagemDoAviso, type AvisoDePublicacao } from './notifications/avisos'
+import { MonitorDePublicacoes } from './notifications/monitor'
 import { UpdaterController } from './updater/updater'
 import { buildSecureWebPreferences } from './window-options'
 import {
@@ -314,7 +316,24 @@ void app.whenReady().then(() => {
   createWindow()
   void startMotor(logs)
   iniciarAtualizacao(logs)
+  iniciarAvisosDePublicacoes(logs)
 })
+
+// Avisa no Windows quando uma publicação é concluída, falha de vez ou atrasa (RF-16).
+function iniciarAvisosDePublicacoes(logs: AppLog): void {
+  const monitor = new MonitorDePublicacoes({
+    listar: async () => (await motorPronto().listarPublicacoes()).items,
+    notificar: mostrarAvisoDePublicacao,
+    registrar: (mensagem) => logs.escrever('erro', mensagem),
+  })
+  monitor.iniciar()
+  app.on('will-quit', () => monitor.parar())
+}
+
+function mostrarAvisoDePublicacao(aviso: AvisoDePublicacao): void {
+  if (!Notification.isSupported()) return
+  new Notification(mensagemDoAviso(aviso)).show()
+}
 
 // Em desenvolvimento não há release para comparar: o auto-update só roda no app instalado.
 function iniciarAtualizacao(logs: AppLog): void {

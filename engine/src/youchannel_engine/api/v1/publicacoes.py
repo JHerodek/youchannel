@@ -7,6 +7,7 @@ Só mexe em publicação que ainda não saiu: enfileirada, publicando ou publica
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import PureWindowsPath
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
@@ -15,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from youchannel_engine.api.v1.deps import SessionDep
-from youchannel_engine.db.models import Account, Job, Publication, PublicationAttempt
+from youchannel_engine.db.models import Account, Item, Job, Publication, PublicationAttempt
 from youchannel_engine.scheduler.dispatch import KIND_PUBLICAR
 
 router = APIRouter(prefix="/publications", tags=["publicacoes"])
@@ -33,6 +34,7 @@ NetworkFiltro = Literal["youtube", "instagram", "tiktok"]
 class PublicacaoOut(BaseModel):
     id: int
     item_id: int
+    item_name: str
     account_id: int
     account_name: str
     network: str
@@ -73,9 +75,12 @@ class ReagendarIn(BaseModel):
 
 def _saida(session: Session, publicacao: Publication) -> PublicacaoOut:
     conta = session.get(Account, publicacao.account_id)
+    item = session.get(Item, publicacao.item_id)
     return PublicacaoOut(
         id=publicacao.id,
         item_id=publicacao.item_id,
+        # Caminho de origem do Windows; PureWindowsPath aceita também "/" no mesmo formato.
+        item_name=PureWindowsPath(item.source_path).name if item is not None else "",
         account_id=publicacao.account_id,
         account_name=conta.display_name if conta is not None else "",
         network=publicacao.network,

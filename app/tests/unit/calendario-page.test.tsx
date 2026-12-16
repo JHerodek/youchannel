@@ -16,6 +16,7 @@ const AGORA = new Date('2026-12-16T15:00:00Z')
 const agendada: PublicacaoResumo = {
   id: 7,
   itemId: 1,
+  itemName: 'video.mp4',
   accountId: 1,
   accountName: 'Conta de teste',
   network: 'youtube',
