@@ -35,6 +35,9 @@ function instalarApi(overrides: Partial<YouChannelApi> = {}): {
     conectarContaInstagram: vi.fn(),
     conectarContaTikTok: vi.fn(),
     desconectarConta: vi.fn().mockResolvedValue(undefined),
+    listarPublicacoes: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+    reagendarPublicacao: vi.fn(),
+    cancelarPublicacao: vi.fn(),
     buscarJob: vi.fn().mockResolvedValue({
       id: 1,
       kind: 'importar',
@@ -141,6 +144,9 @@ describe('RNF-03: caminhos de falha e desmontagem da tela do motor', () => {
       conectarContaInstagram: vi.fn(),
       conectarContaTikTok: vi.fn(),
       desconectarConta: vi.fn().mockResolvedValue(undefined),
+      listarPublicacoes: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+      reagendarPublicacao: vi.fn(),
+      cancelarPublicacao: vi.fn(),
       buscarJob: vi.fn().mockResolvedValue({
         id: 1,
         kind: 'importar',

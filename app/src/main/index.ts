@@ -25,6 +25,7 @@ import {
   registerAccountHandlers,
   registerIpcHandlers,
   registerLogsHandlers,
+  registerPublicationHandlers,
 } from './ipc'
 import { EngineHttp } from './engine/http'
 import { ContaYoutube } from './conta/contaYoutube'
@@ -292,6 +293,12 @@ void app.whenReady().then(() => {
       motorPronto().editarMetadados(videoId, rede, edicao),
     aprovar: (videoId, agendadoPara) => motorPronto().aprovarRevisao(videoId, agendadoPara),
     descartar: (videoId) => motorPronto().descartarRevisao(videoId),
+  })
+  registerPublicationHandlers(ipcMain, {
+    listar: () => motorPronto().listarPublicacoes(),
+    reagendar: (publicacaoId, agendadaPara) =>
+      motorPronto().reagendarPublicacao(publicacaoId, agendadaPara),
+    cancelar: (publicacaoId) => motorPronto().cancelarPublicacao(publicacaoId),
   })
   registerImportHandlers(ipcMain, {
     importar: (caminhos) => motorPronto().importar(caminhos),

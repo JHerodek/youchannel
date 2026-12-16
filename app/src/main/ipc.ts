@@ -8,8 +8,10 @@ import {
   IPC_CHANNELS,
   type JobResumo,
   type ListaDeJobs,
+  type ListaDePublicacoes,
   type ListaDeVideos,
   type MudancasDeConfiguracao,
+  type PublicacaoResumo,
   type RevisaoDoVideo,
   validaAcaoNaFila,
   validaAprovacao,
@@ -20,6 +22,8 @@ import {
   validaIdDeConta,
   validaJobId,
   validaMudancasDeConfiguracao,
+  validaIdDaPublicacao,
+  validaReagendamento,
   validaVideoDaRevisao,
 } from '../shared/ipc'
 
@@ -155,5 +159,23 @@ export function registerAccountHandlers(ipc: IpcMainLike, handlers: AccountHandl
   handleWithoutArguments(ipc, IPC_CHANNELS.conectarContaTikTok, () => handlers.conectarTikTok())
   ipc.handle(IPC_CHANNELS.desconectarConta, (_event, ...args) =>
     handlers.desconectar(validaIdDeConta(args)),
+  )
+}
+
+export interface PublicationHandlers {
+  listar: () => Promise<ListaDePublicacoes>
+  reagendar: (publicacaoId: number, agendadaPara: string) => Promise<PublicacaoResumo>
+  cancelar: (publicacaoId: number) => Promise<PublicacaoResumo>
+}
+
+/** Canais do Calendário e da Lista de publicações (RF-13). Só leem e enviam ao motor. */
+export function registerPublicationHandlers(ipc: IpcMainLike, handlers: PublicationHandlers): void {
+  handleWithoutArguments(ipc, IPC_CHANNELS.listarPublicacoes, () => handlers.listar())
+  ipc.handle(IPC_CHANNELS.reagendarPublicacao, (_event, ...args) => {
+    const { publicacaoId, agendadaPara } = validaReagendamento(args)
+    return handlers.reagendar(publicacaoId, agendadaPara)
+  })
+  ipc.handle(IPC_CHANNELS.cancelarPublicacao, (_event, ...args) =>
+    handlers.cancelar(validaIdDaPublicacao(args)),
   )
 }

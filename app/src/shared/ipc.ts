@@ -25,6 +25,9 @@ export const IPC_CHANNELS = {
   conectarContaInstagram: 'accounts:connect-instagram',
   conectarContaTikTok: 'accounts:connect-tiktok',
   desconectarConta: 'accounts:disconnect',
+  listarPublicacoes: 'publications:list',
+  reagendarPublicacao: 'publications:reschedule',
+  cancelarPublicacao: 'publications:cancel',
 } as const
 
 /** Item da biblioteca, como a tela Revisão o lista (RF-05). */
@@ -139,6 +142,23 @@ export interface ListaDeJobs {
 export const ACOES_DA_FILA = ['pausar', 'retomar', 'cancelar', 'repetir'] as const
 export type AcaoDaFila = (typeof ACOES_DA_FILA)[number]
 
+/** Publicação agendada, como a tela Calendário a mostra (RF-13). Datas em ISO com fuso (UTC). */
+export interface PublicacaoResumo {
+  id: number
+  itemId: number
+  accountId: number
+  network: string
+  state: string
+  scheduledFor: string | null
+  externalId: string | null
+  url: string | null
+}
+
+export interface ListaDePublicacoes {
+  items: PublicacaoResumo[]
+  total: number
+}
+
 // API exposta ao renderer pelo preload (contextBridge). Nada de Node aqui.
 export interface YouChannelApi {
   getVersion: () => Promise<AppVersionResult>
@@ -170,6 +190,9 @@ export interface YouChannelApi {
   conectarContaInstagram: () => Promise<ContaDaRede>
   conectarContaTikTok: () => Promise<ContaDaRede>
   desconectarConta: (id: number) => Promise<void>
+  listarPublicacoes: () => Promise<ListaDePublicacoes>
+  reagendarPublicacao: (publicacaoId: number, agendadaPara: string) => Promise<PublicacaoResumo>
+  cancelarPublicacao: (publicacaoId: number) => Promise<PublicacaoResumo>
 }
 
 /** Os canais de consulta não recebem argumentos; qualquer argumento é rejeitado no main. */
@@ -214,6 +237,28 @@ export function validaAcaoNaFila(args: readonly unknown[]): { jobId: number; aca
     throw new Error('ação de fila inválida')
   }
   return { jobId, acao: acao as AcaoDaFila }
+}
+
+/** Valida `publications:reschedule`: ID da publicação e data com fuso (RN-09). */
+export function validaReagendamento(args: readonly unknown[]): {
+  publicacaoId: number
+  agendadaPara: string
+} {
+  if (args.length !== 2) throw new Error('publications:reschedule espera o ID e a data')
+  const [publicacaoId, agendadaPara] = args
+  if (!idValido(publicacaoId)) throw new Error('ID de publicação inválido')
+  if (typeof agendadaPara !== 'string' || !REGEX_DATA_COM_FUSO.test(agendadaPara)) {
+    throw new Error('data de publicação sem fuso')
+  }
+  return { publicacaoId, agendadaPara }
+}
+
+/** Valida o ID da publicação em `publications:cancel`. */
+export function validaIdDaPublicacao(args: readonly unknown[]): number {
+  if (args.length !== 1) throw new Error('publications:cancel espera o ID da publicação')
+  const [publicacaoId] = args
+  if (!idValido(publicacaoId)) throw new Error('ID de publicação inválido')
+  return publicacaoId
 }
 
 const MAX_CAMPO_DE_METADADO = 500

@@ -38,7 +38,11 @@ from youchannel_engine.pipeline.transcribe.modelo import (
 )
 from youchannel_engine.pipeline.transcribe.types import Transcriber, TranscriptResult
 from youchannel_engine.pipeline.transcribe.whisper import MODELS_DIRNAME, make_whisper_transcriber
-from youchannel_engine.publishers.falso import PublicadorFalso, preparar_derivado_de_teste
+from youchannel_engine.publishers.falso import (
+    PublicadorFalso,
+    preparar_derivado_de_teste,
+    semear_publicacao_de_teste,
+)
 from youchannel_engine.scheduler.dispatch import (
     KIND_PUBLICAR,
     criar_handler_publicacao,
@@ -148,6 +152,9 @@ def create_app(settings: Settings, handlers: Mapping[str, Handler] | None = None
         fila.recover_interrupted()
         pool = WorkerPool(fila, tipos)
         pool.start()
+        if settings.fake_pipeline:
+            # Publicação de teste para o e2e do Calendário (F3-3-T03); fora do modo de teste não há.
+            semear_publicacao_de_teste(engine, datetime.now(UTC))
         # O agendador só roda no modo de teste até a F3-3: sem ele, publicações não chegam à fila.
         tique = (
             asyncio.create_task(_tique_do_agendador(engine, fila))
