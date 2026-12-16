@@ -1,0 +1,8 @@
+# Serviço de callback OAuth (RN-15). Segredos (META_APP_SECRET, TIKTOK_CLIENT_SECRET)
+# nunca ficam aqui: são secrets do Worker, gravados pelo CI a partir dos segredos do GitHub.
+name = "youchannel-oauth-callback"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+# Sem bindings de armazenamento (KV, D1, R2, Durable Objects): o serviço não grava nada (RN-15).

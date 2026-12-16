@@ -46,3 +46,6 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+# Serviço de callback OAuth (services/oauth-callback): cobertura e cache do Wrangler.
+services/oauth-callback/coverage/
+services/oauth-callback/.wrangler/

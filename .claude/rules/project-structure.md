@@ -19,7 +19,8 @@ Padrão: convenção oficial de cada stack (layout do electron-vite no app; paco
 │   │   └── shared/             tipos e contratos IPC usados por main, preload e renderer
 │   ├── resources/              ícones; binários empacotados (ffmpeg) ficam fora do git, baixados no build
 │   └── tests/                  unit (Vitest) e e2e/ (Playwright + Electron)
-└── engine/                     motor Python (uv)
+├── engine/                     motor Python (uv)
+└── services/oauth-callback/    callback OAuth em Cloudflare Workers (pnpm, RN-15): só troca o código e devolve ao 127.0.0.1; sem armazenamento
     ├── pyproject.toml
     ├── alembic.ini
     ├── migrations/             migrações Alembic (sempre com downgrade)
