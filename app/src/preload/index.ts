@@ -11,7 +11,9 @@ import {
   type JobResumo,
   type EdicaoDeMetadados,
   type ListaDeJobs,
+  type ListaDePublicacoes,
   type ListaDeVideos,
+  type PublicacaoResumo,
   type RevisaoDoVideo,
   type YouChannelApi,
 } from '../shared/ipc'
@@ -60,6 +62,12 @@ const api: YouChannelApi = {
     ipcRenderer.invoke(IPC_CHANNELS.conectarContaTikTok),
   desconectarConta: (id: number): Promise<void> =>
     ipcRenderer.invoke(IPC_CHANNELS.desconectarConta, id),
+  listarPublicacoes: (): Promise<ListaDePublicacoes> =>
+    ipcRenderer.invoke(IPC_CHANNELS.listarPublicacoes),
+  reagendarPublicacao: (publicacaoId: number, agendadaPara: string): Promise<PublicacaoResumo> =>
+    ipcRenderer.invoke(IPC_CHANNELS.reagendarPublicacao, publicacaoId, agendadaPara),
+  cancelarPublicacao: (publicacaoId: number): Promise<PublicacaoResumo> =>
+    ipcRenderer.invoke(IPC_CHANNELS.cancelarPublicacao, publicacaoId),
   // webUtils lê o caminho real do arquivo arrastado; o File do navegador não o expõe mais.
   caminhoDoArquivo: (arquivo: File): string => webUtils.getPathForFile(arquivo),
   onEngineStatusChanged: (listener) => {

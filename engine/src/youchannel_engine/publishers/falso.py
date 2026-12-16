@@ -6,13 +6,13 @@ Sem rede e sem conta real: só existem para o e2e de publicação com a janela f
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
-from youchannel_engine.db.models import Derivative, Item, Publication
+from youchannel_engine.db.models import Account, Derivative, Item, Publication
 from youchannel_engine.publishers.base import (
     EstadoPublicacao,
     PedidoPublicacao,
@@ -69,4 +69,41 @@ def preparar_derivado_de_teste(engine: Engine, item_id: int) -> None:
         for publicacao in pendentes:
             publicacao.derivative_id = derivado.id
             publicacao.updated_at = datetime.now(UTC)
+        session.commit()
+
+
+def semear_publicacao_de_teste(engine: Engine, agora: datetime) -> None:
+    """Cria uma publicação agendada para 3 dias depois, se o banco não tiver nenhuma.
+
+    Só no modo de teste (F3-3-T03, e2e do Calendário): sem criação real de publicação até as
+    aprovações entrarem. A data distante impede o agendador de disparar durante o teste.
+    """
+    with Session(engine) as session:
+        if session.scalar(select(Publication.id).limit(1)) is not None:
+            return
+        item = Item(
+            source_path="teste-agendado.mp4",
+            file_hash="teste-agendado",
+            state="importado",
+            created_at=agora,
+        )
+        conta = Account(
+            network="youtube",
+            display_name="Conta da semente do calendário",
+            external_id="semente-do-calendario",
+            state="conectada",
+        )
+        session.add_all([item, conta])
+        session.flush()
+        session.add(
+            Publication(
+                item_id=item.id,
+                account_id=conta.id,
+                network="youtube",
+                state="agendado",
+                scheduled_for=agora + timedelta(days=3),
+                created_at=agora,
+                updated_at=agora,
+            )
+        )
         session.commit()

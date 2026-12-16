@@ -4,7 +4,16 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends
 
-from youchannel_engine.api.v1 import accounts, health, jobs, peaks, revisao, settings, videos
+from youchannel_engine.api.v1 import (
+    accounts,
+    health,
+    jobs,
+    peaks,
+    publicacoes,
+    revisao,
+    settings,
+    videos,
+)
 from youchannel_engine.core.auth import require_session_token
 
 api_router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_session_token)])
@@ -15,3 +24,4 @@ api_router.include_router(jobs.router)
 api_router.include_router(settings.router)
 api_router.include_router(accounts.router)
 api_router.include_router(peaks.router)
+api_router.include_router(publicacoes.router)

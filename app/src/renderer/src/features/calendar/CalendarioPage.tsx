@@ -1,0 +1,270 @@
+import { useEffect, useState } from 'react'
+import type { PublicacaoResumo } from '../../../../shared/ipc'
+import { TEXTOS } from '../../lib/strings'
+import {
+  agruparPorDia,
+  chaveDoDia,
+  type DataCivil,
+  deslocaAncora,
+  filtrar,
+  type FiltrosDaLista,
+  gradeDoCalendario,
+  horarioLocal,
+  type ModoDoCalendario,
+  podeCancelar,
+  podeReagendar,
+  reagendaParaDia,
+  rotuloDaRede,
+  rotuloDoEstadoDaPublicacao,
+} from './calendarioLogica'
+
+const FUSO_PADRAO = 'America/Sao_Paulo'
+const INTERVALO_DE_NOVA_TENTATIVA_MS = 1000
+const MODOS: ModoDoCalendario[] = ['semana', 'mes', 'lista']
+
+/** Calendário (semana e mês) e Lista de publicações, com reagendar e cancelar (RF-13). */
+export function CalendarioPage() {
+  const [publicacoes, setPublicacoes] = useState<PublicacaoResumo[] | null>(null)
+  const [fuso, setFuso] = useState(FUSO_PADRAO)
+  const [ancora, setAncora] = useState<DataCivil | null>(null)
+  const [modo, setModo] = useState<ModoDoCalendario>('semana')
+  const [filtros, setFiltros] = useState<FiltrosDaLista>({ rede: '', estado: '' })
+  const [arrastando, setArrastando] = useState<number | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+
+  useEffect(() => {
+    // O motor pode não estar pronto na primeira carga: tenta de novo, como a tela Fila (RF-13).
+    let ativo = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const carregar = async (): Promise<void> => {
+      try {
+        const [configuracoes, lista] = await Promise.all([
+          window.youchannel.lerConfiguracoes(),
+          window.youchannel.listarPublicacoes(),
+        ])
+        if (!ativo) return
+        const fusoLido = configuracoes.values.timezone || FUSO_PADRAO
+        setFuso(fusoLido)
+        setAncora((atual) => atual ?? chaveDoDia(new Date(), fusoLido))
+        setPublicacoes(lista.items)
+        setErro(null)
+      } catch {
+        if (!ativo) return
+        setErro(TEXTOS.calendario.erroLista)
+        timer = setTimeout(() => void carregar(), INTERVALO_DE_NOVA_TENTATIVA_MS)
+      }
+    }
+    void carregar()
+    return () => {
+      ativo = false
+      clearTimeout(timer)
+    }
+  }, [])
+
+  async function mover(publicacao: PublicacaoResumo, dia: DataCivil): Promise<void> {
+    if (!podeReagendar(publicacao.state)) return
+    try {
+      const nova = reagendaParaDia(publicacao, dia, fuso)
+      const atualizada = await window.youchannel.reagendarPublicacao(publicacao.id, nova)
+      setPublicacoes(
+        (atual) => atual?.map((p) => (p.id === atualizada.id ? atualizada : p)) ?? null,
+      )
+      setErro(null)
+    } catch {
+      setErro(TEXTOS.calendario.erroAcao)
+    }
+  }
+
+  async function cancelar(publicacao: PublicacaoResumo): Promise<void> {
+    try {
+      const atualizada = await window.youchannel.cancelarPublicacao(publicacao.id)
+      setPublicacoes(
+        (atual) => atual?.map((p) => (p.id === atualizada.id ? atualizada : p)) ?? null,
+      )
+      setErro(null)
+    } catch {
+      setErro(TEXTOS.calendario.erroAcao)
+    }
+  }
+
+  function soltarEm(dia: DataCivil): void {
+    const publicacao = publicacoes?.find((p) => p.id === arrastando)
+    setArrastando(null)
+    if (!publicacao || publicacao.scheduledFor === null) return
+    if (chaveDoDia(new Date(publicacao.scheduledFor), fuso) === dia) return
+    void mover(publicacao, dia)
+  }
+
+  if (publicacoes === null || ancora === null) {
+    return (
+      <section aria-labelledby="titulo-calendario" className="w-full max-w-3xl space-y-4">
+        <h2 id="titulo-calendario" className="text-xl font-semibold">
+          {TEXTOS.calendario.titulo}
+        </h2>
+        {erro && <p role="alert">{erro}</p>}
+      </section>
+    )
+  }
+
+  const porDia = agruparPorDia(publicacoes, fuso)
+  const visiveis = filtrar(publicacoes, filtros)
+
+  return (
+    <section aria-labelledby="titulo-calendario" className="w-full max-w-4xl space-y-4">
+      <h2 id="titulo-calendario" className="text-xl font-semibold">
+        {TEXTOS.calendario.titulo}
+      </h2>
+      <div className="flex flex-wrap items-center gap-2">
+        {MODOS.map((m) => (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={modo === m}
+            onClick={() => setModo(m)}
+            className="rounded border border-neutral-300 px-3 py-1 text-sm aria-pressed:bg-neutral-200"
+          >
+            {TEXTOS.calendario[m]}
+          </button>
+        ))}
+      </div>
+      {erro && <p role="alert">{erro}</p>}
+
+      {modo === 'lista' ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-3">
+            <label className="text-sm">
+              {TEXTOS.calendario.filtroRede}{' '}
+              <select
+                value={filtros.rede}
+                onChange={(e) => setFiltros({ ...filtros, rede: e.target.value })}
+                className="rounded border border-neutral-300 px-2 py-1"
+              >
+                <option value="">{TEXTOS.calendario.todas}</option>
+                {Object.keys(TEXTOS.calendario.redes).map((rede) => (
+                  <option key={rede} value={rede}>
+                    {rotuloDaRede(rede)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm">
+              {TEXTOS.calendario.filtroEstado}{' '}
+              <select
+                value={filtros.estado}
+                onChange={(e) => setFiltros({ ...filtros, estado: e.target.value })}
+                className="rounded border border-neutral-300 px-2 py-1"
+              >
+                <option value="">{TEXTOS.calendario.todas}</option>
+                {Object.keys(TEXTOS.calendario.estados).map((estado) => (
+                  <option key={estado} value={estado}>
+                    {rotuloDoEstadoDaPublicacao(estado)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {visiveis.length === 0 && (
+            <p>
+              {publicacoes.length === 0 ? TEXTOS.calendario.vazio : TEXTOS.calendario.vazioFiltro}
+            </p>
+          )}
+          <ul className="space-y-2">
+            {visiveis.map((p) => (
+              <li
+                key={p.id}
+                className="flex flex-wrap items-center gap-2 rounded border border-neutral-400 p-2 text-sm"
+              >
+                <span className="font-medium">{rotuloDaRede(p.network)}</span>
+                <span>
+                  {p.scheduledFor === null
+                    ? '—'
+                    : `${chaveDoDia(new Date(p.scheduledFor), fuso)} ${horarioLocal(p.scheduledFor, fuso)}`}
+                </span>
+                <span>{rotuloDoEstadoDaPublicacao(p.state)}</span>
+                {podeCancelar(p.state) && (
+                  <button
+                    type="button"
+                    onClick={() => void cancelar(p)}
+                    className="ml-auto rounded border border-neutral-300 px-2 py-0.5"
+                  >
+                    {TEXTOS.calendario.cancelar}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAncora(deslocaAncora(modo, ancora, -1))}
+              className="rounded border border-neutral-300 px-2 py-1 text-sm"
+            >
+              {TEXTOS.calendario.anterior}
+            </button>
+            <button
+              type="button"
+              onClick={() => setAncora(chaveDoDia(new Date(), fuso))}
+              className="rounded border border-neutral-300 px-2 py-1 text-sm"
+            >
+              {TEXTOS.calendario.hoje}
+            </button>
+            <button
+              type="button"
+              onClick={() => setAncora(deslocaAncora(modo, ancora, 1))}
+              className="rounded border border-neutral-300 px-2 py-1 text-sm"
+            >
+              {TEXTOS.calendario.proximo}
+            </button>
+          </div>
+          <div className={modo === 'semana' ? 'grid grid-cols-7 gap-2' : 'grid grid-cols-7 gap-1'}>
+            {gradeDoCalendario(modo, ancora).map((dia) => (
+              <div
+                key={dia}
+                data-dia={dia}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  soltarEm(dia)
+                }}
+                className="min-h-24 space-y-1 rounded border border-neutral-300 p-1"
+              >
+                <p className="text-xs font-medium text-neutral-500">{dia.slice(8)}</p>
+                <ul className="space-y-1">
+                  {(porDia.get(dia) ?? []).map((p) => (
+                    <li
+                      key={p.id}
+                      draggable={podeReagendar(p.state)}
+                      onDragStart={() => setArrastando(p.id)}
+                      className="space-y-1 rounded bg-neutral-100 p-1 text-xs"
+                    >
+                      <p>
+                        {horarioLocal(p.scheduledFor ?? '', fuso)} · {rotuloDaRede(p.network)} ·{' '}
+                        {rotuloDoEstadoDaPublicacao(p.state)}
+                      </p>
+                      <label className="block">
+                        <span className="sr-only">{TEXTOS.calendario.novaData}</span>
+                        <input
+                          type="date"
+                          aria-label={TEXTOS.calendario.novaData}
+                          value={dia}
+                          disabled={!podeReagendar(p.state)}
+                          onChange={(e) => {
+                            if (e.target.value) void mover(p, e.target.value)
+                          }}
+                          className="w-full rounded border border-neutral-300 px-1"
+                        />
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}

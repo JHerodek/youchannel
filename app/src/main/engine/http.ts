@@ -8,6 +8,8 @@ import type {
   MudancasDeConfiguracao,
   ImportacaoAceita,
   JobResumo,
+  ListaDePublicacoes,
+  PublicacaoResumo,
   ListaDeJobs,
   ListaDeVideos,
   ResultadoDeImportacao,
@@ -78,6 +80,26 @@ export class EngineHttp {
   async listarJobs(limite = 200): Promise<ListaDeJobs> {
     const dados = (await this.pedir('GET', `/api/v1/jobs?limit=${limite}`)) as ListaJobsJson
     return { items: dados.items.map(paraJob), total: dados.total }
+  }
+
+  async listarPublicacoes(): Promise<ListaDePublicacoes> {
+    const dados = (await this.pedir('GET', '/api/v1/publications')) as {
+      items: PublicacaoJson[]
+      total: number
+    }
+    return { items: dados.items.map(paraPublicacao), total: dados.total }
+  }
+
+  async reagendarPublicacao(publicacaoId: number, agendadaPara: string): Promise<PublicacaoResumo> {
+    const dados = await this.pedir('POST', `/api/v1/publications/${publicacaoId}/reagendar`, {
+      scheduled_for: agendadaPara,
+    })
+    return paraPublicacao(dados as PublicacaoJson)
+  }
+
+  async cancelarPublicacao(publicacaoId: number): Promise<PublicacaoResumo> {
+    const dados = await this.pedir('POST', `/api/v1/publications/${publicacaoId}/cancelar`)
+    return paraPublicacao(dados as PublicacaoJson)
   }
 
   async acaoNoJob(jobId: number, acao: AcaoDaFila): Promise<JobResumo> {
@@ -200,6 +222,30 @@ export class EngineHttp {
     // 204 não tem corpo.
     if (resposta.status === 204) return undefined
     return resposta.json()
+  }
+}
+
+interface PublicacaoJson {
+  id: number
+  item_id: number
+  account_id: number
+  network: string
+  state: string
+  scheduled_for: string | null
+  external_id: string | null
+  url: string | null
+}
+
+function paraPublicacao(publicacao: PublicacaoJson): PublicacaoResumo {
+  return {
+    id: publicacao.id,
+    itemId: publicacao.item_id,
+    accountId: publicacao.account_id,
+    network: publicacao.network,
+    state: publicacao.state,
+    scheduledFor: publicacao.scheduled_for,
+    externalId: publicacao.external_id,
+    url: publicacao.url,
   }
 }
 
