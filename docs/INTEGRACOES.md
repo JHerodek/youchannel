@@ -397,3 +397,61 @@ Fontes lidas em 2026-12-16 (páginas oficiais, sem cópia local):
 | Intervalo do ciclo | 5 min | decisão do usuário |
 | Classificação do escopo | não conferida (G7) | Console do Google Cloud |
 
+
+## Comentários: APIs oficiais de leitura (F6-2-T01, EF-Q35, EF-Q36, RF-32, RN-12)
+
+Pesquisa feita em 2026-12-16 nas páginas oficiais abaixo. Trechos entre aspas são do texto da página.
+
+### YouTube: `commentThreads.list` (EF-Q35)
+
+Fonte: https://developers.google.com/youtube/v3/docs/commentThreads/list e https://developers.google.com/youtube/v3/determine_quota_cost
+
+| Item | O que a doc diz |
+|------|-----------------|
+| Escopo OAuth | `https://www.googleapis.com/auth/youtube.force-ssl`, único escopo listado na página ("Requires the following OAuth scope"). |
+| Custo de quota | 1 unidade por chamada (tabela de custo: "commentThreads | list | 1"). Cota diária padrão de 10.000 unidades. |
+| Comentários de todos os vídeos do canal | `allThreadsRelatedToChannelId`: "Returns comment threads for all videos associated with the specified channel ID." Uma chamada por canal, paginada. |
+| Paginação | `pageToken` e `maxResults` de 1 a 100 (padrão 20). |
+| Ordem | `order=time` (padrão) ou `relevance`. `relevance` não é aceito com `allThreadsRelatedToChannelId`. |
+| Só os novos | A página não tem parâmetro de data ou de "desde". Não confirmado: filtro por tempo. Caminho previsto: `order=time`, paginar do mais novo e parar ao encontrar um ID já guardado. |
+| Comentários não publicados | `moderationStatus=heldForReview` exige OAuth. |
+| Restrição | Threads de posts ficam de fora. A página informa que `commentThreads.list` está em piloto para comentários de posts, com GA previsto para 2027. Não usamos posts. |
+
+Decisão EF-Q35: o escopo é `youtube.force-ssl`, separado do escopo de upload. Custo baixo (1 unidade por página). O job de F6-2-T02 usa `allThreadsRelatedToChannelId` com `order=time`, uma página após outra, parando no primeiro comentário já guardado, e para no erro de quota (RN-20).
+
+### Instagram: comentários da mídia (EF-Q36)
+
+Fontes: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-media/comments e https://developers.facebook.com/docs/instagram-platform/comment-moderation
+
+| Item | O que a doc diz |
+|------|-----------------|
+| Endpoint | `GET /<IG_MEDIA_ID>/comments`: "Returns a list of IG Comments on an IG Media object." |
+| Permissões (login pelo Facebook) | `instagram_basic` e `instagram_manage_comments`; o guia de moderação também cita `pages_read_engagement`. |
+| Permissões (login pelo Instagram) | `instagram_business_basic` e `instagram_business_manage_comments`. |
+| Quem gera o token | "An access token from a User who created the IG Media object." O token precisa ser do criador da mídia. |
+| Respostas | Excluídas por padrão: "Replies to comments are not included unless you use field expansion." Vêm pelo campo `replies` ou pelo edge `/<IG_COMMENT_ID>/replies`. |
+| Paginação | Não confirmada para `/comments` (a página não documenta cursor). |
+| Só os novos | Não há filtro por data: "Comments cannot be filtered by timestamp." Ordem: "reverse chronological order by default", máximo de 50 comentários por consulta. |
+| Limite e polling | "Meta strongly recommends using webhooks to prevent rate limiting." Campos de webhook: `comments` e `live_comments`. Número de limite não confirmado. |
+| Comentários de outros usuários | Não declarado de forma explícita. Implícito pelo endpoint e pelo webhook, não confirmado. |
+
+Decisão EF-Q36: **existe API oficial de leitura para os comentários dos próprios vídeos (Instagram)**. Pela regra da tarefa, isso pede `/especificar mudanca` antes de incluir a rede no código. Não há código de Instagram nesta tarefa. Pendência registrada no plano.
+
+### TikTok: comentários (EF-Q36)
+
+Fontes: https://developers.tiktok.com/doc/research-api-specs-query-video-comments , https://developers.tiktok.com/doc/about-research-api , https://developers.tiktok.com/doc/content-posting-api-get-started , https://developers.tiktok.com/doc/display-api-overview , https://developers.tiktok.com/doc/tiktok-api-scopes
+
+| Item | O que a doc diz |
+|------|-----------------|
+| Endpoint de comentários | Só na Research API: `POST https://open.tiktokapis.com/v2/research/video/comment/list/`, escopo `research.data.basic`. |
+| Quem pode usar | "allow independent and academic researchers who conduct research on a non-for-profit basis to access certain data." Exige aplicação aprovada. |
+| Content Posting API / Login Kit / Display API | Sem leitura de comentários. A Display API tem só `video.list` e `user.info.basic`. |
+| Escopo de comentários fora da Research API | Nenhum encontrado na lista de escopos. |
+
+Decisão EF-Q36 (TikTok): **sem API oficial de leitura de comentários para o criador**. O único endpoint é de pesquisa, com aprovação. TikTok fica fora da coleta, como previsto na EF (sem API, só YouTube). Não confirmado: uma página não checada (Content Posting API reference, FAQ da Research API) pode citar algo a mais.
+
+### Resumo para F6-2-T02 e F6-2-T03
+
+- YouTube: coleta incremental com `commentThreads.list` (`allThreadsRelatedToChannelId`, `order=time`), 1 unidade por página, escopo `youtube.force-ssl`.
+- Instagram: possível, mas exige `/especificar mudanca` (RF incluindo Instagram) e revisão de permissões de Meta. Fora do escopo de F6-2-T02.
+- TikTok: fora. Sem endpoint para o criador.

@@ -393,6 +393,8 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 | 2026-12-16 | F5-T07 | Qual critério faz uma sugestão aparecer, já que o RF-28 cita 48 h e o motor guarda métricas por janela? | Média do horário contra a média do canal: pelo menos 3 publicações e média ≥ 2× a do canal (Recomendado, escolha do usuário). Usa só dados já gravados, sem job novo |
 | 2026-12-16 | F5-T07 | O que acontece ao aceitar uma sugestão? | Grava a hora em `peak_hours` pelo `gravar_janelas` (Recomendado, escolha do usuário); recusar só marca a sugestão |
 | 2026-12-16 | F5-T04 | Em nome de quem o LinkedIn publica? | Perfil pessoal, com `w_member_social` (Recomendado, escolha do usuário). Página de empresa fica para depois, com `w_organization_social` e a escolha da página na conexão |
+| 2026-12-16 | F6-2-T01 | EF-Q35: qual escopo e quota para listar comentários de todos os vídeos do canal? | Decisão da pesquisa, sem pergunta ao usuário: escopo `youtube.force-ssl`, 1 unidade por página, `allThreadsRelatedToChannelId` com `order=time` (detalhes em `docs/INTEGRACOES.md`) |
+| 2026-12-16 | F6-2-T01 | EF-Q36: Instagram e TikTok têm API oficial para ler comentários dos próprios vídeos? | Decisão da pesquisa, sem pergunta ao usuário: Instagram tem API (`/{media-id}/comments`), pede `/especificar mudanca`; TikTok não tem endpoint para o criador (só Research API com aprovação), fica fora |
 
 ## 13. Estratégia de testes
 - **Unidade:** pytest (engine) e Vitest (app), cobertura mínima 80% em cada parte, exigida no `make test` e no CI.
@@ -495,6 +497,7 @@ Sem prazo fixo definido pelo usuário.
 - F5-T07: o horário da sugestão é o `scheduled_for` da publicação, não o momento real da publicação. Trocar só se a Fase 6 pedir.
 - F5-T07: a média usa a última coleta de cada publicação (janela de 30 dias), não a medição em 48 h do RF-28; medir em 48 h exige coleta própria e fica para depois.
 - F5-T07: as sugestões são recalculadas quando o app lista (`GET /api/v1/sugestoes-pico`), sem job diário, pelo mesmo motivo da pendência de F5-T05b.
+- F6-2-T01: Instagram tem API oficial de leitura de comentários dos próprios vídeos (EF-Q36). Antes de incluir a rede na coleta, rodar `/especificar mudanca` (RF-32). Sem essa mudança, a coleta segue só com YouTube. Detalhes em `docs/INTEGRACOES.md`.
 - F6-1-T01: a classificação de `calendar.app.created` (sensível ou não) não foi conferida; a página de escopos só mostra o indicador no Console. Conferir antes de F6-1-T05 (G7 em `APROVACOES-REDES.md`).
 - F5-T05: escopo OAuth da coleta em conflito na doc lida: `reports` pede `https://www.googleapis.com/auth/youtube.readonly` no aviso da página, e a página de autenticação diz que `yt-analytics.readonly` concede o `reports.query`. Decidir na conexão de conta do YouTube (pedir os dois, se a conta de teste confirmar).
 - F5-T05: a dimensão `video` foi confirmada só em resumo da página de relatórios de "Top videos"; o adaptador usa o filtro `video==ID`, que está na doc literalmente. Sem atraso de dados, fuso e cota confirmados.
