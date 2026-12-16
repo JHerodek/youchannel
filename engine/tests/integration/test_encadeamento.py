@@ -128,6 +128,7 @@ def test_modo_de_teste_registra_metadados(engine: Engine, tmp_path: Path) -> Non
         "metadados",
         "baixar_modelo",
         "publicar",
+        "coletar_metricas",
     }
 
 

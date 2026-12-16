@@ -10,6 +10,7 @@ import { ReviewPage } from './features/review/ReviewPage'
 import { SettingsPage } from './features/settings/SettingsPage'
 import { ContasPanel } from './features/accounts/ContasPanel'
 import { CalendarioPage } from './features/calendar/CalendarioPage'
+import { MetricsPage } from './features/metrics/MetricsPage'
 
 const TEXTO_DO_MOTOR: Record<EngineStatus['state'], string> = {
   starting: TEXTOS.motorIniciando,
@@ -84,6 +85,7 @@ export function App() {
       <QueuePage />
       <ReviewPage />
       <CalendarioPage />
+      <MetricsPage />
       <ContasPanel />
       <SettingsPage />
     </main>

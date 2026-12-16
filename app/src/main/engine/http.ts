@@ -19,6 +19,8 @@ import type {
   MudancasDeEtapas,
   RevisaoDoVideo,
   VideoResumo,
+  ColetaDeMetricas,
+  ListaDeMetricas,
 } from '../../shared/ipc'
 
 /** Verbo da rota do motor para cada ação da fila (`/api/v1/jobs/{id}/{verbo}`). */
@@ -58,6 +60,21 @@ interface JobJson {
   result: { imported?: number; ignored?: { path: string; reason: string }[] } | null
 }
 
+interface MetricaJson {
+  publicacao_id: number
+  video_id: string
+  titulo: string | null
+  inicio: string
+  fim: string
+  coletado_em: string
+  valores: Record<string, number>
+}
+
+interface ListaMetricasJson {
+  ultima_coleta: string | null
+  itens: MetricaJson[]
+}
+
 interface ListaJobsJson {
   items: JobJson[]
   total: number
@@ -79,6 +96,27 @@ export class EngineHttp {
 
   async buscarJob(jobId: number): Promise<JobResumo> {
     return paraJob((await this.pedir('GET', `/api/v1/jobs/${jobId}`)) as JobJson)
+  }
+
+  async listarMetricas(): Promise<ListaDeMetricas> {
+    const dados = (await this.pedir('GET', '/api/v1/metricas')) as ListaMetricasJson
+    return {
+      ultimaColeta: dados.ultima_coleta,
+      items: dados.itens.map((item) => ({
+        publicacaoId: item.publicacao_id,
+        videoId: item.video_id,
+        titulo: item.titulo,
+        inicio: item.inicio,
+        fim: item.fim,
+        coletadoEm: item.coletado_em,
+        valores: item.valores,
+      })),
+    }
+  }
+
+  async coletarMetricas(): Promise<ColetaDeMetricas> {
+    const dados = (await this.pedir('POST', '/api/v1/metricas/coleta')) as { job_id: number }
+    return { jobId: dados.job_id }
   }
 
   async listarJobs(limite = 200): Promise<ListaDeJobs> {

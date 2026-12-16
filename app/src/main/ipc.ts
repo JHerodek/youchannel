@@ -31,6 +31,8 @@ import {
   validaEscolhaDeMiniatura,
   validaEtapasDoVideo,
   validaVideoDaRevisao,
+  ColetaDeMetricas,
+  ListaDeMetricas,
 } from '../shared/ipc'
 
 // Subconjunto de ipcMain usado aqui; permite testar sem o Electron.
@@ -77,6 +79,17 @@ export function registerImportHandlers(ipc: IpcMainLike, handlers: ImportHandler
     if (!hasNoArguments(args)) throw new Error('videos:choose-items não recebe argumentos')
     return handlers.escolherItens()
   })
+}
+
+/** Canais da tela Métricas (RF-26): ler a última coleta e pedir uma nova. */
+export interface MetricsHandlers {
+  listar: () => Promise<ListaDeMetricas>
+  coletar: () => Promise<ColetaDeMetricas>
+}
+
+export function registerMetricsHandlers(ipc: IpcMainLike, handlers: MetricsHandlers): void {
+  handleWithoutArguments(ipc, IPC_CHANNELS.listarMetricas, () => handlers.listar())
+  handleWithoutArguments(ipc, IPC_CHANNELS.coletarMetricas, () => handlers.coletar())
 }
 
 export interface QueueHandlers {

@@ -32,6 +32,7 @@ from youchannel_engine.jobs.chain import (
     depois_do_reenquadramento,
 )
 from youchannel_engine.jobs.errors import TemporaryJobError
+from youchannel_engine.jobs.metricas import KIND_COLETAR_METRICAS, criar_handler_coletar_metricas
 from youchannel_engine.jobs.queue import JobQueue
 from youchannel_engine.jobs.worker import Handler, JobContext, WorkerPool
 from youchannel_engine.pipeline.automatico import aplica_modo_automatico
@@ -57,6 +58,7 @@ from youchannel_engine.pipeline.transcribe.types import Transcriber, TranscriptR
 from youchannel_engine.pipeline.transcribe.whisper import MODELS_DIRNAME, make_whisper_transcriber
 from youchannel_engine.publishers.falso import (
     REDES_DE_TESTE,
+    ColetorFalsoDeMetricas,
     PublicadorFalso,
     preparar_derivado_de_teste,
     semear_publicacao_de_teste,
@@ -164,6 +166,11 @@ def handlers_do_pipeline(
     tipos[KIND_QUADROS] = criar_handler_thumbnails(
         engine, settings.data_dir / DERIVADOS_DIRNAME, ffmpeg=settings.ffmpeg
     )
+    if settings.fake_pipeline:
+        # Métricas de teste, sem rede (RF-26): o job de coleta usa o coletor falso.
+        tipos[KIND_COLETAR_METRICAS] = criar_handler_coletar_metricas(
+            engine, ColetorFalsoDeMetricas(), lambda _rede: "token-de-teste"
+        )
     if settings.fake_pipeline:
         # Sem rede: o publicador falso aceita o envio (F2-4-T06b, só no modo de teste).
         tipos[KIND_PUBLICAR] = criar_handler_publicacao(

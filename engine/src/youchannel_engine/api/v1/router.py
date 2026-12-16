@@ -9,6 +9,7 @@ from youchannel_engine.api.v1 import (
     etapas,
     health,
     jobs,
+    metricas,
     miniaturas,
     peaks,
     publicacoes,
@@ -28,4 +29,5 @@ api_router.include_router(jobs.router)
 api_router.include_router(settings.router)
 api_router.include_router(accounts.router)
 api_router.include_router(peaks.router)
+api_router.include_router(metricas.router)
 api_router.include_router(publicacoes.router)

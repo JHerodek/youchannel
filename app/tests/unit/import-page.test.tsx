@@ -30,6 +30,8 @@ function instalar(overrides: Partial<YouChannelApi> = {}) {
     buscarJob: vi.fn().mockResolvedValue(job({})),
     caminhoDoArquivo: vi.fn((arquivo: File) => `/videos/${arquivo.name}`),
     listarJobs: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+    listarMetricas: vi.fn().mockResolvedValue({ ultimaColeta: null, items: [] }),
+    coletarMetricas: vi.fn().mockResolvedValue({ jobId: 1 }),
     acaoNoJob: vi.fn(),
     ...overrides,
   } as unknown as YouChannelApi

@@ -33,6 +33,8 @@ export const IPC_CHANNELS = {
   reagendarPublicacao: 'publications:reschedule',
   cancelarPublicacao: 'publications:cancel',
   buscarPublicacao: 'publications:get',
+  listarMetricas: 'metrics:list',
+  coletarMetricas: 'metrics:collect',
 } as const
 
 /** Item da biblioteca, como a tela Revisão o lista (RF-05). */
@@ -156,6 +158,26 @@ export interface ListaDeJobs {
   total: number
 }
 
+/** Última coleta de métricas de uma publicação do YouTube (RF-26). Datas em ISO 8601. */
+export interface MetricaDaPublicacao {
+  publicacaoId: number
+  videoId: string
+  titulo: string | null
+  inicio: string
+  fim: string
+  coletadoEm: string
+  valores: Record<string, number>
+}
+
+export interface ListaDeMetricas {
+  ultimaColeta: string | null
+  items: MetricaDaPublicacao[]
+}
+
+export interface ColetaDeMetricas {
+  jobId: number
+}
+
 /** Ações que a tela Fila pode pedir ao motor (RF-02). */
 export const ACOES_DA_FILA = ['pausar', 'retomar', 'cancelar', 'repetir'] as const
 export type AcaoDaFila = (typeof ACOES_DA_FILA)[number]
@@ -213,6 +235,8 @@ export interface YouChannelApi {
   escolherItensParaImportar: () => Promise<string[]>
   buscarJob: (jobId: number) => Promise<JobResumo>
   listarJobs: () => Promise<ListaDeJobs>
+  listarMetricas: () => Promise<ListaDeMetricas>
+  coletarMetricas: () => Promise<ColetaDeMetricas>
   acaoNoJob: (jobId: number, acao: AcaoDaFila) => Promise<JobResumo>
   listarVideos: () => Promise<ListaDeVideos>
   lerRevisao: (videoId: number) => Promise<RevisaoDoVideo>
