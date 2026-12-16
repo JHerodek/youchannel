@@ -19,6 +19,7 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, BinaryIO
+from urllib.parse import urlencode
 
 from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
 from youchannel_engine.publishers.base import (
@@ -29,6 +30,9 @@ from youchannel_engine.publishers.base import (
 )
 
 UPLOAD_URL = "https://www.googleapis.com/upload/youtube/v3/videos"
+CAPA_URL = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set"
+MAX_CAPA_BYTES = 50 * 1024 * 1024  # thumbnails.set: 50 MiB (doc oficial, docs/INTEGRACOES.md)
+MIME_CAPA = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
 API_URL = "https://www.googleapis.com/youtube/v3/videos"
 CHUNK_BYTES = 8 * 1024 * 1024  # múltiplo de 256 KiB, como a doc recomenda em conexões instáveis
 TIMEOUT_SECONDS = 120.0
@@ -157,6 +161,20 @@ class YouTubePublisher:
             processamento=item.get("processingDetails", {}).get("processingStatus"),
             publica_em=item["status"].get("publishAt"),
         )
+
+    def definir_capa(self, token: str, video_id: str, imagem: Path) -> None:
+        """Envia a capa do vídeo com `thumbnails.set` (RF-20). Só JPEG ou PNG, até 50 MiB."""
+        mime = MIME_CAPA.get(imagem.suffix.lower())
+        if mime is None:
+            raise PublisherRejectedError("a capa precisa ser JPEG ou PNG")
+        if imagem.stat().st_size > MAX_CAPA_BYTES:
+            raise PublisherRejectedError("a capa passa de 50 MiB, limite de thumbnails.set")
+        corpo = imagem.read_bytes()
+        cabecalhos = {"Authorization": f"Bearer {token}", "Content-Type": mime}
+        url = f"{CAPA_URL}?{urlencode({'uploadType': 'media', 'videoId': video_id})}"
+        status, _cab, dados = self._transporte("POST", url, cabecalhos, corpo, TIMEOUT_SECONDS)
+        if status != 200:
+            raise _erro_da_rede(status, dados)
 
     def _publica(
         self,

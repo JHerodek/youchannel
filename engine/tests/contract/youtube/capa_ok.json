@@ -1,0 +1,13 @@
+{
+  "kind": "youtube#thumbnailSetResponse",
+  "etag": "etag-de-teste",
+  "items": [
+    {
+      "default": {
+        "url": "https://i.ytimg.com/vi/c0ntr4tVid01/default.jpg",
+        "width": 120,
+        "height": 90
+      }
+    }
+  ]
+}

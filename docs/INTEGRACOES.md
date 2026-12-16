@@ -29,7 +29,15 @@ Data da última conferência: 2026-12-16 (Instagram e TikTok, F3-1-T01).
 |---|---|---|---|
 | Cota padrão do projeto | 10.000 unidades por dia para os demais endpoints | https://developers.google.com/youtube/v3/guides/quota_and_compliance_audits | trecho |
 | `videos.insert` | Usa o bucket próprio de uploads: 1 unidade por chamada, com padrão de 100 uploads por dia e 100 por minuto por projeto | https://developers.google.com/youtube/v3/docs/videos/insert | trecho |
-| Custo de `thumbnails.set` | **Não encontrado** na página consultada | https://developers.google.com/youtube/v3/docs/thumbnails/set | não encontrado |
+| Custo de `thumbnails.set` | 50 unidades (linha `thumbnails` / `set` da tabela de custos) | https://developers.google.com/youtube/v3/determine_quota_cost | trecho (F4-T05, consulta de páginas; ver EF-Q40) |
+
+### Hashtags no YouTube (EF-Q38, RN-04)
+
+Fonte: https://support.google.com/youtube/answer/6390658
+
+- Limite: 60 hashtags por vídeo ou playlist. Acima disso, o YouTube ignora cada hashtag do conteúdo ("If a video or playlist has more than 60 hashtags, we'll ignore each hashtag on that content").
+- Até três hashtags da descrição aparecem acima do título.
+- Conferido em F4-T05 por consulta da página (trecho, não lido na íntegra pelo executor). Não há ajuste de quantidade no código ainda: a validação de hashtags por rede continua como pendência do editor de metadados.
 
 ### Agendamento: `status.publishAt` (EF-Q08, RN-07)
 
