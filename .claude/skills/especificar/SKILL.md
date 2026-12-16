@@ -18,7 +18,7 @@ Argumentos recebidos: `$ARGUMENTS`
 - Modelo: `.claude/skills/especificar/ef-template.md` (modelo padrão).
 - Regras de fases: `.claude/skills/especificar/phase-rules.md`.
 - Dúvidas: `.claude/rules/asking-questions.md`. Estados: `.claude/rules/plan-status.md`.
-- Autorização: commit, push da branch e PR (`gh pr create --base main` ou sobre a pilha). Nunca merge.
+- Autorização: commit, push da branch, PR com `--base main` e merge, depois da aprovação do usuário registrada ("Entrega na `main`" em `.claude/rules/plan-status.md`).
 
 ## Pontos que a EF precisa resolver (vieram da entrevista como questões em aberto)
 - Agendamento: o YouTube aceita envio antecipado como privado com `publishAt`; confirme na documentação oficial de Instagram Graph API e TikTok Content Posting API se há agendamento nativo. Sem isso, a publicação depende do app na bandeja com o PC ligado.
@@ -51,4 +51,4 @@ Pergunte pela caixa de perguntas o que depender do usuário; o que depender de d
 - Mudar uma EF aprovada sem passar pelo controle de mudanças.
 - Escrever código ou mexer em arquivo fora de `docs/`.
 - Pôr segredo na EF.
-- Fazer merge, force push ou push na `main`.
+- Force push, push direto na `main`, ou merge da EF sem a aprovação do usuário.
