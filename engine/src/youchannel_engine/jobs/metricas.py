@@ -1,0 +1,95 @@
+"""Job `coletar_metricas`: grava as métricas das publicações do YouTube (RF-26).
+
+Para cada publicação publicada no YouTube, consulta os últimos 30 dias até ontem (a doc só traz
+dados até o último dia com todas as métricas) e grava uma linha com a data da coleta. Quota
+esgotada sobe para a fila (`aguardando_quota`) e para o job; uma recusa ou um ID inválido não para
+as outras publicações. As linhas já gravadas ficam.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
+from typing import Protocol
+
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session
+
+from youchannel_engine.db.models import MetricaDaPublicacao, Publication
+from youchannel_engine.jobs.queue import JobQueue
+from youchannel_engine.jobs.worker import Handler, JobContext
+from youchannel_engine.publishers.youtube import MetricasDoVideo, PublisherRejectedError
+
+KIND_COLETAR_METRICAS = "coletar_metricas"
+REDE_DAS_METRICAS = "youtube"
+PUBLICADO = "publicado"
+JANELA_DIAS = 30
+
+
+class ColetorDeMetricas(Protocol):
+    def metricas(
+        self,
+        token: str,
+        video_id: str,
+        inicio: date,
+        fim: date,
+        coletado_em: datetime | None = None,
+    ) -> MetricasDoVideo: ...
+
+
+def _agora_utc() -> datetime:
+    return datetime.now(UTC)
+
+
+def enfileira_coleta(fila: JobQueue, agora: datetime) -> int:
+    """Enfileira uma coleta de métricas (sem item: o job é das publicações)."""
+    return fila.enqueue(None, KIND_COLETAR_METRICAS, None, now=agora)
+
+
+def criar_handler_coletar_metricas(
+    engine: Engine,
+    coletor: ColetorDeMetricas,
+    token_de: Callable[[str], str],
+    agora: Callable[[], datetime] = _agora_utc,
+) -> Handler:
+    def coletar(ctx: JobContext) -> None:
+        momento = agora()
+        fim = momento.date() - timedelta(days=1)
+        inicio = fim - timedelta(days=JANELA_DIAS - 1)
+        with Session(engine) as session:
+            alvos = [
+                (publicacao.id, publicacao.external_id)
+                for publicacao in session.scalars(
+                    select(Publication).where(
+                        Publication.network == REDE_DAS_METRICAS,
+                        Publication.state == PUBLICADO,
+                        Publication.external_id.is_not(None),
+                    )
+                )
+                if publicacao.external_id is not None
+            ]
+        token = token_de(REDE_DAS_METRICAS)
+        coletadas = 0
+        recusadas = 0
+        for posicao, (publicacao_id, video_id) in enumerate(alvos, start=1):
+            try:
+                resultado = coletor.metricas(token, video_id, inicio, fim, coletado_em=momento)
+            except (PublisherRejectedError, ValueError):
+                recusadas += 1
+                continue
+            with Session(engine) as session:
+                session.add(
+                    MetricaDaPublicacao(
+                        publication_id=publicacao_id,
+                        inicio=inicio,
+                        fim=fim,
+                        coletado_em=momento,
+                        valores=resultado.valores,
+                    )
+                )
+                session.commit()
+            coletadas += 1
+            ctx.report_progress(int(100 * posicao / len(alvos)))
+        ctx.set_result({"coletadas": coletadas, "recusadas": recusadas})
+
+    return coletar
