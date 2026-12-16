@@ -12,13 +12,14 @@ Toda mudança de modelo precisa de uma migração Alembic com `downgrade` em
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import (
     JSON,
     Boolean,
     CheckConstraint,
+    Date,
     ForeignKey,
     Index,
     Integer,
@@ -178,6 +179,21 @@ class PublicationAttempt(Base):
     result: Mapped[str] = mapped_column(String(32))
     error_code: Mapped[str | None] = mapped_column(String(64))
     error_message: Mapped[str | None] = mapped_column(Text)
+
+
+class MetricaDaPublicacao(Base):
+    """Métricas de uma publicação num período, com a data da coleta (RF-26)."""
+
+    __tablename__ = "metricas_publicacao"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    publication_id: Mapped[int] = mapped_column(
+        ForeignKey("publications.id", ondelete="CASCADE"), index=True
+    )
+    inicio: Mapped[date] = mapped_column(Date())
+    fim: Mapped[date] = mapped_column(Date())
+    coletado_em: Mapped[datetime] = mapped_column(UtcDateTime())
+    valores: Mapped[dict[str, float]] = mapped_column(JSON)
 
 
 class Job(Base):
