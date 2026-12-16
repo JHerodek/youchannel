@@ -195,6 +195,11 @@ Fonte: https://developers.tiktok.com/doc/content-sharing-guidelines
 | Troca de código TikTok | Exige `client_secret` → callback | F3-1-T02, F3-1-T04 |
 | Redirect HTTPS da Meta | Não confirmado como regra explícita | F3-1-T02 (usa HTTPS de qualquer forma) |
 | Cliente não auditado TikTok | 5 contas por 24 h; só `SELF_ONLY` | tela Contas, F3-3 |
+| Facebook (Página): endpoint e permissões | `POST /{page-id}/videos`; `pages_show_list`, `pages_read_engagement`, `pages_manage_posts` | F5-T03 |
+| Facebook: App Review e limite de tamanho/duração | Não encontrado nas páginas lidas | F5-T03 (verificar antes de depender) |
+| LinkedIn: escopo e fluxo de vídeo | `w_member_social` (perfil) ou `w_organization_social` (página); Videos API `initializeUpload` / `finalizeUpload` | F5-T04 |
+| LinkedIn: limite de tamanho e duração | Conflito: 5 GB (Videos API) × 500 MB (especificação de anúncios); duração 3 s a 30 min | F5-T04 (decidir antes de codar) |
+| LinkedIn: agendamento nativo e aprovação de parceiro | Não encontrado nas páginas lidas | F5-T04 (RN-07 e RN-12) |
 
 ---
 
@@ -254,3 +259,63 @@ Observações:
 - A Sprout Social não traz horário para o YouTube. Buffer 2025 e Iconosquare 2026 dão resultados diferentes; a escolha da Buffer 2026 foi do usuário (F3-3-T01, decisão de 2026-12-16).
 - Os estudos medem engajamento, não alcance, e não se aplicam a todo público. A tabela é um ponto de partida, editável pelo usuário.
 - Shorts (sexta 16h–19h, segundo a mesma Buffer) não entra no padrão: o padrão é por rede, e o vídeo longo é o formato da fase.
+
+---
+
+## Facebook (Páginas) e LinkedIn: publicação de vídeo (F5-T01, EF-Q15, RF-23, RF-24)
+
+- **Data da conferência:** 2026-12-16.
+- **Conferido:** `trecho` para todos os itens abaixo: as páginas foram lidas por ferramenta que resume o conteúdo; cada trecho deve ser conferido na página antes de virar código de produção.
+- **Origem:** EF-Q15 pede o que a documentação diz antes de F5-T03 (Facebook) e F5-T04 (LinkedIn).
+
+### Facebook (Página): publicação de vídeo
+
+Fontes:
+- Guia de publicação: https://developers.facebook.com/documentation/video-api/guides/publishing
+- Referência Page Videos (Graph API): https://developers.facebook.com/docs/graph-api/reference/page/videos
+- Referência geral do Video API: https://developers.facebook.com/documentation/video-api/reference
+
+| Item | Resultado | Trecho citado (em inglês, como na fonte) |
+|---|---|---|
+| Endpoint | `POST /{page-id}/videos` (referência em v27.0) | Guia de publicação: exemplo `POST https://graph-video.facebook.com/v27.0/<PAGE_ID>/videos` com `access_token`, `title`, `description` e `fbuploader_video_file_chunk` |
+| Permissões | `pages_show_list`, `pages_read_engagement`, `pages_manage_posts` | Guia de publicação (também citadas na referência Page Videos) |
+| Token | Token de Página obtido por quem pode executar a tarefa de criar conteúdo na Página | "A Page access token requested by a person who can perform the CREATE_CONTENT task on the Page." |
+| Upload do arquivo | Resumable Upload API: início em `POST /<APP_ID>/uploads`, envio em `POST /upload:<UPLOAD_SESSION_ID>`; a resposta traz um identificador `h` usado na publicação; esse passo exige token de usuário | Guia de publicação |
+| Agendamento | Suportado pela referência Page Videos: `published` (padrão `true`) e `scheduled_publish_time` | "Time when the page post about this video should go live, this should be between 10 mins and 6 months from the time of publishing the video." |
+| Formatos | Aspect ratio citado: 9x16 e 16x9 | Referência do Video API: "Aspect Ratio: 9x16, 16x9" |
+| App Review / Advanced Access | Não encontrado nas páginas lidas | — |
+| Tamanho máximo e duração | Não encontrado nas páginas lidas | — |
+
+Pendências do Facebook:
+- `publish_video` aparece em material antigo, mas não foi encontrada nas páginas lidas; não usar sem confirmar.
+- Falta ler a visão geral do Video API (https://developers.facebook.com/documentation/video-api/overview) e a página de Reels (https://developers.facebook.com/documentation/video-api/guides/reels-publishing) para limites e App Review.
+- Combinação `published=false` com `scheduled_publish_time` não aparece em exemplo explícito; confirmar em teste de contrato na F5-T03.
+
+### LinkedIn: publicação de vídeo (Videos API)
+
+Fonte principal: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api
+Fonte secundária (API antiga, substituída): https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/vector-asset-api
+
+| Item | Resultado | Trecho citado (em inglês, como na fonte) |
+|---|---|---|
+| Fluxo | 1) `POST https://api.linkedin.com/rest/videos?action=initializeUpload`; 2) dividir o arquivo em partes de 4 MB; 3) `PUT` de cada parte na `uploadUrl`; 4) `POST https://api.linkedin.com/rest/videos?action=finalizeUpload` com `uploadToken` e `uploadedPartIds` (ETags, na mesma ordem) | "Split the file into 4 MB each (split -b 4194303)." |
+| Headers obrigatórios | `Linkedin-Version: {YYYYMM}` e `X-Restli-Protocol-Version: 2.0.0` | "Linkedin-Version: {Version in YYYYMM format}" |
+| Dono do vídeo | `owner` é `urn:li:person:<id>` ou `urn:li:organization:<id>` (obrigatório) | Campo `owner` da Videos API |
+| Escopo: perfil | `w_member_social` | "Post, comment, and like posts on behalf of authenticated member" |
+| Escopo: página | `w_organization_social`, restrito a administrador da empresa, DSC poster ou content admin | "Post, comment, and like posts on behalf of an organization. Restricted to the company admin, DSC poster, or content admin" |
+| Tamanho | Conflito na própria página (ver abaixo) | — |
+| Duração | 3 s a 30 min | "Length: Three seconds to 30 minutes." |
+| Formato | MP4 | "File format: MP4." |
+| Legenda | Um arquivo por vídeo, só em inglês | "Each video can include only one caption file, and only English-language captions are supported." |
+| Versão da API | Marketing Version 202601 será descontinuada em 15/01/2027 | "The Marketing Version 202601 (Marketing January 2026) will be sunset on January 15, 2027." |
+| Aprovação de parceiro (Community Management) | Não encontrado nas páginas lidas | — |
+| Agendamento nativo de post | Não encontrado nas páginas lidas | — |
+
+Conflito de tamanho (não decidido aqui):
+- O campo `fileSizeBytes` do `initializeUpload` diz: "Maximum allowed Videos size is 5GB."
+- A seção "Video File Size Specifications", que remete a especificações de anúncios em vídeo, diz: "File size: Between 75kb and 500MB."
+- Para F5-T04: antes de fixar o limite no adaptador, perguntar pela caixa de perguntas (ou seguir o limite do `initializeUpload`, o mais específico da API, se o usuário autorizar).
+
+Observações:
+- A página de Assets API (`vector-asset-api`) diz que "The Videos API replaces the Assets API for uploading videos". Usar só a Videos API para vídeo novo.
+- RN-12: nenhum agendamento nativo do LinkedIn foi encontrado. Sem agendamento nativo comprovado, vale RN-07 (o app publica no horário e aplica a regra de atraso), e nunca automação de navegador.
