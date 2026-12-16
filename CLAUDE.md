@@ -5,6 +5,7 @@ App desktop (Windows) que recebe vídeos brutos por arrastar e soltar, processa 
 ## Stack
 - **`app/`** — Electron + React + Vite + TypeScript + Tailwind (layout electron-vite: `src/main`, `src/preload`, `src/renderer`). pnpm.
 - **`engine/`** — motor Python local (uv, src layout): FastAPI em `127.0.0.1` (REST `/api/v1`), fila de jobs persistida em SQLite, FFmpeg, Whisper local, detecção de rosto, clientes das APIs das redes. Iniciado e encerrado pelo processo main do Electron.
+- **`services/oauth-callback/`** — Cloudflare Worker de callback OAuth (pnpm): troca o código pelo segredo do app e devolve ao `127.0.0.1`; não grava nada (RN-15). Deploy pelo CI (`.github/workflows/oauth-callback.yml`).
 - **Dados:** SQLite por instalação, migrações com Alembic. Tokens OAuth no cofre do sistema (Electron `safeStorage`/Credential Manager), nunca no SQLite.
 - **Distribuição (= produção):** instalador `.exe` (electron-builder) publicado no GitHub Releases pelo CI em runner Windows; auto-update com electron-updater.
 

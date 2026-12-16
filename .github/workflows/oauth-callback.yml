@@ -1,0 +1,73 @@
+# Serviço de callback OAuth (services/oauth-callback, RN-15, RP-11).
+# - test: roda em PR e em push que mude a pasta do serviço (Linux, sem segredo).
+# - deploy: só manual (workflow_dispatch), com os segredos do GitHub gravados como secrets do Worker.
+name: oauth-callback
+
+on:
+  pull_request:
+    paths: ["services/oauth-callback/**", ".github/workflows/oauth-callback.yml"]
+  push:
+    branches: ["**"]
+    paths: ["services/oauth-callback/**", ".github/workflows/oauth-callback.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  WRANGLER_SEND_METRICS: "false"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/oauth-callback
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: services/oauth-callback/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: ubuntu-latest
+    environment: oauth-callback-teste
+    defaults:
+      run:
+        working-directory: services/oauth-callback
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: services/oauth-callback/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Deploy de teste (Worker + secrets)
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: services/oauth-callback
+          command: deploy
+          secrets: |
+            META_APP_SECRET
+            TIKTOK_CLIENT_SECRET
+        env:
+          META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          META_APP_ID: ${{ vars.META_APP_ID }}
+          TIKTOK_CLIENT_KEY: ${{ vars.TIKTOK_CLIENT_KEY }}
