@@ -6,4 +6,13 @@ export const TEXTOS_MAIN = {
   atualizacaoBaixadaTitulo: 'YouChannel',
   atualizacaoBaixadaMensagem: (versao: string): string =>
     `A versão ${versao} foi baixada e será instalada quando você fechar o app.`,
+  bandeja: {
+    abrir: 'Abrir YouChannel',
+    sair: 'Sair do YouChannel',
+    dica: {
+      iniciando: 'YouChannel: iniciando o motor',
+      pronto: 'YouChannel: motor pronto',
+      falhou: 'YouChannel: o motor não iniciou',
+    },
+  },
 } as const
