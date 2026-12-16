@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -39,11 +39,12 @@ describe('aceite da Fase 2 (F2-4-T07)', () => {
 
     const linha = screen.getAllByRole('listitem')[0] as HTMLElement
     const botao = within(linha).getAllByRole('button')[0] as HTMLElement
+    // Mede a resposta ao clique: a página chama o motor de forma síncrona, antes do primeiro await.
     const inicio = performance.now()
     fireEvent.click(botao)
-    await waitFor(() => expect(acaoNoJob).toHaveBeenCalled())
     const decorrido = performance.now() - inicio
 
+    expect(acaoNoJob).toHaveBeenCalledTimes(1)
     expect(decorrido).toBeLessThanOrEqual(200)
   })
 
