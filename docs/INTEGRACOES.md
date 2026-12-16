@@ -200,6 +200,7 @@ Fonte: https://developers.tiktok.com/doc/content-sharing-guidelines
 | LinkedIn: escopo e fluxo de vídeo | `w_member_social` (perfil) ou `w_organization_social` (página); Videos API `initializeUpload` / `finalizeUpload` | F5-T04 |
 | LinkedIn: limite de tamanho e duração | Conflito: 5 GB (Videos API) × 500 MB (especificação de anúncios); duração 3 s a 30 min | F5-T04 (decidir antes de codar) |
 | LinkedIn: agendamento nativo e aprovação de parceiro | Não encontrado nas páginas lidas | F5-T04 (RN-07 e RN-12) |
+| Kwai: publicação de vídeo (EF-Q09) | API oficial existe: `POST /openapi/photo/publish`, escopo `user_video_publish`. Aprovação do escopo, limites e agendamento não encontrados | Mudança de RF-25 pendente (ver Kwai) |
 
 ---
 
@@ -319,3 +320,38 @@ Conflito de tamanho (não decidido aqui):
 Observações:
 - A página de Assets API (`vector-asset-api`) diz que "The Videos API replaces the Assets API for uploading videos". Usar só a Videos API para vídeo novo.
 - RN-12: nenhum agendamento nativo do LinkedIn foi encontrado. Sem agendamento nativo comprovado, vale RN-07 (o app publica no horário e aplica a regra de atraso), e nunca automação de navegador.
+
+---
+
+## Kwai: publicação de vídeo (F5-T02, EF-Q09, RF-25)
+
+- **Data da conferência:** 2026-12-16.
+- **Fontes oficiais (em chinês):**
+  - Criar vídeo: https://open.kuaishou.com/platformDocs/openAbility/contentManagement/createAVideo.html (a própria página indica "更新时间：2025-05-23").
+  - Servidor SDK Java (inclui `createVideo` e os passos de upload): https://open.kuaishou.com/platform/openApi?menu=55
+- **Como foi lido:** as páginas são SPA. A leitura por ferramenta de busca não trouxe o conteúdo; a leitura foi refeita com navegador (Chromium) e o texto extraído foi conferido pelo executor. Continua valendo o `trecho`: conferir na página antes de implementar.
+- **Não usar:** a página "达人开放平台批量上传任务接口" (https://open.kuaishou.com/docs/develop/server/openplatform/upload.html) diz que a interface de upload em lote "已于2025年10月31日关闭，请改用分销计划创建". Não é a publicação de vídeo.
+
+| Item | Resultado | Trecho citado (em chinês, como na fonte) |
+|---|---|---|
+| Etapas | Três passos: iniciar upload, enviar vídeo, publicar | "创建一个视频需要执行 发起上传、上传视频、发布视频 三个步骤" |
+| Escopo | `user_video_publish` (upload e publicação) | "scope : user_video_publish" |
+| Iniciar upload | `POST https://open.kuaishou.com/openapi/photo/start_upload` com `access_token` e `app_id` na URL; resposta com `upload_token` e `endpoint` | "发起上传" (tabela de parâmetros) |
+| Envio direto | Até 10 MB: `POST http://{endpoint}/api/upload` (corpo binário) ou `/api/upload/multipart` | "适合小于10M的文件" |
+| Envio em partes | `POST .../api/upload/fragment`, retomada em `GET .../api/upload/resume`, fechamento em `POST .../api/upload/complete`; partes "不大于10M" | "建议分片大小 不大于10M" |
+| Publicar | `POST https://open.kuaishou.com/openapi/photo/publish`; `multipart/form-data` com `cover` (arquivo, obrigatório), `caption` (obrigatório), `stereo_type` e `merchant_product_id` (opcionais) | Tabela "USER_VIDEO_PUBLISH" |
+| Publicação assíncrona | Sim: a resposta não garante que o vídeo está no perfil; confirmar pela consulta por `photo_id` | "发布视频接口为异步发布，该接口返回结果后，不代表视频已经同步发布到用户P页" |
+| Agendamento nativo | Não encontrado: os parâmetros de publicação não têm horário | — |
+| Aprovação do escopo | Não encontrado. A página só diz que o token vem de autorização do usuário para o direito de upload | "需要通过用户授权视频上传权限来获取到合法的access_token" |
+| Tamanho total, duração e formato | Não encontrado (só exemplo com `video/mp4`) | — |
+| Capa | Conflito de leitura: "_10MB" (uma renderização) e "<10MB" (outra), para `cover` | Tabela de publicação |
+| Cota | Código 100100402: "用户一天请求该接口超过1k次；app一天请求该接口超过10w次" (mais de 1 mil por usuário ou 100 mil por app, por dia); escopo exato da cota não está claro | Tabela de erros |
+| Conta e conteúdo | "用户被封禁通常是因为发布非原创视频" (bloqueio costuma vir de vídeo não original) | Tabela de erros |
+| Ambiente de teste | O exemplo usa `uploader.test.gifshow.com`; a página não explica sandbox nem processo de aprovação | — |
+
+Pendências para a implementação (F5 e mudança de requisito):
+- Confirmar a aprovação do escopo `user_video_publish` no painel de desenvolvedor antes de codar o adaptador.
+- Ler a página de consulta de vídeo (`查询视频`) e as regras de sandbox, que não foram lidas com conteúdo.
+- Sem agendamento nativo comprovado, vale RN-07 (publicação no horário pelo app).
+
+**Decisão (2026-12-16, F5-T02): incluir o adaptador Kwai (Recomendado, escolha do usuário).** A API oficial e documentada de publicação existe. A mudança de requisito para o RF-25 deve ser aberta com `/especificar mudanca`; a EF não foi alterada por esta tarefa.

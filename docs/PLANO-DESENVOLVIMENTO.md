@@ -212,7 +212,7 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 
 ### Fase 5 — Redes extras + métricas (`executor: /executar-plano`)
 - [x] F5-T01 — Verificar a documentação oficial de vídeo em Páginas do Facebook e no LinkedIn (EF-Q15) e registrar em `docs/INTEGRACOES.md`. P2. [PREENCHER]. Depende de: F4-T07. — concluída (PR #70, merge em 2026-12-16). Requisitos: RF-23, RF-24, RN-12. Arquivos: `docs/INTEGRACOES.md`. Aceite: cada item com link e trecho.
-- [ ] F5-T02 — Pesquisa do Kwai (EF-Q09): existe API oficial e documentada de publicação? Registrar fonte e, conforme o resultado, pedir `/especificar mudanca` (incluir adaptador ou tirar RF-25). Sem código. P2. [PREENCHER]. Depende de: F4-T07. Requisitos: RF-25, RN-12. Arquivos: `docs/INTEGRACOES.md`. Aceite: decisão registrada com fonte.
+- [x] F5-T02 — Pesquisa do Kwai (EF-Q09): existe API oficial e documentada de publicação? Registrar fonte e, conforme o resultado, pedir `/especificar mudanca` (incluir adaptador ou tirar RF-25). Sem código. P2. [PREENCHER]. Depende de: F4-T07. Requisitos: RF-25, RN-12. Arquivos: `docs/INTEGRACOES.md`. Aceite: decisão registrada com fonte. — concluída (PR #71, merge em 2026-12-16).
 - [ ] F5-T03 — Adaptador Facebook (Página) + conexão de conta. P2. [PREENCHER]. Depende de: F5-T01. Requisitos: RF-23. Arquivos: `engine/src/youchannel_engine/publishers/facebook.py`, `app/src/main/oauth/`. Aceite: contrato `test_rf23_publica_facebook`.
 - [ ] F5-T04 — Adaptador LinkedIn + conexão de conta. P2. [PREENCHER]. Depende de: F5-T01. Requisitos: RF-24. Arquivos: `engine/src/youchannel_engine/publishers/linkedin.py`, `app/src/main/oauth/`. Aceite: contrato `test_rf24_publica_linkedin`.
 - [ ] F5-T05 — Coleta de métricas (`metrics` dos adaptadores) onde a API oferecer, com data da coleta. P2. [PREENCHER]. Depende de: F5-T03, F5-T04. Requisitos: RF-26. Arquivos: `engine/src/youchannel_engine/publishers/`, `engine/src/youchannel_engine/jobs/`. Aceite: contrato `test_rf26_coleta_metricas`.
@@ -380,6 +380,7 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 | 2026-12-16 | F4-T06 | O que roda quando o usuário troca etapas na Revisão? | Só as etapas de edição, sem nova chamada ao LLM e sem sobrescrever metadados (Recomendado, escolha do usuário) |
 | 2026-12-16 | F4-T06 | Como o despacho trata publicação sem derivado? | Envia o bruto do item, em vez de falhar com "sem derivado" (decisão do executor, consequência da escolha acima) |
 | 2026-12-16 | Processo | Quem leva o trabalho à `main`? | Todo fluxo que abre PR faz o merge do próprio PR logo após a verificação (lint, testes e CI verdes), sem pilha; sem force push nem push direto. Tag e release continuam só no `/implantar`. Substitui a decisão de F1-1-T01 sobre PRs empilhados (escolha do usuário) |
+| 2026-12-16 | F5-T02 | O Kwai entra no escopo (RF-25)? | Incluir o adaptador: há API oficial e documentada de publicação (`photo/publish`, escopo `user_video_publish`). A mudança de requisito vai por `/especificar mudanca`; aprovação do escopo, limites e sandbox ficam para verificar antes do adaptador (Recomendado, escolha do usuário) |
 
 ## 13. Estratégia de testes
 - **Unidade:** pytest (engine) e Vitest (app), cobertura mínima 80% em cada parte, exigida no `make test` e no CI.
@@ -466,6 +467,7 @@ Sem prazo fixo definido pelo usuário.
 - F4-T05: a validação de quantidade de hashtags no editor de metadados do YouTube (limite 60) ainda não existe.
 - F4-T06: publicações já agendadas não trocam de arquivo quando as etapas mudam depois do agendamento.
 - F4-T06: `queue.spec.ts` (`rf02_fila_sobrevive_reinicio`) falhou uma vez na sequência de e2e e passou 3 de 3 isolado; investigar a instabilidade.
+- F5-T02: o RF-25 (Kwai) ainda não tem mudança de requisito aberta: rodar `/especificar mudanca` para incluir o adaptador antes de qualquer tarefa de Kwai. A EF não foi alterada por esta tarefa.
 - F4-T04b: a Revisão lê os quadros ao abrir o vídeo; quadros que ficam prontos depois só aparecem ao reabrir o vídeo (o e2e recarrega a janela).
 - F2-2-T04: a chave do LLM ainda não chega ao handler `metadados` (ver Decisões tomadas); o handler não está registrado em `create_app`.
 - F2-2-T06: os formatos das APIs da OpenAI (Chat Completions, `response_format` json_object) e do Gemini (`generateContent`, `systemInstruction`, `responseMimeType`) vieram do conhecimento do executor, não de consulta online. Conferir em platform.openai.com e ai.google.dev antes da release.
