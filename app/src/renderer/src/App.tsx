@@ -11,6 +11,7 @@ import { SettingsPage } from './features/settings/SettingsPage'
 import { ContasPanel } from './features/accounts/ContasPanel'
 import { CalendarioPage } from './features/calendar/CalendarioPage'
 import { MetricsPage } from './features/metrics/MetricsPage'
+import { SugestoesDePicoPanel } from './features/settings/SugestoesDePicoPanel'
 
 const TEXTO_DO_MOTOR: Record<EngineStatus['state'], string> = {
   starting: TEXTOS.motorIniciando,
@@ -88,6 +89,7 @@ export function App() {
       <MetricsPage />
       <ContasPanel />
       <SettingsPage />
+      <SugestoesDePicoPanel />
     </main>
   )
 }

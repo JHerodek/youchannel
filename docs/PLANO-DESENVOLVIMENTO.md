@@ -218,7 +218,7 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 - [x] F5-T05 — Coleta de métricas (`metrics` dos adaptadores) onde a API oferecer, com data da coleta. P2. [PREENCHER]. Depende de: F5-T03, F5-T04. Requisitos: RF-26. Arquivos: `engine/src/youchannel_engine/publishers/`, `engine/src/youchannel_engine/jobs/`. Aceite: contrato `test_rf26_coleta_metricas`. — concluída (PR #74, merge em 2026-12-16), só YouTube e só o método de coleta com data; job e persistência saíram para F5-T05b.
 - [x] F5-T05b — Job `coletar_metricas` e tabela `metricas_publicacao` (migração 0008), para gravar as métricas do YouTube com a data da coleta, antes do painel (F5-T06). P2. Depende de: F5-T05. Requisitos: RF-26. Arquivos: `engine/src/youchannel_engine/jobs/metricas.py`, `engine/src/youchannel_engine/db/models.py`, `engine/migrations/versions/0008_metricas_publicacao.py`. Aceite: `test_rf26_coleta_grava_metricas_com_data_da_coleta` e os testes de recusa e quota. — concluída (PR #75, merge em 2026-12-16); o agendamento diário e o registro do handler no `main` ficaram como pendência.
 - [x] F5-T06 — Painel de métricas por publicação e por rede. P2. [PREENCHER]. Depende de: F5-T05. Requisitos: RF-26. Arquivos: `app/src/renderer/src/features/metrics/`. Aceite: e2e `rf26_painel`. — concluída (PR #76, merge em 2026-12-16)
-- [ ] F5-T07 — Sugestões de ajuste da tabela de picos a partir das métricas do canal; aceitar/recusar. P2. [PREENCHER]. Depende de: F5-T05. Requisitos: RF-28. Arquivos: `engine/src/youchannel_engine/scheduler/peaks.py`, `app/src/renderer/src/features/settings/`. Aceite: `test_rf28_sugere_pico`.
+- [x] F5-T07 — Sugestões de ajuste da tabela de picos a partir das métricas do canal; aceitar/recusar. P2. [PREENCHER]. Depende de: F5-T05. Requisitos: RF-28. Arquivos: `engine/src/youchannel_engine/scheduler/peaks.py`, `app/src/renderer/src/features/settings/`. Aceite: `test_rf28_sugere_pico`. — concluída (PR #77, merge em 2026-12-16)
 - [ ] F5-T08 — Aceite da fase: e2e, build Windows e smoke. P2. [PREENCHER]. Depende de: F5-T02, F5-T06, F5-T07. Requisitos: RF-23 a RF-26, RF-28. Arquivos: `app/tests/e2e/`. Aceite: CI e `release.yml` (sem publicar) verdes.
 
 ### Fase 6 — Agenda Google + análise de comentários (`executor: /executar-plano`)
@@ -387,6 +387,9 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 | 2026-12-16 | F5-T04 | Qual limite de tamanho o LinkedIn valida? | 5 GB, o limite do campo `fileSizeBytes` da Videos API, e não os 500 MB da especificação de anúncios (Recomendado, escolha do usuário) |
 | 2026-12-16 | F5-T05 | Quais redes entram na coleta de métricas nesta fase? | Só o YouTube, com a YouTube Analytics API; Facebook e LinkedIn ficam para uma pesquisa de métricas antes de codar (Recomendado, escolha do usuário) |
 | 2026-12-16 | F5-T05b | Como seguir sem o job de coleta, que o painel precisa? | Abrir F5-T05b: job e tabela de métricas, antes do painel (Recomendado, escolha do usuário). A alternativa de painel ao vivo, sem gravar, ficou de fora |
+| 2026-12-16 | F5-T07 | Onde guardar aceitar ou recusar uma sugestão de pico? | Tabela nova `sugestoes_pico`, migração 0009 (Recomendado, escolha do usuário). Segue o padrão de `metricas_publicacao` e `peak_hours`; a recusa fica registrada |
+| 2026-12-16 | F5-T07 | Qual critério faz uma sugestão aparecer, já que o RF-28 cita 48 h e o motor guarda métricas por janela? | Média do horário contra a média do canal: pelo menos 3 publicações e média ≥ 2× a do canal (Recomendado, escolha do usuário). Usa só dados já gravados, sem job novo |
+| 2026-12-16 | F5-T07 | O que acontece ao aceitar uma sugestão? | Grava a hora em `peak_hours` pelo `gravar_janelas` (Recomendado, escolha do usuário); recusar só marca a sugestão |
 | 2026-12-16 | F5-T04 | Em nome de quem o LinkedIn publica? | Perfil pessoal, com `w_member_social` (Recomendado, escolha do usuário). Página de empresa fica para depois, com `w_organization_social` e a escolha da página na conexão |
 
 ## 13. Estratégia de testes
@@ -487,6 +490,9 @@ Sem prazo fixo definido pelo usuário.
 - F5-T04: não ligado ao despacho nem ao cadastro de redes, como o Instagram e o Facebook.
 - F5-T05b: o agendamento diário do job `coletar_metricas` (`enfileira_coleta`) não está ligado a um tique, e o handler não está registrado em `main.py`, porque a publicação real também não está ligada (ver F5-T03 e F5-T04). Fazer junto com a ligação das redes.
 - F5-T05b: a janela é de 30 dias até ontem (UTC); o atraso real de dados do YouTube não foi confirmado na doc.
+- F5-T07: o horário da sugestão é o `scheduled_for` da publicação, não o momento real da publicação. Trocar só se a Fase 6 pedir.
+- F5-T07: a média usa a última coleta de cada publicação (janela de 30 dias), não a medição em 48 h do RF-28; medir em 48 h exige coleta própria e fica para depois.
+- F5-T07: as sugestões são recalculadas quando o app lista (`GET /api/v1/sugestoes-pico`), sem job diário, pelo mesmo motivo da pendência de F5-T05b.
 - F5-T05: escopo OAuth da coleta em conflito na doc lida: `reports` pede `https://www.googleapis.com/auth/youtube.readonly` no aviso da página, e a página de autenticação diz que `yt-analytics.readonly` concede o `reports.query`. Decidir na conexão de conta do YouTube (pedir os dois, se a conta de teste confirmar).
 - F5-T05: a dimensão `video` foi confirmada só em resumo da página de relatórios de "Top videos"; o adaptador usa o filtro `video==ID`, que está na doc literalmente. Sem atraso de dados, fuso e cota confirmados.
 - F5-T05: `subscribersGained` com filtro de vídeo conta só inscritos vindos da página do vídeo (doc).

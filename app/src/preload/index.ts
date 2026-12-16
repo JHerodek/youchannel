@@ -12,6 +12,8 @@ import {
   type EdicaoDeMetadados,
   type ListaDeJobs,
   type ListaDeMetricas,
+  type ListaDeSugestoesPico,
+  type SugestaoDePico,
   type ColetaDeMetricas,
   type DetalheDaPublicacao,
   type ListaDePublicacoes,
@@ -39,6 +41,10 @@ const api: YouChannelApi = {
   listarMetricas: (): Promise<ListaDeMetricas> => ipcRenderer.invoke(IPC_CHANNELS.listarMetricas),
   coletarMetricas: (): Promise<ColetaDeMetricas> =>
     ipcRenderer.invoke(IPC_CHANNELS.coletarMetricas),
+  listarSugestoesPico: (): Promise<ListaDeSugestoesPico> =>
+    ipcRenderer.invoke(IPC_CHANNELS.listarSugestoesPico),
+  decidirSugestaoPico: (id: number, aceitar: boolean): Promise<SugestaoDePico> =>
+    ipcRenderer.invoke(IPC_CHANNELS.decidirSugestaoPico, id, aceitar),
   acaoNoJob: (jobId: number, acao: AcaoDaFila): Promise<JobResumo> =>
     ipcRenderer.invoke(IPC_CHANNELS.acaoNoJob, jobId, acao),
   listarVideos: (): Promise<ListaDeVideos> => ipcRenderer.invoke(IPC_CHANNELS.listarVideos),

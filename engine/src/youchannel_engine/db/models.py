@@ -20,6 +20,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Date,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -261,3 +262,31 @@ class CrosspostRule(Base):
     name: Mapped[str] = mapped_column(String(128))
     networks: Mapped[list[str]] = mapped_column(JSON)
     interval_minutes: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class SugestaoDePico(Base):
+    """Sugestão de horário de pico a partir das métricas do canal (RF-28, F5-T07).
+
+    Uma linha por rede, dia e hora. O estado sai de `pendente` uma vez, para `aceita` ou
+    `recusada`; a recusa não volta, para não repetir a mesma sugestão.
+    """
+
+    __tablename__ = "sugestoes_pico"
+    __table_args__ = (
+        UniqueConstraint(
+            "network", "weekday", "hour", name="uq_sugestoes_pico_network_weekday_hour"
+        ),
+        CheckConstraint("weekday BETWEEN 0 AND 6", name="weekday_range"),
+        CheckConstraint("hour BETWEEN 0 AND 23", name="hour_range"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    network: Mapped[str] = mapped_column(String(32))
+    weekday: Mapped[int] = mapped_column(Integer)
+    hour: Mapped[int] = mapped_column(Integer)
+    state: Mapped[str] = mapped_column(String(16))
+    media_slot: Mapped[float] = mapped_column(Float())
+    media_canal: Mapped[float] = mapped_column(Float())
+    amostras: Mapped[int] = mapped_column(Integer)
+    criada_em: Mapped[datetime] = mapped_column(UtcDateTime())
+    decidida_em: Mapped[datetime | None] = mapped_column(UtcDateTime())

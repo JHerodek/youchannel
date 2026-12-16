@@ -34,6 +34,8 @@ export const IPC_CHANNELS = {
   cancelarPublicacao: 'publications:cancel',
   buscarPublicacao: 'publications:get',
   listarMetricas: 'metrics:list',
+  listarSugestoesPico: 'peaks:suggestions:list',
+  decidirSugestaoPico: 'peaks:suggestions:decide',
   coletarMetricas: 'metrics:collect',
 } as const
 
@@ -178,6 +180,20 @@ export interface ColetaDeMetricas {
   jobId: number
 }
 
+/** Sugestão de horário de pico a partir das métricas do canal (RF-28). */
+export interface SugestaoDePico {
+  id: number
+  dia: number
+  hora: number
+  mediaSlot: number
+  mediaCanal: number
+  amostras: number
+}
+
+export interface ListaDeSugestoesPico {
+  items: SugestaoDePico[]
+}
+
 /** Ações que a tela Fila pode pedir ao motor (RF-02). */
 export const ACOES_DA_FILA = ['pausar', 'retomar', 'cancelar', 'repetir'] as const
 export type AcaoDaFila = (typeof ACOES_DA_FILA)[number]
@@ -236,6 +252,8 @@ export interface YouChannelApi {
   buscarJob: (jobId: number) => Promise<JobResumo>
   listarJobs: () => Promise<ListaDeJobs>
   listarMetricas: () => Promise<ListaDeMetricas>
+  listarSugestoesPico: () => Promise<ListaDeSugestoesPico>
+  decidirSugestaoPico: (id: number, aceitar: boolean) => Promise<SugestaoDePico>
   coletarMetricas: () => Promise<ColetaDeMetricas>
   acaoNoJob: (jobId: number, acao: AcaoDaFila) => Promise<JobResumo>
   listarVideos: () => Promise<ListaDeVideos>
@@ -327,6 +345,18 @@ export function validaReagendamento(args: readonly unknown[]): {
 }
 
 /** Valida o ID da publicação em `publications:cancel`. */
+/** Decisão sobre uma sugestão de pico: aceitar (grava na tabela) ou recusar (RF-28). */
+export function validaDecisaoDeSugestao(args: readonly unknown[]): {
+  id: number
+  aceitar: boolean
+} {
+  if (args.length !== 2) throw new Error('peaks:suggestions:decide espera o ID e a decisão')
+  const [id, aceitar] = args
+  if (!idValido(id)) throw new Error('ID de sugestão inválido')
+  if (typeof aceitar !== 'boolean') throw new Error('decisão de sugestão inválida')
+  return { id, aceitar }
+}
+
 export function validaIdDaPublicacao(args: readonly unknown[]): number {
   if (args.length !== 1) throw new Error('publications:cancel espera o ID da publicação')
   const [publicacaoId] = args

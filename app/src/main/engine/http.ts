@@ -20,6 +20,8 @@ import type {
   RevisaoDoVideo,
   VideoResumo,
   ColetaDeMetricas,
+  ListaDeSugestoesPico,
+  SugestaoDePico,
   ListaDeMetricas,
 } from '../../shared/ipc'
 
@@ -75,6 +77,26 @@ interface ListaMetricasJson {
   itens: MetricaJson[]
 }
 
+interface SugestaoPicoJson {
+  id: number
+  dia: number
+  hora: number
+  media_slot: number
+  media_canal: number
+  amostras: number
+}
+
+function paraSugestaoDePico(dado: SugestaoPicoJson): SugestaoDePico {
+  return {
+    id: dado.id,
+    dia: dado.dia,
+    hora: dado.hora,
+    mediaSlot: dado.media_slot,
+    mediaCanal: dado.media_canal,
+    amostras: dado.amostras,
+  }
+}
+
 interface ListaJobsJson {
   items: JobJson[]
   total: number
@@ -112,6 +134,22 @@ export class EngineHttp {
         valores: item.valores,
       })),
     }
+  }
+
+  async listarSugestoesPico(): Promise<ListaDeSugestoesPico> {
+    const dados = (await this.pedir('GET', '/api/v1/sugestoes-pico')) as {
+      itens: SugestaoPicoJson[]
+    }
+    return { items: dados.itens.map(paraSugestaoDePico) }
+  }
+
+  async decidirSugestaoPico(id: number, aceitar: boolean): Promise<SugestaoDePico> {
+    const verbo = aceitar ? 'aceitar' : 'recusar'
+    const dado = (await this.pedir(
+      'POST',
+      `/api/v1/sugestoes-pico/${id}/${verbo}`,
+    )) as SugestaoPicoJson
+    return paraSugestaoDePico(dado)
   }
 
   async coletarMetricas(): Promise<ColetaDeMetricas> {

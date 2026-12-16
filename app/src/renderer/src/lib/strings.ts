@@ -1,4 +1,6 @@
 // Textos da interface em pt-BR, centralizados (RNF-11).
+const DIAS_DA_SEMANA = ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo']
+
 export const TEXTOS = {
   titulo: 'YouChannel',
   versao: (versao: string): string => `Versão ${versao}`,
@@ -254,6 +256,19 @@ export const TEXTOS = {
     desconectar: 'Desconectar',
     erro: 'Não foi possível concluir a ação na conta. Tente de novo.',
     erroLista: 'Não foi possível carregar as contas.',
+  },
+  sugestoesPico: {
+    titulo: 'Sugestões de horário de pico',
+    aviso: 'Sugestões a partir das suas métricas. Nada muda na tabela sem o seu aceite.',
+    vazio: 'Nenhuma sugestão no momento.',
+    erroLista: 'Não foi possível carregar as sugestões.',
+    erroDecisao: 'Não foi possível registrar a decisão. Tente de novo.',
+    aceitar: 'Aceitar',
+    recusar: 'Recusar',
+    horario: (dia: number, hora: number) =>
+      `${DIAS_DA_SEMANA[dia] ?? ''}, ${String(hora).padStart(2, '0')}:00`,
+    motivo: (slot: number, canal: number, amostras: number) =>
+      `Média de ${slot} visualizações contra ${canal} do canal, em ${amostras} publicações.`,
   },
   metricas: {
     titulo: 'Métricas',
