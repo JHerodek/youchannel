@@ -54,3 +54,22 @@ describe('tela Contas (RF-07)', () => {
     expect(await screen.findByRole('alert')).toBeTruthy()
   })
 })
+
+describe('Contas: Instagram (RF-07)', () => {
+  it('rf07_tela_conecta_instagram_pelo_botao_proprio', async () => {
+    const conta = {
+      id: 3,
+      network: 'instagram',
+      displayName: 'Perfil X',
+      externalId: '1',
+      state: 'conectada',
+    }
+    const conectarContaInstagram = vi.fn().mockResolvedValue(conta)
+    instalar({ conectarContaInstagram })
+    render(<ContasPanel />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Conectar Instagram' }))
+    expect(conectarContaInstagram).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText('Perfil X')).toBeTruthy()
+    expect(screen.getByRole('listitem').textContent).toContain('Instagram')
+  })
+})

@@ -140,6 +140,7 @@ export function registerSettingsHandlers(ipc: IpcMainLike, handlers: SettingsHan
 export interface AccountHandlers {
   listar: () => Promise<ContaDaRede[]>
   conectarYoutube: () => Promise<ContaDaRede>
+  conectarInstagram: () => Promise<ContaDaRede>
   desconectar: (id: number) => Promise<void>
 }
 
@@ -147,6 +148,9 @@ export interface AccountHandlers {
 export function registerAccountHandlers(ipc: IpcMainLike, handlers: AccountHandlers): void {
   handleWithoutArguments(ipc, IPC_CHANNELS.listarContas, () => handlers.listar())
   handleWithoutArguments(ipc, IPC_CHANNELS.conectarContaYoutube, () => handlers.conectarYoutube())
+  handleWithoutArguments(ipc, IPC_CHANNELS.conectarContaInstagram, () =>
+    handlers.conectarInstagram(),
+  )
   ipc.handle(IPC_CHANNELS.desconectarConta, (_event, ...args) =>
     handlers.desconectar(validaIdDeConta(args)),
   )

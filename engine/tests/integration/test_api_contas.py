@@ -56,7 +56,18 @@ def test_rf07_reconectar_a_mesma_conta_nao_duplica(app: FastAPI) -> None:
 def test_rf07_rede_sem_adaptador_e_recusada(app: FastAPI) -> None:
     resposta = TestClient(app).post(
         "/api/v1/accounts",
-        json={"network": "instagram", "display_name": "x", "external_id": "1"},
+        json={"network": "kwai", "display_name": "x", "external_id": "1"},
         headers=AUTH,
     )
     assert resposta.status_code == 422
+
+
+def test_rf07_conta_instagram_conecta_e_reconecta_sem_duplicar(app: FastAPI) -> None:
+    cliente = TestClient(app)
+    corpo = {"network": "instagram", "display_name": "@canal", "external_id": "17841400000"}
+    criada = cliente.post("/api/v1/accounts", json=corpo, headers=AUTH)
+    assert criada.status_code == 201
+    assert criada.json()["network"] == "instagram"
+    assert criada.json()["state"] == "conectada"
+    segunda = cliente.post("/api/v1/accounts", json=corpo, headers=AUTH).json()["id"]
+    assert segunda == criada.json()["id"]

@@ -3,6 +3,7 @@ import type { FetchLike } from '../oauth/google'
 import type { OAuthDaConta } from './contaYoutube'
 
 export const CANAL_FALSO = { id: 'UC-canal-de-teste', titulo: 'Canal de teste' }
+export const PERFIL_META_FALSO = { id: '17841-perfil-de-teste', nome: 'Perfil de teste' }
 
 export function ativoModoDeTesteOAuth(env: NodeJS.ProcessEnv): boolean {
   return env.YOUCHANNEL_FAKE_OAUTH === '1'
@@ -30,4 +31,11 @@ export const fetchCanalFalso: FetchLike = async () => ({
   ok: true,
   status: 200,
   json: async () => ({ items: [{ id: CANAL_FALSO.id, snippet: { title: CANAL_FALSO.titulo } }] }),
+})
+
+/** Perfil da Graph API no modo de teste (e2e): mesma forma de `buscarPerfilMeta`. */
+export const fetchPerfilMetaFalso: FetchLike = async () => ({
+  ok: true,
+  status: 200,
+  json: async () => ({ id: PERFIL_META_FALSO.id, name: PERFIL_META_FALSO.nome }),
 })

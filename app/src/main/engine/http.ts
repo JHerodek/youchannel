@@ -165,7 +165,11 @@ export class EngineHttp {
     return dados.items.map(paraConta)
   }
 
-  async conectarConta(dados: { display_name: string; external_id: string }): Promise<ContaDaRede> {
+  async conectarConta(dados: {
+    network?: 'youtube' | 'instagram'
+    display_name: string
+    external_id: string
+  }): Promise<ContaDaRede> {
     const conta = (await this.pedir('POST', '/api/v1/accounts', {
       network: 'youtube',
       ...dados,

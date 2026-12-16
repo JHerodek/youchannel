@@ -158,10 +158,12 @@ export const TEXTOS = {
   contas: {
     titulo: 'Contas',
     youtube: 'YouTube',
+    instagram: 'Instagram',
     conectada: 'Conectada',
     desconectada: 'Desconectada',
     nenhuma: 'Nenhum canal conectado.',
     conectar: 'Conectar YouTube',
+    conectarInstagram: 'Conectar Instagram',
     desconectar: 'Desconectar',
     erro: 'Não foi possível concluir a ação na conta. Tente de novo.',
     erroLista: 'Não foi possível carregar as contas.',

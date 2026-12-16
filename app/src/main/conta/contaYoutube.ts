@@ -16,7 +16,11 @@ export interface OAuthDaConta {
 /** Parte do cliente do motor que a conta usa. */
 export interface MotorDaConta {
   listarContas(): Promise<ContaDaRede[]>
-  conectarConta(dados: { display_name: string; external_id: string }): Promise<ContaDaRede>
+  conectarConta(dados: {
+    network?: 'youtube' | 'instagram'
+    display_name: string
+    external_id: string
+  }): Promise<ContaDaRede>
   desconectarConta(id: number): Promise<void>
 }
 
@@ -34,10 +38,10 @@ export interface CanalYoutube {
 
 /** Lê o canal da conta conectada. Só o ID e o nome vão ao motor. */
 export async function buscarCanal(fetch: FetchLike, token: string): Promise<CanalYoutube> {
+  // GET sem corpo: o fetch do Node recusa `body` nesse método (ver contaInstagram).
   const resposta = await fetch(URL_CANAL_YOUTUBE, {
     method: 'GET',
     headers: { Authorization: `Bearer ${token}` },
-    body: '',
   })
   if (!resposta.ok) throw new ErroDeCanal()
   const dados = (await resposta.json()) as {

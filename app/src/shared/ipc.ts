@@ -22,6 +22,7 @@ export const IPC_CHANNELS = {
   baixarModeloTranscricao: 'settings:download-transcription-model',
   listarContas: 'accounts:list',
   conectarContaYoutube: 'accounts:connect-youtube',
+  conectarContaInstagram: 'accounts:connect-instagram',
   desconectarConta: 'accounts:disconnect',
 } as const
 
@@ -165,6 +166,7 @@ export interface YouChannelApi {
   baixarModeloTranscricao: (modelo: string) => Promise<ImportacaoAceita>
   listarContas: () => Promise<ContaDaRede[]>
   conectarContaYoutube: () => Promise<ContaDaRede>
+  conectarContaInstagram: () => Promise<ContaDaRede>
   desconectarConta: (id: number) => Promise<void>
 }
 
