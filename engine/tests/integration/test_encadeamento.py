@@ -103,7 +103,7 @@ def test_sem_modo_de_teste_a_cadeia_segue_ate_os_metadados(engine: Engine, tmp_p
 
 def test_modo_de_teste_registra_metadados(engine: Engine, tmp_path: Path) -> None:
     tipos = handlers_do_pipeline(_settings(tmp_path, fake=True), engine, JobQueue(engine))
-    assert set(tipos) == {"importar", "transcrever", "metadados", "baixar_modelo"}
+    assert set(tipos) == {"importar", "transcrever", "metadados", "baixar_modelo", "publicar"}
 
 
 @pytest.mark.parametrize(
