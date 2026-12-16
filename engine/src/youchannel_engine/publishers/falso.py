@@ -12,7 +12,13 @@ from pathlib import Path
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
-from youchannel_engine.db.models import Account, Derivative, Item, Publication
+from youchannel_engine.db.models import (
+    Account,
+    Derivative,
+    Item,
+    Publication,
+    PublicationAttempt,
+)
 from youchannel_engine.publishers.base import (
     EstadoPublicacao,
     PedidoPublicacao,
@@ -72,32 +78,44 @@ def preparar_derivado_de_teste(engine: Engine, item_id: int) -> None:
         session.commit()
 
 
-def semear_publicacao_de_teste(engine: Engine, agora: datetime) -> None:
-    """Cria uma publicação agendada para 3 dias depois, se o banco não tiver nenhuma.
+SEMENTE_EXTERNAL_ID = "semente-do-calendario"
+SEMENTE_CONTA = "Conta da semente do calendário"
+SEMENTE_ERRO = "Cota diária da rede excedida. Nova tentativa amanhã."
 
-    Só no modo de teste (F3-3-T03, e2e do Calendário): sem criação real de publicação até as
-    aprovações entrarem. A data distante impede o agendador de disparar durante o teste.
+
+def semear_publicacao_de_teste(engine: Engine, agora: datetime) -> None:
+    """Garante uma publicação de teste, com uma tentativa de exemplo (F3-3-T03 e T04).
+
+    Só no modo de teste. Idempotente: reutiliza a conta da semente e não cria outra
+    publicação nem outra tentativa. Agendada para 3 dias depois, para o agendador não
+    disparar durante o teste.
     """
     with Session(engine) as session:
-        if session.scalar(select(Publication.id).limit(1)) is not None:
-            return
-        item = Item(
-            source_path="teste-agendado.mp4",
-            file_hash="teste-agendado",
-            state="importado",
-            created_at=agora,
-        )
-        conta = Account(
-            network="youtube",
-            display_name="Conta da semente do calendário",
-            external_id="semente-do-calendario",
-            state="conectada",
-        )
-        session.add_all([item, conta])
-        session.flush()
-        session.add(
-            Publication(
-                item_id=item.id,
+        conta = session.scalar(select(Account).where(Account.external_id == SEMENTE_EXTERNAL_ID))
+        if conta is None:
+            item = Item(
+                source_path="teste-agendado.mp4",
+                file_hash="teste-agendado",
+                state="importado",
+                created_at=agora,
+            )
+            conta = Account(
+                network="youtube",
+                display_name=SEMENTE_CONTA,
+                external_id=SEMENTE_EXTERNAL_ID,
+                state="conectada",
+            )
+            session.add_all([item, conta])
+            session.flush()
+            publicacao: Publication | None = None
+        else:
+            publicacao = session.scalar(
+                select(Publication).where(Publication.account_id == conta.id).limit(1)
+            )
+        if publicacao is None:
+            item_id = session.scalar(select(Item.id).where(Item.file_hash == "teste-agendado"))
+            publicacao = Publication(
+                item_id=item_id,
                 account_id=conta.id,
                 network="youtube",
                 state="agendado",
@@ -105,5 +123,22 @@ def semear_publicacao_de_teste(engine: Engine, agora: datetime) -> None:
                 created_at=agora,
                 updated_at=agora,
             )
+            session.add(publicacao)
+            session.flush()
+        tem_tentativa = session.scalar(
+            select(PublicationAttempt.id)
+            .where(PublicationAttempt.publication_id == publicacao.id)
+            .limit(1)
         )
+        if tem_tentativa is None:
+            session.add(
+                PublicationAttempt(
+                    publication_id=publicacao.id,
+                    started_at=agora,
+                    finished_at=agora,
+                    result="aguardando_quota",
+                    error_code="quota",
+                    error_message=SEMENTE_ERRO,
+                )
+            )
         session.commit()

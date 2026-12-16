@@ -21,6 +21,7 @@ function publicacao(overrides: Partial<PublicacaoResumo>): PublicacaoResumo {
     id: 1,
     itemId: 1,
     accountId: 1,
+    accountName: 'Conta de teste',
     network: 'youtube',
     state: 'agendado',
     scheduledFor: '2026-12-17T18:00:00Z',

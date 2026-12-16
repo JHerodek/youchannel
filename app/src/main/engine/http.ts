@@ -7,6 +7,7 @@ import type {
   EdicaoDeMetadados,
   MudancasDeConfiguracao,
   ImportacaoAceita,
+  DetalheDaPublicacao,
   JobResumo,
   ListaDePublicacoes,
   PublicacaoResumo,
@@ -95,6 +96,26 @@ export class EngineHttp {
       scheduled_for: agendadaPara,
     })
     return paraPublicacao(dados as PublicacaoJson)
+  }
+
+  async buscarPublicacao(publicacaoId: number): Promise<DetalheDaPublicacao> {
+    const dados = (await this.pedir('GET', `/api/v1/publications/${publicacaoId}`)) as DetalheJson
+    return {
+      ...paraPublicacao(dados),
+      attempts: dados.attempts.map((t) => ({
+        startedAt: t.started_at,
+        finishedAt: t.finished_at,
+        result: t.result,
+        errorCode: t.error_code,
+        errorMessage: t.error_message,
+      })),
+      jobs: dados.jobs.map((j) => ({
+        id: j.id,
+        state: j.state,
+        attempts: j.attempts,
+        error: j.error,
+      })),
+    }
   }
 
   async cancelarPublicacao(publicacaoId: number): Promise<PublicacaoResumo> {
@@ -225,10 +246,22 @@ export class EngineHttp {
   }
 }
 
+interface DetalheJson extends PublicacaoJson {
+  attempts: {
+    started_at: string
+    finished_at: string | null
+    result: string
+    error_code: string | null
+    error_message: string | null
+  }[]
+  jobs: { id: number; state: string; attempts: number; error: string | null }[]
+}
+
 interface PublicacaoJson {
   id: number
   item_id: number
   account_id: number
+  account_name: string
   network: string
   state: string
   scheduled_for: string | null
@@ -241,6 +274,7 @@ function paraPublicacao(publicacao: PublicacaoJson): PublicacaoResumo {
     id: publicacao.id,
     itemId: publicacao.item_id,
     accountId: publicacao.account_id,
+    accountName: publicacao.account_name,
     network: publicacao.network,
     state: publicacao.state,
     scheduledFor: publicacao.scheduled_for,

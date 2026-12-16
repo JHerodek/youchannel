@@ -12,9 +12,11 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import AwareDatetime, BaseModel
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from youchannel_engine.api.v1.deps import SessionDep
-from youchannel_engine.db.models import Publication
+from youchannel_engine.db.models import Account, Job, Publication, PublicationAttempt
+from youchannel_engine.scheduler.dispatch import KIND_PUBLICAR
 
 router = APIRouter(prefix="/publications", tags=["publicacoes"])
 
@@ -32,11 +34,32 @@ class PublicacaoOut(BaseModel):
     id: int
     item_id: int
     account_id: int
+    account_name: str
     network: str
     state: str
     scheduled_for: datetime | None
     external_id: str | None
     url: str | None
+
+
+class TentativaOut(BaseModel):
+    started_at: datetime
+    finished_at: datetime | None
+    result: str
+    error_code: str | None
+    error_message: str | None
+
+
+class JobDaPublicacaoOut(BaseModel):
+    id: int
+    state: str
+    attempts: int
+    error: str | None
+
+
+class DetalhePublicacaoOut(PublicacaoOut):
+    attempts: list[TentativaOut]
+    jobs: list[JobDaPublicacaoOut]
 
 
 class ListaPublicacoesOut(BaseModel):
@@ -48,11 +71,13 @@ class ReagendarIn(BaseModel):
     scheduled_for: AwareDatetime
 
 
-def _saida(publicacao: Publication) -> PublicacaoOut:
+def _saida(session: Session, publicacao: Publication) -> PublicacaoOut:
+    conta = session.get(Account, publicacao.account_id)
     return PublicacaoOut(
         id=publicacao.id,
         item_id=publicacao.item_id,
         account_id=publicacao.account_id,
+        account_name=conta.display_name if conta is not None else "",
         network=publicacao.network,
         state=publicacao.state,
         scheduled_for=publicacao.scheduled_for,
@@ -80,7 +105,41 @@ def listar(
     if state is not None:
         consulta = consulta.where(Publication.state == state)
     linhas = session.scalars(consulta).all()
-    return ListaPublicacoesOut(items=[_saida(p) for p in linhas], total=len(linhas))
+    return ListaPublicacoesOut(items=[_saida(session, p) for p in linhas], total=len(linhas))
+
+
+@router.get("/{publicacao_id}", response_model=DetalhePublicacaoOut)
+def detalhe(publicacao_id: int, session: SessionDep) -> DetalhePublicacaoOut:
+    """RF-14: a publicação com o histórico de tentativas e os jobs de envio dela."""
+    publicacao = _publicacao(session, publicacao_id)
+    base = _saida(session, publicacao)
+    tentativas = session.scalars(
+        select(PublicationAttempt)
+        .where(PublicationAttempt.publication_id == publicacao_id)
+        .order_by(PublicationAttempt.id)
+    ).all()
+    jobs = [
+        job
+        for job in session.scalars(select(Job).where(Job.kind == KIND_PUBLICAR)).all()
+        if job.payload and job.payload.get("publication_id") == publicacao_id
+    ]
+    return DetalhePublicacaoOut(
+        **base.model_dump(),
+        attempts=[
+            TentativaOut(
+                started_at=t.started_at,
+                finished_at=t.finished_at,
+                result=t.result,
+                error_code=t.error_code,
+                error_message=t.error_message,
+            )
+            for t in tentativas
+        ],
+        jobs=[
+            JobDaPublicacaoOut(id=j.id, state=j.state, attempts=j.attempts, error=j.error)
+            for j in jobs
+        ],
+    )
 
 
 @router.post("/{publicacao_id}/reagendar", response_model=PublicacaoOut)
@@ -95,7 +154,7 @@ def reagendar(publicacao_id: int, corpo: ReagendarIn, session: SessionDep) -> Pu
     publicacao.state = AGENDADO
     publicacao.updated_at = datetime.now(UTC)
     session.commit()
-    return _saida(publicacao)
+    return _saida(session, publicacao)
 
 
 @router.post("/{publicacao_id}/cancelar", response_model=PublicacaoOut)
@@ -109,4 +168,4 @@ def cancelar(publicacao_id: int, session: SessionDep) -> PublicacaoOut:
     publicacao.state = CANCELADO
     publicacao.updated_at = datetime.now(UTC)
     session.commit()
-    return _saida(publicacao)
+    return _saida(session, publicacao)

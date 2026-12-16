@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from youchannel_engine.core.config import Settings
 from youchannel_engine.db.migrate import migrate_database
-from youchannel_engine.db.models import Account, Item, Publication
+from youchannel_engine.db.models import Account, Item, Job, Publication, PublicationAttempt
 from youchannel_engine.main import create_app
 
 TOKEN = "token-de-teste-da-sessao"
@@ -134,3 +134,55 @@ def test_rf13_publicacao_inexistente_404(app: FastAPI) -> None:
     assert (
         TestClient(app).post("/api/v1/publications/999/cancelar", headers=AUTH).status_code == 404
     )
+
+
+def test_rf14_historico_tentativas_na_api(app: FastAPI) -> None:
+    """RF-14: o detalhe traz as tentativas em ordem e o job de envio da publicação."""
+    (publicacao_id,) = _semeia(app, [("youtube", "falhou")])
+    with Session(app.state.engine) as session:
+        session.add_all(
+            [
+                PublicationAttempt(
+                    publication_id=publicacao_id,
+                    started_at=AMANHA,
+                    finished_at=AMANHA,
+                    result="aguardando_quota",
+                    error_code="quota",
+                    error_message="cota diária excedida",
+                ),
+                PublicationAttempt(
+                    publication_id=publicacao_id,
+                    started_at=AMANHA,
+                    finished_at=None,
+                    result="publicado",
+                ),
+                Job(
+                    kind="publicar",
+                    state="falhou",
+                    payload={"publication_id": publicacao_id},
+                    attempts=3,
+                    error="rede recusou",
+                    created_at=AMANHA,
+                    updated_at=AMANHA,
+                ),
+                Job(
+                    kind="publicar",
+                    state="concluido",
+                    payload={"publication_id": publicacao_id + 99},
+                    attempts=1,
+                    created_at=AMANHA,
+                    updated_at=AMANHA,
+                ),
+            ]
+        )
+        session.commit()
+
+    corpo = TestClient(app).get(f"/api/v1/publications/{publicacao_id}", headers=AUTH).json()
+
+    assert corpo["account_name"] == "youtube"
+    assert [t["result"] for t in corpo["attempts"]] == ["aguardando_quota", "publicado"]
+    assert corpo["attempts"][0]["error_message"] == "cota diária excedida"
+    assert corpo["jobs"] == [
+        {"id": corpo["jobs"][0]["id"], "state": "falhou", "attempts": 3, "error": "rede recusou"}
+    ]
+    assert TestClient(app).get("/api/v1/publications/999", headers=AUTH).status_code == 404

@@ -18,6 +18,7 @@ function handlersFalsos() {
     listar: vi.fn().mockResolvedValue({ items: [], total: 0 }),
     reagendar: vi.fn().mockResolvedValue({ id: 1 }),
     cancelar: vi.fn().mockResolvedValue({ id: 1 }),
+    buscar: vi.fn().mockResolvedValue({ id: 1, attempts: [], jobs: [] }),
   }
 }
 
@@ -46,6 +47,8 @@ describe('canais de publicações (RF-13)', () => {
     await handlers.get(IPC_CHANNELS.listarPublicacoes)?.({})
     await handlers.get(IPC_CHANNELS.reagendarPublicacao)?.({}, 2, '2026-12-18T18:00:00Z')
     await handlers.get(IPC_CHANNELS.cancelarPublicacao)?.({}, 2)
+    await handlers.get(IPC_CHANNELS.buscarPublicacao)?.({}, 2)
+    expect(falsos.buscar).toHaveBeenCalledWith(2)
 
     expect(falsos.listar).toHaveBeenCalledOnce()
     expect(falsos.reagendar).toHaveBeenCalledWith(2, '2026-12-18T18:00:00Z')

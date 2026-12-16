@@ -28,6 +28,7 @@ export const IPC_CHANNELS = {
   listarPublicacoes: 'publications:list',
   reagendarPublicacao: 'publications:reschedule',
   cancelarPublicacao: 'publications:cancel',
+  buscarPublicacao: 'publications:get',
 } as const
 
 /** Item da biblioteca, como a tela Revisão o lista (RF-05). */
@@ -147,6 +148,7 @@ export interface PublicacaoResumo {
   id: number
   itemId: number
   accountId: number
+  accountName: string
   network: string
   state: string
   scheduledFor: string | null
@@ -157,6 +159,29 @@ export interface PublicacaoResumo {
 export interface ListaDePublicacoes {
   items: PublicacaoResumo[]
   total: number
+}
+
+/** Uma tentativa de envio de uma publicação (RF-14). `error_message` vem sem segredos. */
+export interface TentativaDaPublicacao {
+  startedAt: string
+  finishedAt: string | null
+  result: string
+  errorCode: string | null
+  errorMessage: string | null
+}
+
+/** Job de envio de uma publicação, como a fila o mostra (RF-14). */
+export interface JobDaPublicacao {
+  id: number
+  state: string
+  attempts: number
+  error: string | null
+}
+
+/** Publicação com o histórico de tentativas e os jobs de envio (RF-14). */
+export interface DetalheDaPublicacao extends PublicacaoResumo {
+  attempts: TentativaDaPublicacao[]
+  jobs: JobDaPublicacao[]
 }
 
 // API exposta ao renderer pelo preload (contextBridge). Nada de Node aqui.
@@ -193,6 +218,7 @@ export interface YouChannelApi {
   listarPublicacoes: () => Promise<ListaDePublicacoes>
   reagendarPublicacao: (publicacaoId: number, agendadaPara: string) => Promise<PublicacaoResumo>
   cancelarPublicacao: (publicacaoId: number) => Promise<PublicacaoResumo>
+  buscarPublicacao: (publicacaoId: number) => Promise<DetalheDaPublicacao>
 }
 
 /** Os canais de consulta não recebem argumentos; qualquer argumento é rejeitado no main. */
