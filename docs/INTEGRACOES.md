@@ -355,3 +355,45 @@ Pendências para a implementação (F5 e mudança de requisito):
 - Sem agendamento nativo comprovado, vale RN-07 (publicação no horário pelo app).
 
 **Decisão (2026-12-16, F5-T02): incluir o adaptador Kwai (Recomendado, escolha do usuário).** A API oficial e documentada de publicação existe. A mudança de requisito para o RF-25 deve ser aberta com `/especificar mudanca`; a EF não foi alterada por esta tarefa.
+
+## Google Agenda: escopo, sincronização e limites (F6-1-T01, EF-Q34, RF-31, RN-12)
+
+Fontes lidas em 2026-12-16 (páginas oficiais, sem cópia local):
+
+- Escopos OAuth: https://developers.google.com/identity/protocols/oauth2/scopes
+- Autorização da Calendar API: https://developers.google.com/workspace/calendar/api/auth
+- Sincronização incremental: https://developers.google.com/workspace/calendar/api/guides/sync
+- Quotas: https://developers.google.com/workspace/calendar/api/guides/quotas
+
+### Escopo mínimo
+
+- Trecho da página de autorização: "`https://www.googleapis.com/auth/calendar.app.created`: Make secondary Google calendars, and see, create, change, and delete events on them."
+- Escolha: `calendar.app.created`. Ele cobre a criação da agenda "YouChannel" e os eventos dela, sem acesso às outras agendas da conta. `calendar.events` dá acesso a todas as agendas e fica de fora.
+- A classificação (sensível ou não) não saiu do texto extraído da página; depende do indicador do Console. Pendência G7 em `APROVACOES-REDES.md`.
+
+### Sincronização incremental
+
+- Trecho: "To do this, you need to perform a list request with your most recent sync token specified in the syncToken field."
+- Trecho: "...the server will respond to an incremental request with a response code 410. This should trigger a full wipe of the client's store and a new full sync."
+- Trecho: "The set of query parameters that can be used on incremental syncs is restricted. Each list request should use the same set of query parameters, including the initial request."
+- Consequência para o adaptador: guardar o `nextSyncToken` por agenda; em 410, limpar o cache local da agenda e refazer a sincronização completa.
+
+### Limites e intervalo do ciclo
+
+- Tabela de limites (página de quotas): "Per minute per project: 10,000 requests" e "Per minute per user per project: 600 requests".
+- Trecho: "Use truncated exponential backoff to retry HTTP 429 per-minute rate-limit errors."
+- A tabela da Calendar API não traz limite diário. O limite de 5.000 por dia citado na página é do Calendar MCP e não se aplica ao adaptador.
+- **Intervalo do ciclo: 5 minutos** (decisão do usuário, 2026-12-16, F6-1-T01). Uma busca incremental e poucas escritas por ciclo ficam bem abaixo de 600 por minuto por usuário.
+- A meta de atraso de 2 min (RNF-08, EF-Q20) vale para publicação no horário, não para a agenda. A sincronização de agenda não tem meta de atraso na EF.
+
+### Resumo para F6-1-T05 e F6-1-T06
+
+| Item | Valor | Fonte |
+|------|-------|-------|
+| Escopo | `calendar.app.created` | página de escopos |
+| Busca incremental | `syncToken`, 410 faz sincronização completa | página de sincronização |
+| Limite por usuário | 600 req/min | página de quotas |
+| Limite por projeto | 10.000 req/min | página de quotas |
+| Intervalo do ciclo | 5 min | decisão do usuário |
+| Classificação do escopo | não conferida (G7) | Console do Google Cloud |
+
