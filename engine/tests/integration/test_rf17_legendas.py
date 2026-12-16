@@ -1,0 +1,79 @@
+"""Legendas queimadas (RF-17), verificadas por quadro extraído em tempo conhecido.
+
+Vídeo sintético 1080×1920 preto de 4 s, palavras com tempo conhecido. Sem rede, sem Whisper.
+"""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import numpy as np
+
+from youchannel_engine.pipeline.edit.captions import (
+    blocos_de_legenda,
+    palavras_da_transcricao,
+    queima_legendas,
+)
+
+LARGURA, ALTURA = 1080, 1920
+SEGMENTOS = [
+    {
+        "start": 0.5,
+        "end": 2.0,
+        "text": "um dois",
+        "words": [
+            {"start": 0.5, "end": 1.0, "text": "um"},
+            {"start": 1.0, "end": 2.0, "text": "dois"},
+        ],
+    },
+]
+
+
+def _video_preto(caminho: Path) -> Path:
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-v", "error",
+            "-f", "lavfi", "-i", f"color=c=black:s={LARGURA}x{ALTURA}:d=4:r=10",
+            "-c:v", "mpeg4", "-pix_fmt", "yuv420p", str(caminho),
+        ],
+        check=True, timeout=120, capture_output=True,
+    )  # fmt: skip
+    return caminho
+
+
+def _quadro(video: Path, instante: float) -> np.ndarray:
+    saida = subprocess.run(
+        [
+            "ffmpeg", "-v", "error", "-ss", f"{instante:.3f}", "-i", str(video),
+            "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
+        ],
+        check=True, timeout=120, capture_output=True,
+    )  # fmt: skip
+    return np.frombuffer(saida.stdout, dtype=np.uint8).reshape(ALTURA, LARGURA, 3)
+
+
+def _pixels_amarelos(quadro: np.ndarray) -> int:
+    r, g, b = quadro[..., 0], quadro[..., 1], quadro[..., 2]
+    return int(np.sum((r > 200) & (g > 200) & (b < 90)))
+
+
+def _pixels_brancos(quadro: np.ndarray) -> int:
+    return int(np.sum(np.all(quadro > 200, axis=-1)))
+
+
+def test_rf17_legenda_no_quadro(tmp_path: Path) -> None:
+    video = _video_preto(tmp_path / "bruto.mp4")
+    destino = tmp_path / "legendado.mp4"
+    blocos = blocos_de_legenda(palavras_da_transcricao(SEGMENTOS))
+
+    queima_legendas(video, blocos, destino)
+
+    com_legenda = _quadro(destino, 0.75)  # "um" está sendo falada
+    assert _pixels_amarelos(com_legenda) > 500
+    assert _pixels_brancos(com_legenda) > 500  # "dois" ainda não falada, em branco
+    sem_legenda = _quadro(destino, 3.5)  # depois do último bloco
+    assert _pixels_amarelos(sem_legenda) == 0
+    assert _pixels_brancos(sem_legenda) == 0
+    assert (tmp_path / "legendas.ass").exists()
+    assert video.exists()  # o bruto não muda (RN-05)
