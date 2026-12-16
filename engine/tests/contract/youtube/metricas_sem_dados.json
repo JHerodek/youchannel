@@ -1,0 +1,7 @@
+{
+  "kind": "youtubeAnalytics#resultTable",
+  "columnHeaders": [
+    {"name": "views", "columnType": "METRIC", "dataType": "NUMBER"},
+    {"name": "likes", "columnType": "METRIC", "dataType": "NUMBER"}
+  ]
+}
