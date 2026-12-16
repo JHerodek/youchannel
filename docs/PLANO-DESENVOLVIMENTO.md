@@ -383,6 +383,8 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 | 2026-12-16 | F5-T02 | O Kwai entra no escopo (RF-25)? | Incluir o adaptador: há API oficial e documentada de publicação (`photo/publish`, escopo `user_video_publish`). A mudança de requisito vai por `/especificar mudanca`; aprovação do escopo, limites e sandbox ficam para verificar antes do adaptador (Recomendado, escolha do usuário) |
 | 2026-12-16 | F5-T03 | Como o adaptador do Facebook obtém o token do upload? | Recebe o token de usuário da conexão; o token da Página sai de `/me/accounts` a cada envio e não é guardado (Recomendado, escolha do usuário). Muda só o significado do `token` do adaptador, sem mudar a interface `Publisher` |
 | 2026-12-16 | F5-T03 | O Facebook agenda na rede? | Sim, agendamento nativo com `published=false` e `scheduled_publish_time`, na janela de 10 min a 6 meses (Recomendado, escolha do usuário). O par `published=false` com o horário não tem exemplo na doc: confirmar no teste com Página real |
+| 2026-12-16 | F5-T04 | Qual limite de tamanho o LinkedIn valida? | 5 GB, o limite do campo `fileSizeBytes` da Videos API, e não os 500 MB da especificação de anúncios (Recomendado, escolha do usuário) |
+| 2026-12-16 | F5-T04 | Em nome de quem o LinkedIn publica? | Perfil pessoal, com `w_member_social` (Recomendado, escolha do usuário). Página de empresa fica para depois, com `w_organization_social` e a escolha da página na conexão |
 
 ## 13. Estratégia de testes
 - **Unidade:** pytest (engine) e Vitest (app), cobertura mínima 80% em cada parte, exigida no `make test` e no CI.
@@ -475,6 +477,11 @@ Sem prazo fixo definido pelo usuário.
 - F5-T03: o adaptador não está ligado ao despacho (`scheduler/dispatch.py`) nem ao cadastro de redes (`REDES_CONHECIDAS`, `accounts.py`, `publicacoes.py`), como o Instagram hoje. Ligar junto com a conexão de conta.
 - F5-T03: o adaptador usa a primeira Página da conexão; escolha de Página fica para a conexão de conta.
 - F5-T03: validade e renovação do token de usuário do Facebook não foram confirmadas na doc lida; o main precisa de fonte antes de renovar.
+- F5-T04: a conexão de conta do LinkedIn no app não foi feita (aceite só cobre o adaptador e o contrato). Falta também obter o URN da pessoa (`urn:li:person:<id>`): a doc lida não mostra como, só com `w_member_social`. Provável caminho: OpenID (`openid`, `profile`), a confirmar antes da conexão.
+- F5-T04: o envio não é retomável (uma nova sessão por tentativa). Uma nova tentativa após falha no post pode subir o vídeo de novo, sem duplicar o post se o ID já foi recebido (RN-11).
+- F5-T04: `Linkedin-Version` usa `202611`; confirmar na página de versionamento. A versão `202601` sai em 15/01/2027.
+- F5-T04: só visibilidade pública; a doc lida não mostra os outros valores para vídeo.
+- F5-T04: não ligado ao despacho nem ao cadastro de redes, como o Instagram e o Facebook.
 - F4-T04b: a Revisão lê os quadros ao abrir o vídeo; quadros que ficam prontos depois só aparecem ao reabrir o vídeo (o e2e recarrega a janela).
 - F2-2-T04: a chave do LLM ainda não chega ao handler `metadados` (ver Decisões tomadas); o handler não está registrado em `create_app`.
 - F2-2-T06: os formatos das APIs da OpenAI (Chat Completions, `response_format` json_object) e do Gemini (`generateContent`, `systemInstruction`, `responseMimeType`) vieram do conhecimento do executor, não de consulta online. Conferir em platform.openai.com e ai.google.dev antes da release.
