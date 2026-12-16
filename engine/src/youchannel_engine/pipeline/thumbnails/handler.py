@@ -1,0 +1,100 @@
+"""Handler do job `gerar_thumbnails`: grava 3 quadros sugeridos e a capa (RF-20).
+
+Desligado por padrão (`thumbnails_enabled`). O título da capa é o título gerado para o YouTube
+(RF-04). Os quadros e a capa viram derivados (`thumbnail` e `capa`) do item.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session
+
+from youchannel_engine import settings_store
+from youchannel_engine.db.models import Derivative, Item, ItemMetadata
+from youchannel_engine.jobs.errors import TemporaryJobError
+from youchannel_engine.jobs.worker import Handler, JobContext
+from youchannel_engine.pipeline.edit.reframe import le_cabecalho
+from youchannel_engine.pipeline.edit.silence import SilenceError
+from youchannel_engine.pipeline.thumbnails.capa import (
+    extrai_quadro,
+    gera_capa,
+    instantes_dos_quadros,
+)
+
+DERIVADO_QUADRO = "thumbnail"
+DERIVADO_CAPA = "capa"
+REDE_DO_TITULO = "youtube"
+MARCA_DO_ITEM = "thumbnails"
+
+
+def criar_handler_thumbnails(engine: Engine, pasta: Path, ffmpeg: str = "ffmpeg") -> Handler:
+    def gerar(ctx: JobContext) -> None:
+        if ctx.item_id is None:
+            raise ValueError("job gerar_thumbnails sem item")
+        if settings_store.valor(engine, "thumbnails_enabled") != "true":
+            ctx.set_result({"gerado": False, "motivo": "etapa desligada"})
+            return
+        with Session(engine) as session:
+            item = session.get(Item, ctx.item_id)
+            if item is None:
+                raise LookupError(f"item {ctx.item_id} não existe")
+            origem = Path(item.source_path)
+            meta = session.scalars(
+                select(ItemMetadata).where(
+                    ItemMetadata.item_id == ctx.item_id,
+                    ItemMetadata.network == REDE_DO_TITULO,
+                )
+            ).first()
+            titulo = meta.title if meta is not None else ""
+        if not titulo:
+            ctx.set_result({"gerado": False, "motivo": "sem título para a capa"})
+            return
+
+        pasta_item = pasta / f"{MARCA_DO_ITEM}-{ctx.item_id}"
+        pasta_item.mkdir(parents=True, exist_ok=True)
+        ctx.report_progress(10)
+        try:
+            cabecalho = le_cabecalho(origem, ffmpeg)
+            instantes = instantes_dos_quadros(cabecalho.duracao)
+            quadros: list[Path] = []
+            for indice, instante in enumerate(instantes):
+                destino = pasta_item / f"quadro-{indice + 1}.jpg"
+                extrai_quadro(origem, instante, destino, ffmpeg)
+                quadros.append(destino)
+            capa = pasta_item / "capa.jpg"
+            gera_capa(quadros[len(quadros) // 2], titulo, capa, ffmpeg)
+        except SilenceError as erro:
+            raise TemporaryJobError(str(erro)) from erro
+
+        with Session(engine) as session:
+            antigos = session.scalars(
+                select(Derivative).where(
+                    Derivative.item_id == ctx.item_id,
+                    Derivative.kind.in_([DERIVADO_QUADRO, DERIVADO_CAPA]),
+                )
+            ).all()
+            for antigo in antigos:
+                session.delete(antigo)
+            for indice, (instante, quadro) in enumerate(zip(instantes, quadros, strict=True)):
+                session.add(
+                    Derivative(
+                        item_id=ctx.item_id,
+                        kind=DERIVADO_QUADRO,
+                        path=str(quadro),
+                        params={"tempo_s": instante, "posicao": indice + 1},
+                    )
+                )
+            session.add(
+                Derivative(
+                    item_id=ctx.item_id,
+                    kind=DERIVADO_CAPA,
+                    path=str(capa),
+                    params={"titulo": titulo, "tempo_s": instantes[len(instantes) // 2]},
+                )
+            )
+            session.commit()
+        ctx.set_result({"gerado": True, "quadros": len(quadros), "capa": str(capa)})
+
+    return gerar
