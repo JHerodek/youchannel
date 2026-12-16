@@ -8,6 +8,7 @@ from youchannel_engine.api.v1 import (
     accounts,
     health,
     jobs,
+    miniaturas,
     peaks,
     publicacoes,
     revisao,
@@ -20,6 +21,7 @@ api_router = APIRouter(prefix="/api/v1", dependencies=[Depends(require_session_t
 api_router.include_router(health.router)
 api_router.include_router(videos.router)
 api_router.include_router(revisao.router)
+api_router.include_router(miniaturas.router)
 api_router.include_router(jobs.router)
 api_router.include_router(settings.router)
 api_router.include_router(accounts.router)

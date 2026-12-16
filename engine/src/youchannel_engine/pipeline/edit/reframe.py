@@ -55,7 +55,7 @@ class Cabecalho:
         self.tem_audio = tem_audio
 
 
-def le_cabecalho(video: Path, ffmpeg: str = "ffmpeg") -> Cabecalho:
+def _saida_de_informacao(video: Path, ffmpeg: str) -> str:
     info = subprocess.run(
         [ffmpeg, "-hide_banner", "-i", str(video)],
         capture_output=True,
@@ -63,14 +63,25 @@ def le_cabecalho(video: Path, ffmpeg: str = "ffmpeg") -> Cabecalho:
         timeout=DETECCAO_TIMEOUT_S,
         check=False,
     )
-    achou = _VIDEO_SIZE.search(info.stderr)
+    return info.stderr
+
+
+def le_dimensoes(imagem_ou_video: Path, ffmpeg: str = "ffmpeg") -> tuple[int, int]:
+    """Largura e altura da faixa de vídeo (também serve a um quadro em JPEG, sem duração)."""
+    achou = _VIDEO_SIZE.search(_saida_de_informacao(imagem_ou_video, ffmpeg))
     if achou is None:
         raise SilenceError("ffmpeg não encontrou faixa de vídeo")
+    return int(achou.group(1)), int(achou.group(2))
+
+
+def le_cabecalho(video: Path, ffmpeg: str = "ffmpeg") -> Cabecalho:
+    saida = _saida_de_informacao(video, ffmpeg)
+    largura, altura = le_dimensoes(video, ffmpeg)
     return Cabecalho(
-        duracao=interpreta_duracao(info.stderr),
-        largura=int(achou.group(1)),
-        altura=int(achou.group(2)),
-        tem_audio=_AUDIO.search(info.stderr) is not None,
+        duracao=interpreta_duracao(saida),
+        largura=largura,
+        altura=altura,
+        tem_audio=_AUDIO.search(saida) is not None,
     )
 
 

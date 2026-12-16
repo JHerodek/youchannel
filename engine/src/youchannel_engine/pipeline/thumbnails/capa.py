@@ -10,7 +10,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-from youchannel_engine.pipeline.edit.reframe import le_cabecalho
+from youchannel_engine.pipeline.edit.reframe import le_dimensoes
 from youchannel_engine.pipeline.edit.silence import SilenceError
 
 FRACOES_DOS_QUADROS: tuple[float, ...] = (0.2, 0.5, 0.8)
@@ -70,10 +70,8 @@ def extrai_quadro(video: Path, instante: float, destino: Path, ffmpeg: str = "ff
 def gera_capa(quadro: Path, titulo: str, destino: Path, ffmpeg: str = "ffmpeg") -> None:
     """Capa = quadro do meio com o título sobreposto."""
     pasta = destino.parent
-    info = le_cabecalho(quadro, ffmpeg)
-    (pasta / ARQUIVO_ASS_CAPA).write_text(
-        _ass_capa(titulo, info.largura, info.altura), encoding="utf-8"
-    )
+    largura, altura = le_dimensoes(quadro, ffmpeg)
+    (pasta / ARQUIVO_ASS_CAPA).write_text(_ass_capa(titulo, largura, altura), encoding="utf-8")
     comando = [
         ffmpeg, "-y", "-v", "error", "-i", str(quadro.resolve()),
         "-vf", f"ass={ARQUIVO_ASS_CAPA}", "-frames:v", "1", "-q:v", "2", destino.name,
