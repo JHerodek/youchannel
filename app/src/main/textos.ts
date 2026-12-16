@@ -15,4 +15,25 @@ export const TEXTOS_MAIN = {
       falhou: 'YouChannel: o motor não iniciou',
     },
   },
+  /** Avisos do sistema sobre publicações (RF-16). A rede aparece pelo nome de exibição. */
+  publicacoes: {
+    redes: { youtube: 'YouTube', instagram: 'Instagram', tiktok: 'TikTok' } as Record<
+      string,
+      string
+    >,
+    concluida: {
+      titulo: 'Publicação concluída',
+      mensagem: (item: string, rede: string): string => `${item} foi publicado no ${rede}.`,
+    },
+    falha: {
+      titulo: 'Falha na publicação',
+      mensagem: (item: string, rede: string): string =>
+        `${item} não foi publicado no ${rede}. Abra a Lista de publicações para ver o motivo.`,
+    },
+    atrasada: {
+      titulo: 'Publicação atrasada',
+      mensagem: (item: string, rede: string): string =>
+        `${item} passou do horário previsto para o ${rede} e ainda não foi publicado. Abra a Lista para publicar agora ou remarcar.`,
+    },
+  },
 } as const

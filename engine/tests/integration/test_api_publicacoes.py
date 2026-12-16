@@ -77,6 +77,16 @@ def test_rf13_lista_com_filtros(app: FastAPI) -> None:
     assert agendadas["total"] == 2
 
 
+def test_rf16_resumo_traz_nome_do_item(app: FastAPI) -> None:
+    """RF-16: a notificação mostra o item; o resumo traz o nome do arquivo de origem."""
+    _semeia(app, [("youtube", "falhou")])
+    cliente = TestClient(app)
+
+    corpo = cliente.get("/api/v1/publications", headers=AUTH).json()
+
+    assert corpo["items"][0]["item_name"] == "a.mp4"
+
+
 def test_rf13_reagenda_e_grava_em_utc(app: FastAPI) -> None:
     (publicacao_id,) = _semeia(app, [("tiktok", "agendado")])
     novo = datetime(2026, 12, 18, 14, 0, tzinfo=timezone(timedelta(hours=-3)))

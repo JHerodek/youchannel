@@ -260,6 +260,7 @@ interface DetalheJson extends PublicacaoJson {
 interface PublicacaoJson {
   id: number
   item_id: number
+  item_name: string
   account_id: number
   account_name: string
   network: string
@@ -273,6 +274,7 @@ function paraPublicacao(publicacao: PublicacaoJson): PublicacaoResumo {
   return {
     id: publicacao.id,
     itemId: publicacao.item_id,
+    itemName: publicacao.item_name,
     accountId: publicacao.account_id,
     accountName: publicacao.account_name,
     network: publicacao.network,
