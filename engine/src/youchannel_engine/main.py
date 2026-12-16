@@ -22,9 +22,14 @@ from youchannel_engine.db.migrate import MigrationError, migrate_database
 from youchannel_engine.db.session import create_sqlite_engine, database_path
 from youchannel_engine.jobs.chain import (
     KIND_CORTAR_SILENCIOS,
+    KIND_LEGENDAR,
+    KIND_QUADROS,
+    KIND_REENQUADRAR,
     depois_da_importacao,
+    depois_da_legendagem,
     depois_da_transcricao,
     depois_do_corte,
+    depois_do_reenquadramento,
 )
 from youchannel_engine.jobs.errors import TemporaryJobError
 from youchannel_engine.jobs.queue import JobQueue
@@ -34,6 +39,8 @@ from youchannel_engine.pipeline.edit.handler import (
     DERIVADOS_DIRNAME,
     criar_handler_cortar_silencios,
 )
+from youchannel_engine.pipeline.edit.handler_legendas import criar_handler_legendar
+from youchannel_engine.pipeline.edit.handler_reenquadrar import criar_handler_reenquadrar
 from youchannel_engine.pipeline.fakes import LLMFalso, transcritor_falso
 from youchannel_engine.pipeline.importer.handler import criar_handler_importar
 from youchannel_engine.pipeline.metadata.factory import configuracao_llm, criar_cliente
@@ -122,16 +129,28 @@ def handlers_do_pipeline(
         agendou = aplica_modo_automatico(engine, ctx.item_id, datetime.now(UTC))
         if agendou and settings.fake_pipeline:
             preparar_derivado_de_teste(engine, ctx.item_id)
-        if settings.fake_pipeline and settings.fake_thumbnails:
-            # Só o e2e de quadros e capa (RF-20) chega aqui; o encadeamento real é F4-T06.
-            fila.enqueue(ctx.item_id, "gerar_thumbnails")
+        # Quadros e capa leem os metadados (título da capa), então vêm depois deles (F4-T06).
+        fila.enqueue(ctx.item_id, KIND_QUADROS)
 
     transcrever = criar_handler_transcrever(engine, transcritor)
     transcrever = depois_da_transcricao(fila, transcrever)
     cortar = criar_handler_cortar_silencios(
         engine, settings.data_dir / DERIVADOS_DIRNAME, ffmpeg=settings.ffmpeg
     )
-    cortar = depois_do_corte(fila, cortar, REDES_DOS_METADADOS)
+    cortar = depois_do_corte(fila, cortar)
+    reenquadrar = depois_do_reenquadramento(
+        fila,
+        criar_handler_reenquadrar(
+            engine, settings.data_dir / DERIVADOS_DIRNAME, ffmpeg=settings.ffmpeg
+        ),
+    )
+    legendar = depois_da_legendagem(
+        fila,
+        criar_handler_legendar(
+            engine, settings.data_dir / DERIVADOS_DIRNAME, ffmpeg=settings.ffmpeg
+        ),
+        REDES_DOS_METADADOS,
+    )
     tipos: dict[str, Handler] = {}
     tipos["metadados"] = metadados_e_modo_automatico
     tipos[KIND_BAIXAR_MODELO] = criar_handler_baixar_modelo(models_dir)
@@ -140,7 +159,9 @@ def handlers_do_pipeline(
     )
     tipos["transcrever"] = transcrever
     tipos[KIND_CORTAR_SILENCIOS] = cortar
-    tipos["gerar_thumbnails"] = criar_handler_thumbnails(
+    tipos[KIND_REENQUADRAR] = reenquadrar
+    tipos[KIND_LEGENDAR] = legendar
+    tipos[KIND_QUADROS] = criar_handler_thumbnails(
         engine, settings.data_dir / DERIVADOS_DIRNAME, ffmpeg=settings.ffmpeg
     )
     if settings.fake_pipeline:
@@ -183,6 +204,7 @@ def create_app(settings: Settings, handlers: Mapping[str, Handler] | None = None
             semear_regra_de_teste(engine)
             semear_publicacao_de_teste(engine, datetime.now(UTC))
         if settings.fake_pipeline and settings.fake_thumbnails:
+            # Modo de teste do e2e de quadros e capa: liga a etapa no padrão das Configurações.
             settings_store.gravar(engine, {"thumbnails_enabled": "true"})
         # O agendador só roda no modo de teste até a F3-3: sem ele, publicações não chegam à fila.
         tique = (

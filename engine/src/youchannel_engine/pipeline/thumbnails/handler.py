@@ -11,10 +11,10 @@ from pathlib import Path
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
-from youchannel_engine import settings_store
 from youchannel_engine.db.models import Derivative, Item, ItemMetadata
 from youchannel_engine.jobs.errors import TemporaryJobError
 from youchannel_engine.jobs.worker import Handler, JobContext
+from youchannel_engine.pipeline.edit.etapas import ETAPA_QUADROS, etapa_ativa, video_final
 from youchannel_engine.pipeline.edit.reframe import le_cabecalho
 from youchannel_engine.pipeline.edit.silence import SilenceError
 from youchannel_engine.pipeline.thumbnails.capa import (
@@ -33,14 +33,13 @@ def criar_handler_thumbnails(engine: Engine, pasta: Path, ffmpeg: str = "ffmpeg"
     def gerar(ctx: JobContext) -> None:
         if ctx.item_id is None:
             raise ValueError("job gerar_thumbnails sem item")
-        if settings_store.valor(engine, "thumbnails_enabled") != "true":
+        if not etapa_ativa(engine, ctx.item_id, ETAPA_QUADROS):
             ctx.set_result({"gerado": False, "motivo": "etapa desligada"})
             return
         with Session(engine) as session:
             item = session.get(Item, ctx.item_id)
             if item is None:
                 raise LookupError(f"item {ctx.item_id} não existe")
-            origem = Path(item.source_path)
             meta = session.scalars(
                 select(ItemMetadata).where(
                     ItemMetadata.item_id == ctx.item_id,
@@ -51,6 +50,7 @@ def criar_handler_thumbnails(engine: Engine, pasta: Path, ffmpeg: str = "ffmpeg"
         if not titulo:
             ctx.set_result({"gerado": False, "motivo": "sem título para a capa"})
             return
+        origem = video_final(engine, ctx.item_id)
 
         pasta_item = pasta / f"{MARCA_DO_ITEM}-{ctx.item_id}"
         pasta_item.mkdir(parents=True, exist_ok=True)

@@ -239,6 +239,27 @@ export function SettingsPage() {
           />
           {textos.iniciarComWindows}
         </label>
+        <fieldset className="space-y-2">
+          <legend className="font-semibold">{textos.etapasEdicao}</legend>
+          <p className="text-sm">{textos.etapasEdicaoAjuda}</p>
+          {(
+            [
+              ['silence_cut_enabled', textos.etapaCorte],
+              ['reframe_enabled', textos.etapaReenquadramento],
+              ['captions_enabled', textos.etapaLegendas],
+              ['thumbnails_enabled', textos.etapaQuadros],
+            ] as const
+          ).map(([chave, rotulo]) => (
+            <label key={chave} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={valores[chave] === true || valores[chave] === 'true'}
+                onChange={(e) => mudar(chave, e.target.checked)}
+              />
+              {rotulo}
+            </label>
+          ))}
+        </fieldset>
       </fieldset>
 
       <fieldset className="space-y-3">
@@ -262,10 +283,19 @@ export function SettingsPage() {
   )
 }
 
+/** Liga/desliga como booleano; chave ausente continua ausente (não vira falso por engano). */
+function booleanoDoMotor(valor: string | undefined): boolean | undefined {
+  return valor === undefined ? undefined : valor === 'true'
+}
+
 function paraFormulario(valores: Record<string, string>): Valores {
   return {
     ...valores,
     start_with_windows: valores.start_with_windows === 'true',
+    silence_cut_enabled: booleanoDoMotor(valores.silence_cut_enabled),
+    reframe_enabled: booleanoDoMotor(valores.reframe_enabled),
+    captions_enabled: booleanoDoMotor(valores.captions_enabled),
+    thumbnails_enabled: booleanoDoMotor(valores.thumbnails_enabled),
   }
 }
 

@@ -17,6 +17,7 @@ from youchannel_engine import settings_store
 from youchannel_engine.db.models import Derivative, Item, Transcript
 from youchannel_engine.jobs.errors import TemporaryJobError
 from youchannel_engine.jobs.worker import Handler, JobContext
+from youchannel_engine.pipeline.edit.etapas import ETAPA_CORTE, etapa_ativa
 from youchannel_engine.pipeline.edit.silence import (
     SilenceError,
     cortar_silencios,
@@ -32,14 +33,12 @@ MINIMO_DE_FALA_S = 0.1
 
 @dataclass(frozen=True, slots=True)
 class ConfigSilencio:
-    ativo: bool
     limiar_db: float
     duracao_min_s: float
 
 
 def _configuracao(engine: Engine) -> ConfigSilencio:
     return ConfigSilencio(
-        ativo=settings_store.valor(engine, "silence_cut_enabled") == "true",
         limiar_db=float(settings_store.valor(engine, "silence_threshold_db")),
         duracao_min_s=float(settings_store.valor(engine, "silence_min_duration_s")),
     )
@@ -75,7 +74,7 @@ def criar_handler_cortar_silencios(
                 select(Transcript).where(Transcript.item_id == ctx.item_id)
             ).first()
             segmentos = list(transcricao.segments) if transcricao is not None else []
-        if not config.ativo:
+        if not etapa_ativa(engine, ctx.item_id, ETAPA_CORTE):
             ctx.set_result({"cortado": False, "motivo": "etapa desligada"})
             return
 

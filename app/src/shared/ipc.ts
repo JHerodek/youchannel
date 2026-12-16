@@ -18,6 +18,8 @@ export const IPC_CHANNELS = {
   descartarRevisao: 'review:discard',
   listarMiniaturas: 'review:list-thumbnails',
   escolherMiniatura: 'review:choose-thumbnail',
+  listarEtapas: 'review:list-stages',
+  salvarEtapas: 'review:save-stages',
   lerConfiguracoes: 'settings:get',
   gravarConfiguracoes: 'settings:save',
   salvarChaveLlm: 'settings:save-llm-key',
@@ -223,6 +225,8 @@ export interface YouChannelApi {
   descartarRevisao: (videoId: number) => Promise<RevisaoDoVideo>
   listarMiniaturas: (videoId: number) => Promise<ListaDeMiniaturas>
   escolherMiniatura: (videoId: number, derivadoId: number) => Promise<ListaDeMiniaturas>
+  listarEtapas: (videoId: number) => Promise<EtapasDoVideo>
+  salvarEtapas: (videoId: number, mudancas: MudancasDeEtapas) => Promise<EtapasDoVideo>
   /** Caminho real de um arquivo ou pasta arrastado (Electron `webUtils`; não passa pelo IPC). */
   caminhoDoArquivo: (arquivo: File) => string
   lerConfiguracoes: () => Promise<ConfiguracoesDoUsuario>
@@ -385,6 +389,27 @@ export function validaAprovacao(args: readonly unknown[]): {
   return { videoId, agendadoPara }
 }
 
+/** Valida `review:save-stages`: ID do vídeo e a escolha de cada etapa (true, false ou null). */
+export function validaEtapasDoVideo(args: readonly unknown[]): {
+  videoId: number
+  mudancas: MudancasDeEtapas
+} {
+  if (args.length !== 2) throw new Error('review:save-stages espera vídeo e etapas')
+  const [videoId, mudancas] = args
+  if (!idValido(videoId)) throw new Error('ID de vídeo inválido')
+  if (!objetoSimples(mudancas)) throw new Error('etapas inválidas')
+  const aceitas: MudancasDeEtapas = {}
+  for (const [etapa, valor] of Object.entries(mudancas)) {
+    if (!(ETAPAS_DA_EDICAO as readonly string[]).includes(etapa)) {
+      throw new Error(`etapa desconhecida: ${etapa}`)
+    }
+    if (valor !== null && typeof valor !== 'boolean')
+      throw new Error(`valor inválido para ${etapa}`)
+    aceitas[etapa] = valor
+  }
+  return { videoId, mudancas: aceitas }
+}
+
 // ---- Configurações (RF-22) e contas (RF-07) ----
 
 /** Chaves de configuração que o motor grava. As demais de RF-22 aparecem desligadas na tela. */
@@ -398,8 +423,35 @@ export const CHAVES_DE_CONFIGURACAO = [
   'timezone',
   'review_mode',
   'start_with_windows',
+  'silence_cut_enabled',
+  'reframe_enabled',
+  'captions_enabled',
+  'thumbnails_enabled',
 ] as const
 export type ChaveDeConfiguracao = (typeof CHAVES_DE_CONFIGURACAO)[number]
+
+/** Chaves de configuração que são liga/desliga (o motor guarda "true" ou "false"). */
+export const CHAVES_BOOLEANAS: readonly string[] = [
+  'start_with_windows',
+  'silence_cut_enabled',
+  'reframe_enabled',
+  'captions_enabled',
+  'thumbnails_enabled',
+]
+
+/** Etapas de edição escolhíveis por vídeo na Revisão (RF-22, F4-T06). */
+export const ETAPAS_DA_EDICAO = ['corte', 'reenquadramento', 'legendas', 'quadros'] as const
+
+export interface EstadoDaEtapa {
+  ativa: boolean
+  personalizada: boolean
+}
+
+/** Estado de cada etapa de um vídeo: se está ligada e se a escolha é deste vídeo. */
+export type EtapasDoVideo = Record<string, EstadoDaEtapa>
+
+/** Escolha por etapa: true/false para este vídeo, null para voltar ao padrão. */
+export type MudancasDeEtapas = Record<string, boolean | null>
 
 /** Valores como o motor os devolve (texto), com o padrão quando nada foi gravado. */
 export interface ConfiguracoesDoUsuario {
@@ -437,8 +489,8 @@ export function validaMudancasDeConfiguracao(args: readonly unknown[]): Mudancas
       throw new Error(`configuração desconhecida: ${chave}`)
     }
     const aceitaTexto = typeof valor === 'string' && valor.length <= 256
-    if (chave === 'start_with_windows') {
-      if (typeof valor !== 'boolean') throw new Error('start_with_windows precisa ser booleano')
+    if (CHAVES_BOOLEANAS.includes(chave)) {
+      if (typeof valor !== 'boolean') throw new Error(`${chave} precisa ser booleano`)
     } else if (!aceitaTexto) {
       throw new Error(`valor inválido para ${chave}`)
     }

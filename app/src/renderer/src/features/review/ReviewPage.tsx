@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import type {
   EdicaoDeMetadados,
+  EstadoDaEtapa,
+  EtapasDoVideo,
   MetadadosDaRede,
   MiniaturaDaRevisao,
   RevisaoDoVideo,
@@ -17,6 +19,15 @@ import {
   textoDaLista,
 } from './revisaoLogica'
 
+/** Etapas de edição escolhíveis por vídeo (RF-22). A ordem é a da tela. */
+const ETAPAS = ['corte', 'reenquadramento', 'legendas', 'quadros'] as const
+type EscolhaDeEtapa = 'padrao' | 'ligada' | 'desligada'
+
+function escolhaDaEtapa(estado: EstadoDaEtapa): EscolhaDeEtapa {
+  if (!estado.personalizada) return 'padrao'
+  return estado.ativa ? 'ligada' : 'desligada'
+}
+
 /** Intervalo entre consultas da lista de vídeos da tela Revisão. */
 export const INTERVALO_LISTA_VIDEOS_MS = 2000
 
@@ -30,6 +41,9 @@ export function ReviewPage() {
   const [horarioLocal, setHorarioLocal] = useState('')
   const [miniaturas, setMiniaturas] = useState<MiniaturaDaRevisao[]>([])
   const [erroMiniaturas, setErroMiniaturas] = useState(false)
+  const [etapas, setEtapas] = useState<EtapasDoVideo | null>(null)
+  const [escolhasDeEtapa, setEscolhasDeEtapa] = useState<Record<string, EscolhaDeEtapa>>({})
+  const [mensagemEtapas, setMensagemEtapas] = useState<string | null>(null)
 
   useEffect(() => {
     let ativo = true
@@ -64,6 +78,51 @@ export function ReviewPage() {
       return
     }
     await carregarMiniaturas(videoId)
+    await carregarEtapas(videoId)
+  }
+
+  async function carregarEtapas(videoId: number): Promise<void> {
+    try {
+      const estados = await window.youchannel.listarEtapas(videoId)
+      setEtapas(estados)
+      setEscolhasDeEtapa(
+        Object.fromEntries(
+          Object.entries(estados).map(([etapa, estado]) => [etapa, escolhaDaEtapa(estado)]),
+        ),
+      )
+      setMensagemEtapas(null)
+    } catch {
+      setEtapas(null)
+    }
+  }
+
+  async function salvarEtapas(): Promise<void> {
+    if (!revisao || !etapas) return
+    const mudancas: Record<string, boolean | null> = {}
+    for (const etapa of ETAPAS) {
+      const atual = escolhaDaEtapa(etapas[etapa] ?? { ativa: false, personalizada: false })
+      const nova = escolhasDeEtapa[etapa] ?? 'padrao'
+      if (nova === atual) continue
+      mudancas[etapa] = nova === 'padrao' ? null : nova === 'ligada'
+    }
+    if (Object.keys(mudancas).length === 0) {
+      setMensagemEtapas(TEXTOS.revisao.etapasNadaMudou)
+      return
+    }
+    try {
+      const novas = await window.youchannel.salvarEtapas(revisao.item.id, mudancas)
+      setEtapas(novas)
+      setEscolhasDeEtapa(
+        Object.fromEntries(
+          Object.entries(novas).map(([etapa, estado]) => [etapa, escolhaDaEtapa(estado)]),
+        ),
+      )
+      setMensagemEtapas(TEXTOS.revisao.etapasSalvas)
+      // A edição roda de novo: os quadros e a capa podem ter mudado.
+      await carregarMiniaturas(revisao.item.id)
+    } catch {
+      setMensagemEtapas(TEXTOS.revisao.erroEtapas)
+    }
   }
 
   async function carregarMiniaturas(videoId: number): Promise<void> {
@@ -155,6 +214,46 @@ export function ReviewPage() {
             {revisao.item.scheduledFor &&
               ` · ${textos.agendadoPara(new Date(revisao.item.scheduledFor).toLocaleString('pt-BR'))}`}
           </p>
+          {etapas && (
+            <div className="space-y-2">
+              <h3 className="font-semibold">{textos.etapasTitulo}</h3>
+              <p className="text-sm">{textos.etapasAjuda}</p>
+              {ETAPAS.map((etapa) => (
+                <div key={etapa} className="flex items-center justify-between gap-2 text-sm">
+                  <span>{textos.etapaRotulos[etapa]}</span>
+                  <select
+                    aria-label={textos.etapaRotulos[etapa]}
+                    className="rounded border border-neutral-400 p-1"
+                    value={escolhasDeEtapa[etapa] ?? 'padrao'}
+                    onChange={(evento) =>
+                      setEscolhasDeEtapa((atual) => ({
+                        ...atual,
+                        [etapa]: evento.target.value as EscolhaDeEtapa,
+                      }))
+                    }
+                  >
+                    {(['padrao', 'ligada', 'desligada'] as const).map((opcao) => (
+                      <option key={opcao} value={opcao}>
+                        {textos.opcoesDeEtapa[opcao]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))}
+              <button
+                type="button"
+                className="rounded border border-neutral-400 px-3 py-1"
+                onClick={() => void salvarEtapas()}
+              >
+                {textos.salvarEtapas}
+              </button>
+              {mensagemEtapas && (
+                <p role="status" className="text-sm">
+                  {mensagemEtapas}
+                </p>
+              )}
+            </div>
+          )}
           <div>
             <h3 className="font-semibold">{textos.miniaturasTitulo}</h3>
             {erroMiniaturas && <p role="alert">{textos.erroMiniaturas}</p>}

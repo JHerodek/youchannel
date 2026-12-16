@@ -61,6 +61,8 @@ function instalar(overrides: Partial<YouChannelApi> = {}) {
     descartarRevisao: vi.fn().mockResolvedValue(revisao({ state: 'descartado' })),
     listarMiniaturas: vi.fn().mockResolvedValue({ items: [] }),
     escolherMiniatura: vi.fn().mockResolvedValue({ items: [] }),
+    listarEtapas: vi.fn().mockResolvedValue({}),
+    salvarEtapas: vi.fn().mockResolvedValue({}),
     ...overrides,
   }
   window.youchannel = api as unknown as YouChannelApi

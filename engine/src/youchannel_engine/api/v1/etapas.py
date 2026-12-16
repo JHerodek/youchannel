@@ -1,0 +1,75 @@
+"""Rotas das etapas de edição de um vídeo (RF-22, F4-T06).
+
+Ler mostra o estado de cada etapa. Gravar troca a escolha do vídeo e refaz só as etapas de edição
+(corte, reenquadramento, legendas, quadros e capa): os metadados não são gerados de novo, então
+o texto editado pelo usuário e o LLM ficam intactos.
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from youchannel_engine.api.v1.deps import QueueDep, SessionDep
+from youchannel_engine.db.models import Item, Transcript
+from youchannel_engine.jobs.chain import KIND_CORTAR_SILENCIOS
+from youchannel_engine.pipeline.edit.etapas import etapas_do_item, salva_etapas_do_item
+
+router = APIRouter(prefix="/videos", tags=["etapas"])
+
+
+class EstadoDaEtapaOut(BaseModel):
+    ativa: bool
+    personalizada: bool
+
+
+class EtapasOut(BaseModel):
+    etapas: dict[str, EstadoDaEtapaOut]
+
+
+class EtapasIn(BaseModel):
+    # Por etapa: true/false para este vídeo, ou null para voltar ao padrão das Configurações.
+    etapas: dict[str, bool | None] = Field(default_factory=dict)
+
+
+def _saida(request: Request, video_id: int) -> EtapasOut:
+    estado = etapas_do_item(request.app.state.engine, video_id)
+    return EtapasOut(etapas={k: EstadoDaEtapaOut(**v) for k, v in estado.items()})
+
+
+@router.get("/{video_id}/etapas", response_model=EtapasOut)
+def ler(video_id: int, request: Request, session: SessionDep) -> EtapasOut:
+    if session.get(Item, video_id) is None:
+        raise HTTPException(status_code=404, detail=f"item {video_id} não existe")
+    return _saida(request, video_id)
+
+
+@router.put("/{video_id}/etapas", response_model=EtapasOut)
+def gravar(
+    video_id: int,
+    corpo: EtapasIn,
+    request: Request,
+    session: SessionDep,
+    fila: QueueDep,
+) -> EtapasOut:
+    item = session.get(Item, video_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail=f"item {video_id} não existe")
+    if not _transcrito(session, video_id):
+        raise HTTPException(status_code=409, detail="o vídeo ainda não foi transcrito")
+    try:
+        salva_etapas_do_item(request.app.state.engine, video_id, corpo.etapas)
+    except ValueError as erro:
+        raise HTTPException(status_code=422, detail=str(erro)) from erro
+    # Só as etapas de edição rodam de novo: `so_edicao` faz a cadeia pular os metadados (LLM).
+    fila.enqueue(video_id, KIND_CORTAR_SILENCIOS, {"so_edicao": True})
+    return _saida(request, video_id)
+
+
+def _transcrito(session: Session, video_id: int) -> bool:
+    return (
+        session.scalars(select(Transcript.id).where(Transcript.item_id == video_id)).first()
+        is not None
+    )

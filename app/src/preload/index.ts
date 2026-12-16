@@ -14,6 +14,8 @@ import {
   type DetalheDaPublicacao,
   type ListaDePublicacoes,
   type ListaDeMiniaturas,
+  type EtapasDoVideo,
+  type MudancasDeEtapas,
   type ListaDeVideos,
   type PublicacaoResumo,
   type RevisaoDoVideo,
@@ -51,6 +53,10 @@ const api: YouChannelApi = {
     ipcRenderer.invoke(IPC_CHANNELS.listarMiniaturas, videoId),
   escolherMiniatura: (videoId: number, derivadoId: number): Promise<ListaDeMiniaturas> =>
     ipcRenderer.invoke(IPC_CHANNELS.escolherMiniatura, videoId, derivadoId),
+  listarEtapas: (videoId: number): Promise<EtapasDoVideo> =>
+    ipcRenderer.invoke(IPC_CHANNELS.listarEtapas, videoId),
+  salvarEtapas: (videoId: number, mudancas: MudancasDeEtapas): Promise<EtapasDoVideo> =>
+    ipcRenderer.invoke(IPC_CHANNELS.salvarEtapas, videoId, mudancas),
   lerConfiguracoes: (): Promise<ConfiguracoesDoUsuario> =>
     ipcRenderer.invoke(IPC_CHANNELS.lerConfiguracoes),
   gravarConfiguracoes: (mudancas: MudancasDeConfiguracao): Promise<ConfiguracoesDoUsuario> =>

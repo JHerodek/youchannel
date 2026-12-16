@@ -298,6 +298,8 @@ void app.whenReady().then(() => {
     listarMiniaturas: (videoId) => motorPronto().listarMiniaturas(videoId),
     escolherMiniatura: (videoId, derivadoId) =>
       motorPronto().escolherMiniatura(videoId, derivadoId),
+    listarEtapas: (videoId) => motorPronto().listarEtapas(videoId),
+    salvarEtapas: (videoId, mudancas) => motorPronto().salvarEtapas(videoId, mudancas),
   })
   registerPublicationHandlers(ipcMain, {
     listar: () => motorPronto().listarPublicacoes(),
