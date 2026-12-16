@@ -56,6 +56,8 @@ const api: YouChannelApi = {
     ipcRenderer.invoke(IPC_CHANNELS.conectarContaYoutube),
   conectarContaInstagram: (): Promise<ContaDaRede> =>
     ipcRenderer.invoke(IPC_CHANNELS.conectarContaInstagram),
+  conectarContaTikTok: (): Promise<ContaDaRede> =>
+    ipcRenderer.invoke(IPC_CHANNELS.conectarContaTikTok),
   desconectarConta: (id: number): Promise<void> =>
     ipcRenderer.invoke(IPC_CHANNELS.desconectarConta, id),
   // webUtils lê o caminho real do arquivo arrastado; o File do navegador não o expõe mais.

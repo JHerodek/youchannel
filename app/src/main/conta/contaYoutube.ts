@@ -17,7 +17,7 @@ export interface OAuthDaConta {
 export interface MotorDaConta {
   listarContas(): Promise<ContaDaRede[]>
   conectarConta(dados: {
-    network?: 'youtube' | 'instagram'
+    network?: 'youtube' | 'instagram' | 'tiktok'
     display_name: string
     external_id: string
   }): Promise<ContaDaRede>

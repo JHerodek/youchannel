@@ -166,7 +166,7 @@ export class EngineHttp {
   }
 
   async conectarConta(dados: {
-    network?: 'youtube' | 'instagram'
+    network?: 'youtube' | 'instagram' | 'tiktok'
     display_name: string
     external_id: string
   }): Promise<ContaDaRede> {

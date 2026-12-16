@@ -164,6 +164,8 @@ export const TEXTOS = {
     nenhuma: 'Nenhum canal conectado.',
     conectar: 'Conectar YouTube',
     conectarInstagram: 'Conectar Instagram',
+    tiktok: 'TikTok',
+    conectarTikTok: 'Conectar TikTok',
     desconectar: 'Desconectar',
     erro: 'Não foi possível concluir a ação na conta. Tente de novo.',
     erroLista: 'Não foi possível carregar as contas.',
