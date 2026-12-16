@@ -21,6 +21,11 @@ import type {
   VideoResumo,
   ColetaDeMetricas,
   ListaDeSugestoesPico,
+  Compromisso,
+  ListaDeCompromissos,
+  ListaDeLembretes,
+  NovoCompromisso,
+  TipoDeCompromisso,
   SugestaoDePico,
   ListaDeMetricas,
 } from '../../shared/ipc'
@@ -75,6 +80,44 @@ interface MetricaJson {
 interface ListaMetricasJson {
   ultima_coleta: string | null
   itens: MetricaJson[]
+}
+
+interface CompromissoJson {
+  id: number
+  kind: TipoDeCompromisso
+  title: string
+  all_day: boolean
+  starts_at: string
+  ends_at: string
+  location: string | null
+  link: string | null
+  notes: string | null
+  reminder_minutes: number | null
+  state: string
+}
+
+interface LembreteJson {
+  id: number
+  kind: TipoDeCompromisso
+  title: string
+  starts_at: string
+  ends_at: string
+}
+
+function paraCompromisso(dado: CompromissoJson): Compromisso {
+  return {
+    id: dado.id,
+    kind: dado.kind,
+    title: dado.title,
+    allDay: dado.all_day,
+    startsAt: dado.starts_at,
+    endsAt: dado.ends_at,
+    location: dado.location,
+    link: dado.link,
+    notes: dado.notes,
+    reminderMinutes: dado.reminder_minutes,
+    state: dado.state,
+  }
 }
 
 interface SugestaoPicoJson {
@@ -150,6 +193,51 @@ export class EngineHttp {
       `/api/v1/sugestoes-pico/${id}/${verbo}`,
     )) as SugestaoPicoJson
     return paraSugestaoDePico(dado)
+  }
+
+  async listarCompromissos(): Promise<ListaDeCompromissos> {
+    const dados = (await this.pedir('GET', '/api/v1/appointments')) as {
+      items: CompromissoJson[]
+    }
+    return { items: dados.items.map(paraCompromisso) }
+  }
+
+  async criarCompromisso(novo: NovoCompromisso): Promise<Compromisso> {
+    const dado = (await this.pedir('POST', '/api/v1/appointments', {
+      kind: novo.kind,
+      title: novo.title,
+      all_day: novo.allDay,
+      starts_at: novo.startsAt,
+      ends_at: novo.endsAt,
+      location: novo.location,
+      link: novo.link,
+      notes: novo.notes,
+      reminder_minutes: novo.reminderMinutes,
+    })) as CompromissoJson
+    return paraCompromisso(dado)
+  }
+
+  async cancelarCompromisso(compromissoId: number): Promise<Compromisso> {
+    const dado = (await this.pedir(
+      'POST',
+      `/api/v1/appointments/${compromissoId}/cancelar`,
+    )) as CompromissoJson
+    return paraCompromisso(dado)
+  }
+
+  async lembretesVencidos(): Promise<ListaDeLembretes> {
+    const dados = (await this.pedir('GET', '/api/v1/appointments/lembretes/vencidos')) as {
+      items: LembreteJson[]
+    }
+    return {
+      items: dados.items.map((item) => ({
+        id: item.id,
+        kind: item.kind,
+        title: item.title,
+        startsAt: item.starts_at,
+        endsAt: item.ends_at,
+      })),
+    }
   }
 
   async coletarMetricas(): Promise<ColetaDeMetricas> {

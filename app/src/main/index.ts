@@ -25,6 +25,7 @@ import {
   registerAccountHandlers,
   registerIpcHandlers,
   registerLogsHandlers,
+  registerAppointmentHandlers,
   registerMetricsHandlers,
   registerPeakSuggestionHandlers,
   registerPublicationHandlers,
@@ -48,6 +49,7 @@ import { Vault } from './vault/vault'
 import { TEXTOS_MAIN } from './textos'
 import { mensagemDoAviso, type AvisoDePublicacao } from './notifications/avisos'
 import { MonitorDePublicacoes } from './notifications/monitor'
+import { MonitorDeLembretes, type AvisoDeLembrete } from './notifications/lembretes'
 import { UpdaterController } from './updater/updater'
 import { buildSecureWebPreferences } from './window-options'
 import {
@@ -265,6 +267,12 @@ void app.whenReady().then(() => {
     listar: () => motorPronto().listarJobs(),
     acao: (jobId, acao) => motorPronto().acaoNoJob(jobId, acao),
   })
+  registerAppointmentHandlers(ipcMain, {
+    listar: () => motorPronto().listarCompromissos(),
+    criar: (novo) => motorPronto().criarCompromisso(novo),
+    cancelar: (compromissoId) => motorPronto().cancelarCompromisso(compromissoId),
+    lembretes: () => motorPronto().lembretesVencidos(),
+  })
   registerPeakSuggestionHandlers(ipcMain, {
     listar: () => motorPronto().listarSugestoesPico(),
     decidir: (id, aceitar) => motorPronto().decidirSugestaoPico(id, aceitar),
@@ -332,6 +340,7 @@ void app.whenReady().then(() => {
   void startMotor(logs)
   iniciarAtualizacao(logs)
   iniciarAvisosDePublicacoes(logs)
+  iniciarLembretesDeCompromissos(logs)
 })
 
 // Avisa no Windows quando uma publicação é concluída, falha de vez ou atrasa (RF-16).
@@ -343,6 +352,21 @@ function iniciarAvisosDePublicacoes(logs: AppLog): void {
   })
   monitor.iniciar()
   app.on('will-quit', () => monitor.parar())
+}
+
+function iniciarLembretesDeCompromissos(logs: AppLog): void {
+  const monitor = new MonitorDeLembretes({
+    buscar: async () => (await motorPronto().lembretesVencidos()).items,
+    notificar: mostrarLembrete,
+    registrar: (mensagem) => logs.escrever('erro', mensagem),
+  })
+  monitor.iniciar()
+  app.on('will-quit', () => monitor.parar())
+}
+
+function mostrarLembrete(aviso: AvisoDeLembrete): void {
+  if (!Notification.isSupported()) return
+  new Notification({ title: aviso.titulo, body: aviso.mensagem }).show()
 }
 
 function mostrarAvisoDePublicacao(aviso: AvisoDePublicacao): void {

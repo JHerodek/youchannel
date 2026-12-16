@@ -57,6 +57,10 @@ function instalarApi(overrides: Partial<YouChannelApi> = {}): {
     coletarMetricas: vi.fn().mockResolvedValue({ jobId: 1 }),
     listarSugestoesPico: vi.fn().mockResolvedValue({ items: [] }),
     decidirSugestaoPico: vi.fn(),
+    listarCompromissos: vi.fn().mockResolvedValue({ items: [] }),
+    criarCompromisso: vi.fn(),
+    cancelarCompromisso: vi.fn(),
+    lembretesVencidos: vi.fn().mockResolvedValue({ items: [] }),
     acaoNoJob: vi.fn(),
     onEngineStatusChanged: vi.fn((novo) => {
       listener = novo
@@ -175,6 +179,10 @@ describe('RNF-03: caminhos de falha e desmontagem da tela do motor', () => {
       coletarMetricas: vi.fn().mockResolvedValue({ jobId: 1 }),
       listarSugestoesPico: vi.fn().mockResolvedValue({ items: [] }),
       decidirSugestaoPico: vi.fn(),
+      listarCompromissos: vi.fn().mockResolvedValue({ items: [] }),
+      criarCompromisso: vi.fn(),
+      cancelarCompromisso: vi.fn(),
+      lembretesVencidos: vi.fn().mockResolvedValue({ items: [] }),
       acaoNoJob: vi.fn(),
       getEngineStatus: vi.fn(
         () =>

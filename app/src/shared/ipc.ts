@@ -34,6 +34,10 @@ export const IPC_CHANNELS = {
   cancelarPublicacao: 'publications:cancel',
   buscarPublicacao: 'publications:get',
   listarMetricas: 'metrics:list',
+  listarCompromissos: 'appointments:list',
+  criarCompromisso: 'appointments:create',
+  cancelarCompromisso: 'appointments:cancel',
+  lembretesVencidos: 'appointments:due-reminders',
   listarSugestoesPico: 'peaks:suggestions:list',
   decidirSugestaoPico: 'peaks:suggestions:decide',
   coletarMetricas: 'metrics:collect',
@@ -194,6 +198,55 @@ export interface ListaDeSugestoesPico {
   items: SugestaoDePico[]
 }
 
+/** Tipos de compromisso da EF (RF-30). */
+export const TIPOS_DE_COMPROMISSO = ['gravacao', 'reuniao', 'parceria', 'prazo', 'outro'] as const
+export type TipoDeCompromisso = (typeof TIPOS_DE_COMPROMISSO)[number]
+
+/** Compromisso como o motor o devolve: datas em UTC (RN-09). */
+export interface Compromisso {
+  id: number
+  kind: TipoDeCompromisso
+  title: string
+  allDay: boolean
+  startsAt: string
+  endsAt: string
+  location: string | null
+  link: string | null
+  notes: string | null
+  reminderMinutes: number | null
+  state: string
+}
+
+/** Dados para criar um compromisso. As datas chegam com fuso. */
+export interface NovoCompromisso {
+  kind: TipoDeCompromisso
+  title: string
+  allDay: boolean
+  startsAt: string
+  endsAt: string
+  location: string | null
+  link: string | null
+  notes: string | null
+  reminderMinutes: number | null
+}
+
+export interface ListaDeCompromissos {
+  items: Compromisso[]
+}
+
+/** Lembrete que venceu agora; o motor devolve cada um uma única vez (RF-30). */
+export interface LembreteVencido {
+  id: number
+  kind: TipoDeCompromisso
+  title: string
+  startsAt: string
+  endsAt: string
+}
+
+export interface ListaDeLembretes {
+  items: LembreteVencido[]
+}
+
 /** Ações que a tela Fila pode pedir ao motor (RF-02). */
 export const ACOES_DA_FILA = ['pausar', 'retomar', 'cancelar', 'repetir'] as const
 export type AcaoDaFila = (typeof ACOES_DA_FILA)[number]
@@ -252,6 +305,10 @@ export interface YouChannelApi {
   buscarJob: (jobId: number) => Promise<JobResumo>
   listarJobs: () => Promise<ListaDeJobs>
   listarMetricas: () => Promise<ListaDeMetricas>
+  listarCompromissos: () => Promise<ListaDeCompromissos>
+  criarCompromisso: (novo: NovoCompromisso) => Promise<Compromisso>
+  cancelarCompromisso: (compromissoId: number) => Promise<Compromisso>
+  lembretesVencidos: () => Promise<ListaDeLembretes>
   listarSugestoesPico: () => Promise<ListaDeSugestoesPico>
   decidirSugestaoPico: (id: number, aceitar: boolean) => Promise<SugestaoDePico>
   coletarMetricas: () => Promise<ColetaDeMetricas>
@@ -355,6 +412,56 @@ export function validaDecisaoDeSugestao(args: readonly unknown[]): {
   if (!idValido(id)) throw new Error('ID de sugestão inválido')
   if (typeof aceitar !== 'boolean') throw new Error('decisão de sugestão inválida')
   return { id, aceitar }
+}
+
+/** Valida o pedido de criação de compromisso no canal IPC (RF-30). */
+export function validaNovoCompromisso(args: readonly unknown[]): NovoCompromisso {
+  if (args.length !== 1) throw new Error('appointments:create espera um compromisso')
+  const [dados] = args
+  if (typeof dados !== 'object' || dados === null) throw new Error('compromisso inválido')
+  const campos = dados as Record<string, unknown>
+  const { kind, title, allDay, startsAt, endsAt } = campos
+  if (typeof kind !== 'string' || !(TIPOS_DE_COMPROMISSO as readonly string[]).includes(kind)) {
+    throw new Error('tipo de compromisso inválido')
+  }
+  if (typeof title !== 'string' || title.trim() === '' || title.length > 200) {
+    throw new Error('título do compromisso inválido')
+  }
+  if (typeof allDay !== 'boolean') throw new Error('dia inteiro inválido')
+  if (typeof startsAt !== 'string' || typeof endsAt !== 'string') {
+    throw new Error('datas do compromisso inválidas')
+  }
+  const inicio = Date.parse(startsAt)
+  const fim = Date.parse(endsAt)
+  if (Number.isNaN(inicio) || Number.isNaN(fim) || fim <= inicio) {
+    throw new Error('o fim precisa ser depois do início')
+  }
+  const lembrete = campos.reminderMinutes
+  if (lembrete !== null && (!Number.isSafeInteger(lembrete) || (lembrete as number) < 0)) {
+    throw new Error('lembrete inválido')
+  }
+  return {
+    kind: kind as TipoDeCompromisso,
+    title: title.trim(),
+    allDay,
+    startsAt,
+    endsAt,
+    location: textoOpcional(campos.location),
+    link: textoOpcional(campos.link),
+    notes: textoOpcional(campos.notes),
+    reminderMinutes: lembrete as number | null,
+  }
+}
+
+function textoOpcional(valor: unknown): string | null {
+  return typeof valor === 'string' && valor.trim() !== '' ? valor.trim() : null
+}
+
+export function validaIdDoCompromisso(args: readonly unknown[]): number {
+  if (args.length !== 1) throw new Error('appointments:cancel espera o ID do compromisso')
+  const [compromissoId] = args
+  if (!idValido(compromissoId)) throw new Error('ID de compromisso inválido')
+  return compromissoId
 }
 
 export function validaIdDaPublicacao(args: readonly unknown[]): number {
