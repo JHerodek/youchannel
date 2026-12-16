@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react'
-import type { PublicacaoResumo } from '../../../../shared/ipc'
+import {
+  type Compromisso,
+  type PublicacaoResumo,
+  TIPOS_DE_COMPROMISSO,
+  type TipoDeCompromisso,
+} from '../../../../shared/ipc'
 import { TEXTOS } from '../../lib/strings'
+import { CompromissoForm } from '../appointments/CompromissoForm'
+import { compromissosDoDia } from '../appointments/compromissosLogica'
 import { HistoricoDaPublicacao } from './HistoricoDaPublicacao'
 import {
   agruparPorDia,
@@ -33,6 +40,9 @@ export function CalendarioPage() {
   const [arrastando, setArrastando] = useState<number | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [historicoAberto, setHistoricoAberto] = useState<number | null>(null)
+  const [compromissos, setCompromissos] = useState<Compromisso[]>([])
+  const [tipoCompromisso, setTipoCompromisso] = useState<TipoDeCompromisso | ''>('')
+  const [formDia, setFormDia] = useState<DataCivil | null>(null)
 
   useEffect(() => {
     // O motor pode não estar pronto na primeira carga: tenta de novo, como a tela Fila (RF-13).
@@ -50,6 +60,13 @@ export function CalendarioPage() {
         setAncora((atual) => atual ?? chaveDoDia(new Date(), fusoLido))
         setPublicacoes(lista.items)
         setErro(null)
+        // Compromissos são secundários: falha aqui não esconde o calendário de publicações (RF-30).
+        try {
+          const compromissosLidos = await window.youchannel.listarCompromissos()
+          if (ativo) setCompromissos(compromissosLidos.items)
+        } catch {
+          if (ativo) setCompromissos([])
+        }
       } catch {
         if (!ativo) return
         setErro(TEXTOS.calendario.erroLista)
@@ -109,6 +126,7 @@ export function CalendarioPage() {
   }
 
   const porDia = agruparPorDia(publicacoes, fuso)
+  const compromissosPorDia = compromissosDoDia(compromissos, fuso, tipoCompromisso)
   const visiveis = filtrar(publicacoes, filtros)
 
   return (
@@ -216,7 +234,7 @@ export function CalendarioPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setAncora(deslocaAncora(modo, ancora, -1))}
@@ -238,7 +256,33 @@ export function CalendarioPage() {
             >
               {TEXTOS.calendario.proximo}
             </button>
+            <label className="ml-auto text-sm">
+              {TEXTOS.compromissos.filtroTipo}{' '}
+              <select
+                value={tipoCompromisso}
+                onChange={(e) => setTipoCompromisso(e.target.value as TipoDeCompromisso | '')}
+                className="rounded border border-neutral-300 px-2 py-1"
+              >
+                <option value="">{TEXTOS.compromissos.todos}</option>
+                {TIPOS_DE_COMPROMISSO.map((t) => (
+                  <option key={t} value={t}>
+                    {TEXTOS.compromissos.tipos[t]}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
+          {formDia !== null && (
+            <CompromissoForm
+              dia={formDia}
+              fuso={fuso}
+              onSalvo={(criado) => {
+                setCompromissos((atual) => [...atual, criado])
+                setFormDia(null)
+              }}
+              onFechar={() => setFormDia(null)}
+            />
+          )}
           <div className={modo === 'semana' ? 'grid grid-cols-7 gap-2' : 'grid grid-cols-7 gap-1'}>
             {gradeDoCalendario(modo, ancora).map((dia) => (
               <div
@@ -251,7 +295,26 @@ export function CalendarioPage() {
                 }}
                 className="min-h-24 space-y-1 rounded border border-neutral-300 p-1"
               >
-                <p className="text-xs font-medium text-neutral-500">{dia.slice(8)}</p>
+                <button
+                  type="button"
+                  aria-label={TEXTOS.compromissos.criarNoDia(dia)}
+                  onClick={() => setFormDia(dia)}
+                  className="text-xs font-medium text-neutral-500 hover:underline"
+                >
+                  {dia.slice(8)}
+                </button>
+                <ul className="space-y-1">
+                  {(compromissosPorDia.get(dia) ?? []).map((c) => (
+                    <li
+                      key={`compromisso-${c.id}`}
+                      data-compromisso={c.id}
+                      className="rounded border border-sky-300 bg-sky-50 p-1 text-xs"
+                    >
+                      {c.allDay ? TEXTOS.compromissos.diaInteiro : horarioLocal(c.startsAt, fuso)} ·{' '}
+                      {TEXTOS.compromissos.tipos[c.kind]} · {c.title}
+                    </li>
+                  ))}
+                </ul>
                 <ul className="space-y-1">
                   {(porDia.get(dia) ?? []).map((p) => (
                     <li

@@ -35,6 +35,12 @@ import {
   ListaDeSugestoesPico,
   SugestaoDePico,
   validaDecisaoDeSugestao,
+  Compromisso,
+  ListaDeCompromissos,
+  ListaDeLembretes,
+  NovoCompromisso,
+  validaNovoCompromisso,
+  validaIdDoCompromisso,
   ListaDeMetricas,
 } from '../shared/ipc'
 
@@ -93,6 +99,25 @@ export interface MetricsHandlers {
 export function registerMetricsHandlers(ipc: IpcMainLike, handlers: MetricsHandlers): void {
   handleWithoutArguments(ipc, IPC_CHANNELS.listarMetricas, () => handlers.listar())
   handleWithoutArguments(ipc, IPC_CHANNELS.coletarMetricas, () => handlers.coletar())
+}
+
+export interface AppointmentHandlers {
+  listar: () => Promise<ListaDeCompromissos>
+  criar: (novo: NovoCompromisso) => Promise<Compromisso>
+  cancelar: (compromissoId: number) => Promise<Compromisso>
+  lembretes: () => Promise<ListaDeLembretes>
+}
+
+/** Canais de compromissos (RF-30): validam a entrada e enviam ao motor. */
+export function registerAppointmentHandlers(ipc: IpcMainLike, handlers: AppointmentHandlers): void {
+  handleWithoutArguments(ipc, IPC_CHANNELS.listarCompromissos, () => handlers.listar())
+  ipc.handle(IPC_CHANNELS.criarCompromisso, (_event, ...args) =>
+    handlers.criar(validaNovoCompromisso(args)),
+  )
+  ipc.handle(IPC_CHANNELS.cancelarCompromisso, (_event, ...args) =>
+    handlers.cancelar(validaIdDoCompromisso(args)),
+  )
+  handleWithoutArguments(ipc, IPC_CHANNELS.lembretesVencidos, () => handlers.lembretes())
 }
 
 export interface PeakSuggestionHandlers {

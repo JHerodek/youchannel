@@ -36,4 +36,8 @@ export const TEXTOS_MAIN = {
         `${item} passou do horário previsto para o ${rede} e ainda não foi publicado. Abra a Lista para publicar agora ou remarcar.`,
     },
   },
+  lembreteCompromisso: {
+    titulo: (titulo: string) => `Lembrete: ${titulo}`,
+    mensagem: (horario: string) => `Começa às ${horario}.`,
+  },
 } as const

@@ -14,6 +14,10 @@ import {
   type ListaDeMetricas,
   type ListaDeSugestoesPico,
   type SugestaoDePico,
+  type Compromisso,
+  type ListaDeCompromissos,
+  type ListaDeLembretes,
+  type NovoCompromisso,
   type ColetaDeMetricas,
   type DetalheDaPublicacao,
   type ListaDePublicacoes,
@@ -43,6 +47,14 @@ const api: YouChannelApi = {
     ipcRenderer.invoke(IPC_CHANNELS.coletarMetricas),
   listarSugestoesPico: (): Promise<ListaDeSugestoesPico> =>
     ipcRenderer.invoke(IPC_CHANNELS.listarSugestoesPico),
+  listarCompromissos: (): Promise<ListaDeCompromissos> =>
+    ipcRenderer.invoke(IPC_CHANNELS.listarCompromissos),
+  criarCompromisso: (novo: NovoCompromisso): Promise<Compromisso> =>
+    ipcRenderer.invoke(IPC_CHANNELS.criarCompromisso, novo),
+  cancelarCompromisso: (compromissoId: number): Promise<Compromisso> =>
+    ipcRenderer.invoke(IPC_CHANNELS.cancelarCompromisso, compromissoId),
+  lembretesVencidos: (): Promise<ListaDeLembretes> =>
+    ipcRenderer.invoke(IPC_CHANNELS.lembretesVencidos),
   decidirSugestaoPico: (id: number, aceitar: boolean): Promise<SugestaoDePico> =>
     ipcRenderer.invoke(IPC_CHANNELS.decidirSugestaoPico, id, aceitar),
   acaoNoJob: (jobId: number, acao: AcaoDaFila): Promise<JobResumo> =>
