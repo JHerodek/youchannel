@@ -12,6 +12,7 @@ aguardando_quota, falhou. A EF só fixa `publicado` (RF-08).
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -26,6 +27,7 @@ from youchannel_engine.db.models import (
     Publication,
     PublicationAttempt,
 )
+from youchannel_engine.jobs.cleanup import limpar_se_concluido
 from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
 from youchannel_engine.jobs.queue import JobQueue
 from youchannel_engine.jobs.worker import Handler, JobContext
@@ -36,6 +38,8 @@ from youchannel_engine.publishers.base import (
     Retomada,
 )
 from youchannel_engine.publishers.youtube import PublisherRejectedError
+
+_log = logging.getLogger(__name__)
 
 AGENDADO = "agendado"
 ENFILEIRADA = "enfileirada"
@@ -135,6 +139,14 @@ def _reagenda(engine: Engine, publicacao_id: int, horario: datetime, agora: date
         publicacao.scheduled_for = horario
         publicacao.updated_at = agora
         session.commit()
+
+
+def _limpeza_apos_publicar(engine: Engine, item_id: int) -> None:
+    """RF-21: a limpeza roda depois da confirmação. Falha nela não pode refazer a publicação."""
+    try:
+        limpar_se_concluido(engine, item_id)
+    except Exception:
+        _log.exception("limpeza do item %s falhou depois da publicação", item_id)
 
 
 def _marca(engine: Engine, publicacao_id: int, de: tuple[str, ...], para: str) -> int:
@@ -287,6 +299,11 @@ def criar_handler_publicacao(
                 .values(state=PUBLICADO, external_id=resultado.external_id)
             )
             session.commit()
+            item_id = session.scalar(
+                select(Publication.item_id).where(Publication.id == publicacao_id)
+            )
+        if item_id is not None:
+            _limpeza_apos_publicar(engine, item_id)
         ctx.set_result({"publication_id": publicacao_id, "external_id": resultado.external_id})
 
     return publicar
