@@ -33,6 +33,9 @@ DEFAULTS: dict[str, str] = {
     "silence_min_duration_s": "0.5",
     # Quadros e capa (RF-20): desligados por padrão até a tela de etapas (F4-T06).
     "thumbnails_enabled": "false",
+    # Reenquadramento 9:16 (RF-19) e legendas (RF-17): desligados por padrão (F4-T06).
+    "reframe_enabled": "false",
+    "captions_enabled": "false",
 }
 
 
@@ -78,7 +81,12 @@ def valida(chave: str, valor: str) -> str:
         if valor not in ("true", "false"):
             raise ValueError("valor booleano inválido")
         return valor
-    if chave in ("silence_cut_enabled", "thumbnails_enabled"):
+    if chave in (
+        "silence_cut_enabled",
+        "thumbnails_enabled",
+        "reframe_enabled",
+        "captions_enabled",
+    ):
         if valor not in ("true", "false"):
             raise ValueError("valor booleano inválido")
         return valor

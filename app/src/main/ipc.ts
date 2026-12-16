@@ -14,6 +14,8 @@ import {
   type MudancasDeConfiguracao,
   type PublicacaoResumo,
   type ListaDeMiniaturas,
+  type EtapasDoVideo,
+  type MudancasDeEtapas,
   type RevisaoDoVideo,
   validaAcaoNaFila,
   validaAprovacao,
@@ -27,6 +29,7 @@ import {
   validaIdDaPublicacao,
   validaReagendamento,
   validaEscolhaDeMiniatura,
+  validaEtapasDoVideo,
   validaVideoDaRevisao,
 } from '../shared/ipc'
 
@@ -102,6 +105,8 @@ export interface ReviewHandlers {
   descartar: (videoId: number) => Promise<RevisaoDoVideo>
   listarMiniaturas: (videoId: number) => Promise<ListaDeMiniaturas>
   escolherMiniatura: (videoId: number, derivadoId: number) => Promise<ListaDeMiniaturas>
+  listarEtapas: (videoId: number) => Promise<EtapasDoVideo>
+  salvarEtapas: (videoId: number, mudancas: MudancasDeEtapas) => Promise<EtapasDoVideo>
 }
 
 /** Canais da tela Revisão (RF-05). Cada entrada é validada aqui antes de chegar ao motor. */
@@ -127,6 +132,13 @@ export function registerReviewHandlers(ipc: IpcMainLike, handlers: ReviewHandler
   ipc.handle(IPC_CHANNELS.escolherMiniatura, (_event, ...args) => {
     const { videoId, derivadoId } = validaEscolhaDeMiniatura(args)
     return handlers.escolherMiniatura(videoId, derivadoId)
+  })
+  ipc.handle(IPC_CHANNELS.listarEtapas, (_event, ...args) =>
+    handlers.listarEtapas(validaVideoDaRevisao(args, IPC_CHANNELS.listarEtapas)),
+  )
+  ipc.handle(IPC_CHANNELS.salvarEtapas, (_event, ...args) => {
+    const { videoId, mudancas } = validaEtapasDoVideo(args)
+    return handlers.salvarEtapas(videoId, mudancas)
   })
 }
 

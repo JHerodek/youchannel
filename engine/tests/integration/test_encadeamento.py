@@ -76,7 +76,10 @@ def test_rf02_importar_encadeia_transcricao_e_metadados(engine: Engine, tmp_path
         ("importar", JobState.CONCLUIDO),
         ("transcrever", JobState.CONCLUIDO),
         ("cortar_silencios", JobState.CONCLUIDO),
+        ("reenquadrar", JobState.CONCLUIDO),
+        ("legendar", JobState.CONCLUIDO),
         ("metadados", JobState.CONCLUIDO),
+        ("gerar_thumbnails", JobState.CONCLUIDO),
     ]
     with Session(engine) as session:
         item = session.scalars(select(Item)).one()
@@ -105,6 +108,8 @@ def test_sem_modo_de_teste_a_cadeia_segue_ate_os_metadados(engine: Engine, tmp_p
         "importar",
         "transcrever",
         "cortar_silencios",
+        "reenquadrar",
+        "legendar",
         "gerar_thumbnails",
         "metadados",
         "baixar_modelo",
@@ -117,6 +122,8 @@ def test_modo_de_teste_registra_metadados(engine: Engine, tmp_path: Path) -> Non
         "importar",
         "transcrever",
         "cortar_silencios",
+        "reenquadrar",
+        "legendar",
         "gerar_thumbnails",
         "metadados",
         "baixar_modelo",

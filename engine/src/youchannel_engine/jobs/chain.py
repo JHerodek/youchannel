@@ -1,4 +1,5 @@
-"""Encadeia as etapas do pipeline: importar → transcrever → cortar silêncios → metadados.
+"""Encadeia as etapas do pipeline: importar → transcrever → cortar → reenquadrar → legendar
+→ metadados → quadros (F4-T06).
 
 Cada elo enfileira o próximo só depois que o handler anterior terminou sem erro; assim uma
 retentativa não duplica jobs. O encadeamento mora aqui, e não nos handlers, para que eles
@@ -17,6 +18,9 @@ from youchannel_engine.jobs.worker import Handler, JobContext
 KIND_TRANSCREVER = "transcrever"
 KIND_CORTAR_SILENCIOS = "cortar_silencios"
 KIND_METADADOS = "metadados"
+KIND_REENQUADRAR = "reenquadrar"
+KIND_LEGENDAR = "legendar"
+KIND_QUADROS = "gerar_thumbnails"
 
 
 def depois_da_importacao(engine: Engine, fila: JobQueue, handler: Handler) -> Handler:
@@ -45,12 +49,42 @@ def depois_da_transcricao(fila: JobQueue, handler: Handler) -> Handler:
     return encadeado
 
 
-def depois_do_corte(fila: JobQueue, handler: Handler, redes: list[str]) -> Handler:
-    """Enfileira `metadados` depois do corte; o corte roda mesmo com a etapa desligada."""
+def depois_do_corte(fila: JobQueue, handler: Handler) -> Handler:
+    """Enfileira `reenquadrar` depois do corte; a etapa roda mesmo desligada (passa direto)."""
 
     def encadeado(ctx: JobContext) -> None:
         handler(ctx)
         if ctx.item_id is not None:
+            fila.enqueue(ctx.item_id, KIND_REENQUADRAR, ctx.payload)
+
+    return encadeado
+
+
+def depois_do_reenquadramento(fila: JobQueue, handler: Handler) -> Handler:
+    """Enfileira `legendar` depois do reenquadramento (F4-T06)."""
+
+    def encadeado(ctx: JobContext) -> None:
+        handler(ctx)
+        if ctx.item_id is not None:
+            fila.enqueue(ctx.item_id, KIND_LEGENDAR, ctx.payload)
+
+    return encadeado
+
+
+def depois_da_legendagem(fila: JobQueue, handler: Handler, redes: list[str]) -> Handler:
+    """Depois das legendas: `metadados` (com LLM), ou só os quadros numa troca de etapas.
+
+    `so_edicao` no payload vem da Revisão (F4-T06): os metadados editados pelo usuário ficam
+    como estão e o LLM não é chamado de novo.
+    """
+
+    def encadeado(ctx: JobContext) -> None:
+        handler(ctx)
+        if ctx.item_id is None:
+            return
+        if ctx.payload and ctx.payload.get("so_edicao"):
+            fila.enqueue(ctx.item_id, KIND_QUADROS, ctx.payload)
+        else:
             fila.enqueue(ctx.item_id, KIND_METADADOS, {"networks": redes})
 
     return encadeado

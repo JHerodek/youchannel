@@ -59,6 +59,24 @@ export const TEXTOS = {
     nenhumVideo: 'Nenhum vídeo importado ainda.',
     erroLista: 'Não foi possível carregar os vídeos. Tentando de novo…',
     erroCarregar: 'Não foi possível abrir este vídeo. Confira se o motor está pronto.',
+    etapasTitulo: 'Etapas de edição',
+    etapasAjuda:
+      'Trocar uma etapa refaz só a edição deste vídeo. Os metadados e o texto editado ficam como estão.',
+    etapaRotulos: {
+      corte: 'Cortar silêncios',
+      reenquadramento: 'Reenquadrar para 9:16',
+      legendas: 'Legendas queimadas',
+      quadros: 'Quadros e capa',
+    },
+    opcoesDeEtapa: {
+      padrao: 'Padrão das Configurações',
+      ligada: 'Ligada',
+      desligada: 'Desligada',
+    },
+    salvarEtapas: 'Salvar etapas',
+    etapasSalvas: 'Etapas salvas. A edição deste vídeo roda de novo.',
+    etapasNadaMudou: 'Nenhuma etapa mudou.',
+    erroEtapas: 'Não foi possível salvar as etapas. Confira se o vídeo já foi transcrito.',
     miniaturasTitulo: 'Quadro e capa',
     miniaturasVazias:
       'Os quadros e a capa aparecem aqui quando a etapa estiver ligada nas configurações.',
@@ -146,6 +164,13 @@ export const TEXTOS = {
     modoAjuda:
       'No automático, o vídeo é agendado na próxima hora cheia, com uma conta do YouTube conectada.',
     iniciarComWindows: 'Iniciar com o Windows',
+    etapasEdicao: 'Etapas de edição (padrão para os vídeos novos)',
+    etapasEdicaoAjuda:
+      'Cada vídeo pode mudar essas etapas na tela Revisão. Quadros e capa rodam depois dos metadados.',
+    etapaCorte: 'Cortar silêncios',
+    etapaReenquadramento: 'Reenquadrar para 9:16',
+    etapaLegendas: 'Legendas queimadas',
+    etapaQuadros: 'Quadros e capa',
     emBreve: [
       'Limpeza do bruto e envio para a Lixeira (fase 3)',
       'Horários de pico por rede (fase 3)',

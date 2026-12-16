@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from youchannel_engine import review, settings_store
 from youchannel_engine.db.models import Account, CrosspostRule, Item, ItemMetadata, Publication
+from youchannel_engine.pipeline.edit.etapas import derivado_final
 from youchannel_engine.scheduler.crosspost import Regra, de_linha, horarios
 
 # Sem regra de cross-posting, o modo automático publica só no YouTube, no mesmo horário.
@@ -66,12 +67,15 @@ def aplica_modo_automatico(engine: Engine, item_id: int, agora: datetime) -> boo
         horario = proxima_hora_cheia(agora, fuso)
         horario_da_rede = dict(horarios(regra, horario))
         review.aprova(session, item_id, horario, agora=agora)
+        # O vídeo publicado é o final da cadeia de edição (F4-T06); sem etapa, o bruto.
+        final = derivado_final(engine, item_id)
+        derivado_id = final.id if final is not None else None
         for conta in contas:
             session.add(
                 Publication(
                     item_id=item_id,
                     account_id=conta.id,
-                    derivative_id=None,
+                    derivative_id=derivado_id,
                     metadata_id=metadados[conta.network].id,
                     network=conta.network,
                     scheduled_for=horario_da_rede[conta.network],

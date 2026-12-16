@@ -15,6 +15,8 @@ import type {
   ListaDeVideos,
   ResultadoDeImportacao,
   ListaDeMiniaturas,
+  EtapasDoVideo,
+  MudancasDeEtapas,
   RevisaoDoVideo,
   VideoResumo,
 } from '../../shared/ipc'
@@ -173,6 +175,16 @@ export class EngineHttp {
     return paraRevisao(dados as RevisaoJson)
   }
 
+  async listarEtapas(videoId: number): Promise<EtapasDoVideo> {
+    const dados = await this.pedir('GET', `/api/v1/videos/${videoId}/etapas`)
+    return (dados as { etapas: EtapasDoVideo }).etapas
+  }
+
+  async salvarEtapas(videoId: number, mudancas: MudancasDeEtapas): Promise<EtapasDoVideo> {
+    const dados = await this.pedir('PUT', `/api/v1/videos/${videoId}/etapas`, { etapas: mudancas })
+    return (dados as { etapas: EtapasDoVideo }).etapas
+  }
+
   async listarMiniaturas(videoId: number): Promise<ListaDeMiniaturas> {
     const dados = await this.pedir('GET', `/api/v1/videos/${videoId}/miniaturas`)
     return paraMiniaturas(dados as MiniaturasJson)
@@ -192,7 +204,11 @@ export class EngineHttp {
 
   async gravarConfiguracoes(mudancas: MudancasDeConfiguracao): Promise<ConfiguracoesDoUsuario> {
     const corpo: Record<string, unknown> = {}
-    for (const [chave, valor] of Object.entries(mudancas)) corpo[chave] = valor
+    // O motor guarda as chaves liga/desliga como texto ("true"/"false"), exceto a de Windows.
+    for (const [chave, valor] of Object.entries(mudancas)) {
+      corpo[chave] =
+        typeof valor === 'boolean' && chave !== 'start_with_windows' ? String(valor) : valor
+    }
     return (await this.pedir('PUT', '/api/v1/settings', corpo)) as ConfiguracoesDoUsuario
   }
 

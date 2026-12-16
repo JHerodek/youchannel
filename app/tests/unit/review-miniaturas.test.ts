@@ -17,6 +17,8 @@ const handlersVazios = () => ({
   descartar: vi.fn().mockResolvedValue({}),
   listarMiniaturas: vi.fn().mockResolvedValue({ items: [] }),
   escolherMiniatura: vi.fn().mockResolvedValue({ items: [] }),
+  listarEtapas: vi.fn().mockResolvedValue({}),
+  salvarEtapas: vi.fn().mockResolvedValue({}),
 })
 
 describe('RF-20: canais IPC de miniaturas validados no main', () => {

@@ -66,6 +66,9 @@ class Item(Base):
     warnings: Mapped[list[str]] = mapped_column(
         JSON, nullable=False, default=list, server_default=text("'[]'")
     )
+    # Escolha de etapas de edição deste vídeo (RF-22): só as etapas com valor explícito; sem
+    # chave, vale o padrão das Configurações.
+    etapas: Mapped[dict[str, bool] | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
     # Revisão (RF-05): quando o usuário aprovou e o horário escolhido para publicar.
     approved_at: Mapped[datetime | None] = mapped_column(UtcDateTime())

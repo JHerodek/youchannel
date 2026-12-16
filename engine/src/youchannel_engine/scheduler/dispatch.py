@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from youchannel_engine.db.models import (
     Derivative,
+    Item,
     ItemMetadata,
     Publication,
     PublicationAttempt,
@@ -217,10 +218,12 @@ def criar_handler_publicacao(
                 if publicacao.metadata_id
                 else None
             )
-            if derivado is None or meta is None:
+            # Sem derivado, a publicação envia o bruto (F4-T06: nenhuma etapa de edição ligada).
+            item = session.get(Item, publicacao.item_id)
+            if item is None or meta is None:
                 _marca(engine, publicacao_id, (PUBLICANDO,), FALHOU)
-                raise ValueError("publicação sem derivado ou metadados")
-            arquivo = Path(derivado.path)
+                raise ValueError("publicação sem item ou metadados")
+            arquivo = Path(derivado.path) if derivado is not None else Path(item.source_path)
             pedido = PedidoPublicacao(
                 titulo=meta.title,
                 descricao=" ".join([meta.description, *meta.hashtags]).strip(),
