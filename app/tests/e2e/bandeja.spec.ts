@@ -1,12 +1,12 @@
-import {
-  _electron as electron,
-  expect,
-  test,
-  type ElectronApplication,
-  type Locator,
-} from '@playwright/test'
+import { _electron as electron, expect, test } from '@playwright/test'
 import { join } from 'node:path'
-import { pastaComVideoSintetico } from './helpers'
+import {
+  fecharJanela,
+  jobsDaFila,
+  pastaComVideoSintetico,
+  publicacoesNovas,
+  reabrirJanela,
+} from './helpers'
 
 const RAIZ_DO_APP = join(__dirname, '..', '..')
 
@@ -19,9 +19,7 @@ test('rf15_fechar_janela_mantem_app_na_bandeja: fechar a janela esconde o app e 
     const window = await app.firstWindow()
     await expect(window.getByText('Motor pronto', { exact: true })).toBeVisible({ timeout: 30_000 })
 
-    await app.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0]?.close()
-    })
+    await fecharJanela(app)
 
     // A janela fica escondida, mas o processo segue vivo (a bandeja mantém o app).
     await expect
@@ -36,39 +34,6 @@ test('rf15_fechar_janela_mantem_app_na_bandeja: fechar a janela esconde o app e 
     await app.close()
   }
 })
-
-async function fecharJanela(app: ElectronApplication): Promise<void> {
-  await app.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows()[0]?.close()
-  })
-}
-
-// Mesmo caminho que um segundo lançamento do app usa: a instância aberta mostra a janela.
-async function reabrirJanela(app: ElectronApplication): Promise<void> {
-  await app.evaluate(({ app: aplicativo }) => {
-    aplicativo.emit('second-instance', {}, [], '')
-  })
-}
-
-interface JobDaFila {
-  rotulo: string
-  texto: string
-}
-
-// Jobs da fila: rótulo do progresso (ex.: "Publicação 12") e texto do item. O motor guarda os jobs
-// entre execuções, então o teste olha só os jobs de publicação que não existiam antes da importação.
-async function jobsDaFila(fila: Locator): Promise<JobDaFila[]> {
-  return fila.getByRole('listitem').evaluateAll((itens) =>
-    itens.map((item) => ({
-      rotulo: item.querySelector('progress')?.getAttribute('aria-label') ?? '',
-      texto: item.textContent ?? '',
-    })),
-  )
-}
-
-function publicacoesNovas(jobs: JobDaFila[], jaExistiam: Set<string>): JobDaFila[] {
-  return jobs.filter((job) => /^Publicação \d+$/.test(job.rotulo) && !jaExistiam.has(job.rotulo))
-}
 
 test('rf15_publica_com_janela_fechada: com a janela fechada, o motor publica o vídeo agendado', async () => {
   test.setTimeout(240_000)

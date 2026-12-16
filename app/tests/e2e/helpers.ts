@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { ElectronApplication, Locator } from '@playwright/test'
 
 // Vídeo e pasta gerados aqui, sem mídia real no repositório (.claude/rules/testing.md).
 // `identificador` dá nome e frequência de áudio próprios: o motor guarda os itens entre execuções
@@ -37,4 +38,38 @@ export function pastaComVideoSintetico(identificador?: string): string {
   )
   writeFileSync(join(pasta, 'notas.txt'), 'não é vídeo')
   return pasta
+}
+
+export interface JobDaFila {
+  rotulo: string
+  texto: string
+}
+
+// Jobs da fila: rótulo do progresso (ex.: "Publicação 12") e texto do item. O motor guarda os jobs
+// entre execuções, então o teste olha só os jobs de publicação que não existiam antes da importação.
+export async function jobsDaFila(fila: Locator): Promise<JobDaFila[]> {
+  return fila.getByRole('listitem').evaluateAll((itens) =>
+    itens.map((item) => ({
+      rotulo: item.querySelector('progress')?.getAttribute('aria-label') ?? '',
+      texto: item.textContent ?? '',
+    })),
+  )
+}
+
+export function publicacoesNovas(jobs: JobDaFila[], jaExistiam: Set<string>): JobDaFila[] {
+  return jobs.filter((job) => /^Publicação \d+$/.test(job.rotulo) && !jaExistiam.has(job.rotulo))
+}
+
+// Fecha a janela principal; o app segue na bandeja (RF-15).
+export async function fecharJanela(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.close()
+  })
+}
+
+// Mesmo caminho que um segundo lançamento do app usa: a instância aberta mostra a janela.
+export async function reabrirJanela(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ app: aplicativo }) => {
+    aplicativo.emit('second-instance', {}, [], '')
+  })
 }
