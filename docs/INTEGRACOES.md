@@ -217,3 +217,17 @@ Rota do Worker (F3-1-T04, decisão registrada na seção 12 do plano):
 - `POST /refresh/tiktok`: formulário com `refresh_token`; responde o novo par em JSON com `Cache-Control: no-store`. Não grava nada. Falha de rede ou de troca vira 502 genérico, sem detalhe.
 
 Limite do cliente não auditado (EF-Q07, RN-12): até 5 usuários por 24 h e só visibilidade `SELF_ONLY`. Isso afeta a publicação (F3-2-T02), não a conexão.
+
+## TikTok: implementação e verificação (F3-2-T02)
+
+Leitura em 2026-12-16 pelo WebFetch (resumo das páginas, não cópia literal):
+
+- Init: `POST https://open.tiktokapis.com/v2/post/publish/video/init/` com `post_info` (`title`, `privacy_level`) e `source_info` (`source`, `video_size`, `chunk_size`, `total_chunk_count`). Resposta: `data.publish_id`, `data.upload_url` (válida por 1 h).
+- `privacy_level`: `PUBLIC_TO_EVERYONE`, `MUTUAL_FOLLOW_FRIENDS`, `FOLLOWER_OF_CREATOR`, `SELF_ONLY`. O valor deve estar entre as opções de "Query Creator Info" (não consultado ainda).
+- Envio: `PUT` em `upload_url` com `Content-Type: video/mp4`, `Content-Length` e `Content-Range: bytes a-b/total`. Partes intermediárias: 206; última: 201. Partes de no mínimo 5 MB; a última absorve o resto. Vídeo menor que 5 MB: uma parte só.
+- Erros citados: `unaudited_client_can_only_post_to_private_accounts` (403), `reached_active_user_cap` (403), `spam_risk_too_many_posts` (403), `spam_risk_user_banned_from_posting` (403), `privacy_level_option_mismatch` (403), `invalid_param` (400), `access_token_invalid` (401), `scope_not_authorized` (401), `rate_limit_exceeded` (429).
+- Limite: 6 requisições por minuto por token de usuário.
+- Página "Content Sharing Guidelines": cliente não auditado só publica `SELF_ONLY`, até 5 usuários em 24 h; a página não dá código de erro próprio; cerca de 15 publicações por criador por dia, sem número oficial fixo.
+
+**Não confirmado:** a página de consulta de estado (`content-posting-api-reference-get-post-status`) respondeu 404 nos dois endereços. O adaptador usa `POST /v2/post/publish/status/fetch/` com `publish_id`, e os valores `PROCESSING_UPLOAD`, `PUBLISH_COMPLETE` e `FAILED` vêm do conhecimento do executor. Conferir antes de qualquer teste com conta real.
+
