@@ -1,0 +1,14 @@
+{
+  "value": {
+    "uploadUrlsExpireAt": 1633234498985,
+    "video": "urn:li:video:C5505AQH-oV1qvnFtKA",
+    "uploadInstructions": [
+      {
+        "uploadUrl": "https://www.linkedin.com/dms-uploads/C5505AQH-oV1qvnFtKA/uploadedVideo?sau=exemplo-de-teste",
+        "lastByte": 4194303,
+        "firstByte": 0
+      }
+    ],
+    "uploadToken": ""
+  }
+}
