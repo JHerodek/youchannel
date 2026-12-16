@@ -381,6 +381,8 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 | 2026-12-16 | F4-T06 | Como o despacho trata publicação sem derivado? | Envia o bruto do item, em vez de falhar com "sem derivado" (decisão do executor, consequência da escolha acima) |
 | 2026-12-16 | Processo | Quem leva o trabalho à `main`? | Todo fluxo que abre PR faz o merge do próprio PR logo após a verificação (lint, testes e CI verdes), sem pilha; sem force push nem push direto. Tag e release continuam só no `/implantar`. Substitui a decisão de F1-1-T01 sobre PRs empilhados (escolha do usuário) |
 | 2026-12-16 | F5-T02 | O Kwai entra no escopo (RF-25)? | Incluir o adaptador: há API oficial e documentada de publicação (`photo/publish`, escopo `user_video_publish`). A mudança de requisito vai por `/especificar mudanca`; aprovação do escopo, limites e sandbox ficam para verificar antes do adaptador (Recomendado, escolha do usuário) |
+| 2026-12-16 | F5-T03 | Como o adaptador do Facebook obtém o token do upload? | Recebe o token de usuário da conexão; o token da Página sai de `/me/accounts` a cada envio e não é guardado (Recomendado, escolha do usuário). Muda só o significado do `token` do adaptador, sem mudar a interface `Publisher` |
+| 2026-12-16 | F5-T03 | O Facebook agenda na rede? | Sim, agendamento nativo com `published=false` e `scheduled_publish_time`, na janela de 10 min a 6 meses (Recomendado, escolha do usuário). O par `published=false` com o horário não tem exemplo na doc: confirmar no teste com Página real |
 
 ## 13. Estratégia de testes
 - **Unidade:** pytest (engine) e Vitest (app), cobertura mínima 80% em cada parte, exigida no `make test` e no CI.
@@ -468,6 +470,11 @@ Sem prazo fixo definido pelo usuário.
 - F4-T06: publicações já agendadas não trocam de arquivo quando as etapas mudam depois do agendamento.
 - F4-T06: `queue.spec.ts` (`rf02_fila_sobrevive_reinicio`) falhou uma vez na sequência de e2e e passou 3 de 3 isolado; investigar a instabilidade.
 - F5-T02: o RF-25 (Kwai) ainda não tem mudança de requisito aberta: rodar `/especificar mudanca` para incluir o adaptador antes de qualquer tarefa de Kwai. A EF não foi alterada por esta tarefa.
+- F5-T03: a conexão de conta do Facebook no app (`app/src/main/oauth/`, `app/src/main/conta/`, escopos `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, IPC e tela Contas) não foi feita: o aceite da tarefa cobre só o adaptador e o contrato. Fazer em tarefa própria ou antes de F5-T08.
+- F5-T03: o envio não é retomável: cada tentativa abre sessão nova (a regra de integrações pede retomada quando a API oferece). Sem fonte confirmada para o retorno de `file_offset`; abrir tarefa para isso antes do uso real.
+- F5-T03: o adaptador não está ligado ao despacho (`scheduler/dispatch.py`) nem ao cadastro de redes (`REDES_CONHECIDAS`, `accounts.py`, `publicacoes.py`), como o Instagram hoje. Ligar junto com a conexão de conta.
+- F5-T03: o adaptador usa a primeira Página da conexão; escolha de Página fica para a conexão de conta.
+- F5-T03: validade e renovação do token de usuário do Facebook não foram confirmadas na doc lida; o main precisa de fonte antes de renovar.
 - F4-T04b: a Revisão lê os quadros ao abrir o vídeo; quadros que ficam prontos depois só aparecem ao reabrir o vídeo (o e2e recarrega a janela).
 - F2-2-T04: a chave do LLM ainda não chega ao handler `metadados` (ver Decisões tomadas); o handler não está registrado em `create_app`.
 - F2-2-T06: os formatos das APIs da OpenAI (Chat Completions, `response_format` json_object) e do Gemini (`generateContent`, `systemInstruction`, `responseMimeType`) vieram do conhecimento do executor, não de consulta online. Conferir em platform.openai.com e ai.google.dev antes da release.
