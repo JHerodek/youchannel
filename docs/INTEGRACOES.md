@@ -2,7 +2,7 @@
 
 Registro do que a documentação oficial de cada rede e de cada API diz, com fonte e trecho, para as tarefas de implementação. Quando a doc contradiz a EF, a tarefa para e pede `/especificar mudanca` (EF prevalece até a mudança).
 
-Data da última conferência: 2026-12-15.
+Data da última conferência: 2026-12-16 (Instagram e TikTok, F3-1-T01).
 
 ## Como ler
 
@@ -90,3 +90,99 @@ Fonte: https://developers.google.com/identity/protocols/oauth2/native-app
 2. Custo de quota de `thumbnails.set` não encontrado.
 3. Texto exato da revogação de 02/11/2026 e dos limites de tags: conferir na página antes de implementar (`trecho`).
 4. Checklist `docs/APROVACOES-REDES.md`: atualizar a parte de visibilidade do YouTube (fora do escopo desta tarefa).
+
+---
+
+## Instagram (Content Publishing API)
+
+Fonte principal: https://developers.facebook.com/docs/instagram-platform/content-publishing (lida em 2026-12-16; a página de container e a de limite de publicação são seções do mesmo conjunto de documentação, URLs exatas não registradas).
+Referência de campos: página "IG User > Media" do Instagram Graph API (URL exata não registrada na sessão; conferir no portal da Meta antes de citar).
+
+### Limites de metadados (EF-Q06, RN-04)
+
+| Campo | Limite | Fonte | Conferido |
+|---|---|---|---|
+| `caption` | 2.200 caracteres, 30 hashtags e 20 menções `@` por legenda | página "IG User > Media" (ver nota acima) | leitura |
+| Hashtags (quantidade) | Coberta pelo limite de 30 da legenda acima | página "IG User > Media" | leitura |
+| Título | Não existe campo de título para Reels/vídeo na página lida | página "IG User > Media" | leitura |
+
+### Agendamento nativo (EF-Q05, RN-07)
+
+- **Resultado: não encontrado.** A página de Content Publishing e a referência de `ig-user/media` não descrevem parâmetro de data futura para publicação. A página só recomenda que o app ofereça agendamento próprio: "We recommend that your app also enforce the publishing rate limit, especially if your app allows app users to schedule posts to be published in the future."
+- Tratamento (padrão da EF-Q05): "Não". O motor publica no horário pelo despacho próprio (RN-07, tolerância de 2 h). Nenhum envio antecipado.
+
+### Cota de publicação (EF-Q06, RN-06)
+
+- **Conflito na própria documentação, a confirmar antes da Fase 3-2:**
+  - Página de Content Publishing: "Instagram accounts are limited to 100 API-published posts within a 24-hour moving period. Carousels count as a single post." Aplica-se a `POST /<IG_ID>/media_publish`.
+  - Mesma página, seção de carrossel: "Accounts are limited to 50 published posts within a 24-hour period."
+- Consulta de uso: `GET /<IG_ID>/content_publishing_limit` (campos `quota_usage` e `quota_duration`; a página indica `quota_duration` atual de 50).
+- Ação: o adaptador consulta `content_publishing_limit` antes de publicar e não usa o número fixo da doc. A decisão de qual número usar como teto fixo fica para F3-2 (pergunta pela caixa de perguntas, se o conflito persistir).
+
+### Upload de arquivo local (EF-Q19, RN-01)
+
+- Suportado pelo upload retomável: `POST https://graph.facebook.com/<IG_USER_ID>/media?upload_type=resumable` cria o container; depois o binário vai para `rupload.facebook.com`.
+- Trecho do guia "Upload Video to Meta Servers": "`rupload.facebook.com` – Upload the video to Meta servers" (URL exata não registrada na sessão). O guia diz que o upload retomável serve a arquivo local "and publicly hosted content" e exige "Facebook Login for Business".
+- Trecho do envio por arquivo local: `curl -H "Authorization: OAuth <ACCESS_TOKEN>" -H "offset: 0" -H "file_size: ..." --data-binary "@<FILE>"` em `POST https://rupload.facebook.com/ig-api-upload/<API_VERSION>/<IG_MEDIA_CONTAINER_ID>`.
+- Pela alternativa `file_url`, a página diz que a mídia "must be hosted on a publicly accessible server". Isso viola RN-01 (vídeo nunca sai da máquina). **Decisão: usar só o upload retomável por arquivo local.**
+- Status do container (`status_code`): `EXPIRED` ("not published within 24 hours"), `ERROR`, `FINISHED`, `IN_PROGRESS`. Fonte: https://developers.facebook.com/docs/instagram-platform/content-publishing (seção de container).
+
+### Redirect URI (EF-Q19, RN-15)
+
+- A página "Login Security" do Facebook Login (URL exata não registrada na sessão) diz: "The full URI must be an exact match, including all parameters, with the exception of the optional state parameter". As URIs precisam estar cadastradas nas configurações do app.
+- "Use HTTPS": a página diz que apps deveriam usar HTTPS e que "On October 6, 2018, all apps will be required to use HTTPS." Não encontrei frase que proíba explicitamente `http://` no redirect. **Não confirmado como regra** para redirect; o callback em HTTPS (RN-15) atende de qualquer forma.
+
+---
+
+## TikTok (Content Posting API e Login Kit)
+
+Fontes (endereços `/doc/...` redirecionam para `/docs/en/...`, canônicos): https://developers.tiktok.com/doc/content-posting-api-reference-direct-post (`/docs/en/content-posting-api-reference-direct-post`) ; https://developers.tiktok.com/doc/content-sharing-guidelines (`/docs/en/content-sharing-guidelines`) ; https://developers.tiktok.com/doc/login-kit-desktop (`/docs/en/login-kit-desktop`) ; https://developers.tiktok.com/doc/oauth-user-access-token-management
+
+### Limites de metadados (EF-Q06, RN-04)
+
+| Campo | Limite | Fonte | Conferido |
+|---|---|---|---|
+| `post_info.title` (legenda) | "Maximum: 2,200 UTF-16 runes." Hashtags (`#`) e menções (`@`) são reconhecidas quando separadas por espaço ou quebra de linha. | https://developers.tiktok.com/doc/content-posting-api-reference-direct-post | leitura |
+| Hashtags (quantidade) | **Não encontrado** na página. Sem fonte: a regra fica bloqueada para TikTok (EF-Q06) até achar a fonte. | — | não encontrado |
+
+### Agendamento nativo (EF-Q05, RN-07)
+
+- **Resultado: não encontrado.** A página Direct Post não tem parâmetro de data de publicação. Tratamento (padrão da EF-Q05): "Não". O motor publica no horário (RN-07).
+
+### Upload de arquivo local (EF-Q19, RN-01)
+
+- `post_info` + `source_info.source`: `PULL_FROM_URL` (TikTok baixa de `video_url`) ou `FILE_UPLOAD`.
+- Trecho de `FILE_UPLOAD`: `upload_url` "Returned only when source is FILE_UPLOAD. Valid for 1 hour after it's issued, so the upload must finish in that time." O envio é feito em partes (`chunk_size`, `total_chunk_count`).
+- `PULL_FROM_URL` exigiria URL pública do vídeo: **violaria RN-01. Decisão: usar só `FILE_UPLOAD`.**
+- Acompanhamento: `publish_id` (máximo 64 caracteres) via endpoint "Get Post Status": "Pass it to Get Post Status to track the post."
+
+### Cliente não auditado (EF-Q07, RN-12)
+
+Fonte: https://developers.tiktok.com/doc/content-sharing-guidelines
+- Limite de usuários: "Unaudited API Clients can allow up to 5 users to post in a 24 hour window. All user accounts using the API client to post must be set to private at the time of posting."
+- Visibilidade: "Unaudited API Clients can only post contents in SELF_ONLY viewership. To make the contents publicly viewable later on, the account owner must first..."
+- **Efeito:** antes da auditoria, o TikTok só recebe publicação privada (`SELF_ONLY`) e no máximo 5 contas por janela de 24 h. Isso precisa aparecer na tela Contas (checklist de aprovações).
+- Limite de postagens por criador: a página cita um teto, mas o número não foi confirmado nesta leitura. Não usar valor sem conferir.
+
+### Troca de código e segredo (EF-Q07, RN-08)
+
+- Login Kit desktop (https://developers.tiktok.com/doc/login-kit-desktop): o app desktop cadastra redirect `localhost` ou `127.0.0.1` com porta; o app obtém `Client key` e `Client secret`. A autorização usa PKCE (`code_challenge_method=S256`).
+- Página de tokens (https://developers.tiktok.com/doc/oauth-user-access-token-management): "Call the token endpoints from your server, not from client-side code. Each request includes your client secret, which must never be exposed to users."
+- **Conclusão:** a troca do código exige `client_secret` nas chamadas ao endpoint de token. Pela regra da EF-Q07 ("Com segredo → callback"), **o TikTok usa o serviço de callback (F3-1-T02)**, não loopback. O segredo fica só no serviço (variável de ambiente), nunca no app nem no SQLite.
+- Validade: access token de 2 h (`expires_in`); refresh token de 180 dias (`refresh_expires_in`). "A refresh request will return a different refresh_token from the one you sent. Replace your stored refresh token with the returned value every time you refresh."
+
+---
+
+## Resumo para as tarefas seguintes
+
+| Item | Resultado | Tarefa afetada |
+|---|---|---|
+| Agendamento nativo (Instagram, TikTok) | Não encontrado: usar RN-07 | F3-2 |
+| Título/legenda Instagram | 2.200 caracteres, 30 hashtags, 20 menções | F3-2, F2-2-T05 |
+| Legenda TikTok | 2.200 UTF-16 runes | F3-2, F2-2-T05 |
+| Hashtags TikTok e YouTube | Não encontrado | F2-2-T05 (bloqueado para essas redes) |
+| Cota Instagram | Conflito 100 × 50 por 24 h; consultar `content_publishing_limit` | F3-2 |
+| Upload Instagram e TikTok | Arquivo local (`rupload` e `FILE_UPLOAD`); URL pública fora | F3-2 |
+| Troca de código TikTok | Exige `client_secret` → callback | F3-1-T02, F3-1-T04 |
+| Redirect HTTPS da Meta | Não confirmado como regra explícita | F3-1-T02 (usa HTTPS de qualquer forma) |
+| Cliente não auditado TikTok | 5 contas por 24 h; só `SELF_ONLY` | tela Contas, F3-3 |
