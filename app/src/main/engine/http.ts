@@ -2,7 +2,10 @@
 // O token de sessão vai só no cabeçalho de cada chamada; nada disso é gravado.
 import type {
   AcaoDaFila,
+  ConfiguracoesDoUsuario,
+  ContaDaRede,
   EdicaoDeMetadados,
+  MudancasDeConfiguracao,
   ImportacaoAceita,
   JobResumo,
   ListaDeJobs,
@@ -126,8 +129,56 @@ export class EngineHttp {
     return paraRevisao(dados as RevisaoJson)
   }
 
+  async lerConfiguracoes(): Promise<ConfiguracoesDoUsuario> {
+    return (await this.pedir('GET', '/api/v1/settings')) as ConfiguracoesDoUsuario
+  }
+
+  async gravarConfiguracoes(mudancas: MudancasDeConfiguracao): Promise<ConfiguracoesDoUsuario> {
+    const corpo: Record<string, unknown> = {}
+    for (const [chave, valor] of Object.entries(mudancas)) corpo[chave] = valor
+    return (await this.pedir('PUT', '/api/v1/settings', corpo)) as ConfiguracoesDoUsuario
+  }
+
+  async definirChaveLlm(chave: string): Promise<void> {
+    await this.pedir('PUT', '/api/v1/settings/llm-key', { api_key: chave })
+  }
+
+  /** Uma chamada de teste ao provedor. Falha com `EngineRequestError` se a chave não passar. */
+  async testarChaveLlm(provedor: string, modelo: string | null, chave: string): Promise<void> {
+    await this.pedir('POST', '/api/v1/settings/llm-key/teste', {
+      api_key: chave,
+      provider: provedor,
+      model: modelo,
+    })
+  }
+
+  async baixarModeloTranscricao(modelo: string): Promise<ImportacaoAceita> {
+    const dados = (await this.pedir('POST', '/api/v1/settings/transcription-model/download', {
+      model: modelo,
+      consent: true,
+    })) as { job_id: number }
+    return { jobId: dados.job_id }
+  }
+
+  async listarContas(): Promise<ContaDaRede[]> {
+    const dados = (await this.pedir('GET', '/api/v1/accounts')) as { items: ContaJson[] }
+    return dados.items.map(paraConta)
+  }
+
+  async conectarConta(dados: { display_name: string; external_id: string }): Promise<ContaDaRede> {
+    const conta = (await this.pedir('POST', '/api/v1/accounts', {
+      network: 'youtube',
+      ...dados,
+    })) as ContaJson
+    return paraConta(conta)
+  }
+
+  async desconectarConta(id: number): Promise<void> {
+    await this.pedir('DELETE', `/api/v1/accounts/${id}`)
+  }
+
   private async pedir(
-    metodo: 'GET' | 'POST' | 'PUT',
+    metodo: 'GET' | 'POST' | 'PUT' | 'DELETE',
     caminho: string,
     corpo?: unknown,
   ): Promise<unknown> {
@@ -142,6 +193,8 @@ export class EngineHttp {
     if (!resposta.ok) {
       throw new EngineRequestError(resposta.status, `o motor respondeu HTTP ${resposta.status}`)
     }
+    // 204 não tem corpo.
+    if (resposta.status === 204) return undefined
     return resposta.json()
   }
 }
@@ -235,5 +288,23 @@ function paraRevisao(dados: RevisaoJson): RevisaoDoVideo {
               forbiddenChars: linha.limits.forbidden_chars,
             },
     })),
+  }
+}
+
+interface ContaJson {
+  id: number
+  network: string
+  display_name: string
+  external_id: string
+  state: string
+}
+
+function paraConta(conta: ContaJson): ContaDaRede {
+  return {
+    id: conta.id,
+    network: conta.network,
+    displayName: conta.display_name,
+    externalId: conta.external_id,
+    state: conta.state,
   }
 }

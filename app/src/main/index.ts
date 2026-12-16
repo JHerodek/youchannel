@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Notification, safeStorage, shell } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { join } from 'node:path'
 import { IPC_CHANNELS } from '../shared/ipc'
@@ -11,10 +11,17 @@ import {
   registerImportHandlers,
   registerQueueHandlers,
   registerReviewHandlers,
+  registerSettingsHandlers,
+  registerAccountHandlers,
   registerIpcHandlers,
   registerLogsHandlers,
 } from './ipc'
 import { EngineHttp } from './engine/http'
+import { ContaYoutube } from './conta/contaYoutube'
+import { ativoModoDeTesteOAuth, fetchCanalFalso, oauthFalso } from './conta/fakes'
+import { entregarChaveSalva, salvarChaveLlm } from './configuracao/chaveLlm'
+import { GoogleOAuth, type FetchLike } from './oauth/google'
+import { Vault } from './vault/vault'
 import { TEXTOS_MAIN } from './textos'
 import { UpdaterController } from './updater/updater'
 import { buildSecureWebPreferences } from './window-options'
@@ -22,6 +29,34 @@ import { buildSecureWebPreferences } from './window-options'
 const engineStatus = new EngineStatusStore()
 let engine: EngineHandle | undefined
 let motor: EngineHttp | undefined
+let cofre: Vault | undefined
+let contaYoutubeServico: ContaYoutube | undefined
+
+/** Cofre do sistema (RN-08): criado depois que o app está pronto, ao primeiro uso. */
+function cofreDoApp(): Vault {
+  cofre ??= new Vault(safeStorage, join(app.getPath('userData'), 'segredos.bin'))
+  return cofre
+}
+
+/** Conta YouTube: OAuth real pelo navegador, ou o modo de teste (e2e) sem rede. */
+function contaYoutube(): ContaYoutube {
+  if (!contaYoutubeServico) {
+    const modoDeTeste = ativoModoDeTesteOAuth(process.env)
+    contaYoutubeServico = new ContaYoutube({
+      oauth: modoDeTeste
+        ? oauthFalso()
+        : new GoogleOAuth({
+            clientId: process.env['YOUCHANNEL_GOOGLE_CLIENT_ID'] ?? '',
+            vault: cofreDoApp(),
+            openExternal: (url) => shell.openExternal(url),
+            fetch: globalThis.fetch as unknown as FetchLike,
+          }),
+      fetch: modoDeTeste ? fetchCanalFalso : (globalThis.fetch as unknown as FetchLike),
+      motor: motorPronto,
+    })
+  }
+  return contaYoutubeServico
+}
 
 function motorPronto(): EngineHttp {
   if (!motor) throw new Error('o motor ainda não está pronto')
@@ -46,6 +81,19 @@ function createWindow(): void {
   }
 }
 
+/** Ao subir o motor, entrega a chave salva do provedor escolhido (RN-08: só em memória). */
+async function entregarChaveNoInicio(logs: AppLog): Promise<void> {
+  try {
+    const { values } = await motorPronto().lerConfiguracoes()
+    await entregarChaveSalva(
+      { cofre: cofreDoApp(), motor: motorPronto() },
+      values['llm_provider'] ?? 'anthropic',
+    )
+  } catch (erro) {
+    logs.escrever('erro', `chave do LLM não entregue ao motor: ${String(erro)}`)
+  }
+}
+
 async function startMotor(logs: AppLog): Promise<void> {
   try {
     engine = await startEngine(
@@ -60,6 +108,7 @@ async function startMotor(logs: AppLog): Promise<void> {
     )
     motor = new EngineHttp({ baseUrl: `http://127.0.0.1:${engine.port}`, token: engine.token })
     engineStatus.set({ state: 'ready' })
+    await entregarChaveNoInicio(logs)
   } catch (error) {
     console.error(error)
     logs.escrever('erro', `falha ao iniciar o motor: ${String(error)}`)
@@ -86,6 +135,24 @@ void app.whenReady().then(() => {
   registerQueueHandlers(ipcMain, {
     listar: () => motorPronto().listarJobs(),
     acao: (jobId, acao) => motorPronto().acaoNoJob(jobId, acao),
+  })
+  registerSettingsHandlers(ipcMain, {
+    ler: () => motorPronto().lerConfiguracoes(),
+    gravar: async (mudancas) => {
+      const atual = await motorPronto().gravarConfiguracoes(mudancas)
+      if (typeof mudancas.start_with_windows === 'boolean') {
+        app.setLoginItemSettings({ openAtLogin: mudancas.start_with_windows })
+      }
+      return atual
+    },
+    salvarChave: (provedor, modelo, chave) =>
+      salvarChaveLlm({ cofre: cofreDoApp(), motor: motorPronto() }, provedor, modelo, chave),
+    baixarModelo: (modelo) => motorPronto().baixarModeloTranscricao(modelo),
+  })
+  registerAccountHandlers(ipcMain, {
+    listar: () => motorPronto().listarContas(),
+    conectarYoutube: () => contaYoutube().conectar(),
+    desconectar: (id) => contaYoutube().desconectar(id),
   })
   registerReviewHandlers(ipcMain, {
     listarVideos: () => motorPronto().listarVideos(),

@@ -2,50 +2,105 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
 from sqlalchemy import Engine
 
-from youchannel_engine import __version__
+from youchannel_engine import __version__, settings_store
 from youchannel_engine.api.v1.router import api_router
 from youchannel_engine.core.config import HOST, ConfigError, Settings
 from youchannel_engine.core.errors import install_problem_handlers
 from youchannel_engine.core.logging import configure_logging
+from youchannel_engine.core.segredos import SegredosEmMemoria
 from youchannel_engine.db.migrate import MigrationError, migrate_database
 from youchannel_engine.db.session import create_sqlite_engine, database_path
 from youchannel_engine.jobs.chain import depois_da_importacao, depois_da_transcricao
+from youchannel_engine.jobs.errors import TemporaryJobError
 from youchannel_engine.jobs.queue import JobQueue
-from youchannel_engine.jobs.worker import Handler, WorkerPool
+from youchannel_engine.jobs.worker import Handler, JobContext, WorkerPool
+from youchannel_engine.pipeline.automatico import aplica_modo_automatico
 from youchannel_engine.pipeline.fakes import LLMFalso, transcritor_falso
 from youchannel_engine.pipeline.importer.handler import criar_handler_importar
+from youchannel_engine.pipeline.metadata.factory import configuracao_llm, criar_cliente
 from youchannel_engine.pipeline.metadata.handler import criar_handler_metadados
+from youchannel_engine.pipeline.metadata.http import post_urllib
+from youchannel_engine.pipeline.metadata.types import LLMClient
 from youchannel_engine.pipeline.transcribe.handler import criar_handler_transcrever
-from youchannel_engine.pipeline.transcribe.types import Transcriber
+from youchannel_engine.pipeline.transcribe.modelo import (
+    KIND_BAIXAR_MODELO,
+    criar_handler_baixar_modelo,
+)
+from youchannel_engine.pipeline.transcribe.types import Transcriber, TranscriptResult
 from youchannel_engine.pipeline.transcribe.whisper import MODELS_DIRNAME, make_whisper_transcriber
 
 # Redes de destino dos metadados gerados após a transcrição. Só o YouTube existe na Fase 2.
 REDES_DOS_METADADOS = ["youtube"]
 
 
-def handlers_do_pipeline(settings: Settings, engine: Engine, fila: JobQueue) -> dict[str, Handler]:
-    """Handlers padrão com o encadeamento importar → transcrever → metadados.
+def _transcritor_da_configuracao(engine: Engine, models_dir: Path) -> Transcriber:
+    """Lê o modelo escolhido nas Configurações a cada job; cada modelo é carregado uma vez."""
+    carregados: dict[str, Transcriber] = {}
 
-    O handler `metadados` só existe com o pipeline falso: a chave do LLM chega com F2-4-T04.
-    Sem ele, a cadeia termina em `transcrever`.
+    def transcreve(video: Path, idioma: str | None) -> TranscriptResult:
+        nome = settings_store.valor(engine, "transcription_model")
+        if nome not in carregados:
+            carregados[nome] = make_whisper_transcriber(models_dir, nome)
+        return carregados[nome](video, idioma)
+
+    return transcreve
+
+
+def _cliente_do_llm(engine: Engine, segredos: SegredosEmMemoria) -> Callable[[], LLMClient]:
+    """A chave vem da memória do motor, entregue pelo main; nunca do banco ou do payload."""
+
+    def fabrica() -> LLMClient:
+        chave = segredos.llm()
+        if not chave:
+            raise TemporaryJobError("chave do LLM não configurada: informe em Configurações")
+        provedor, modelo = configuracao_llm(engine)
+        return criar_cliente(provedor, chave, modelo)
+
+    return fabrica
+
+
+def handlers_do_pipeline(
+    settings: Settings,
+    engine: Engine,
+    fila: JobQueue,
+    segredos: SegredosEmMemoria | None = None,
+) -> dict[str, Handler]:
+    """Handlers padrão com o encadeamento importar → transcrever → metadados (RF-04, RF-06).
+
+    Modo de teste (`fake_pipeline`): transcrição e LLM falsos. Fora dele, o LLM usa a chave
+    entregue pelo main e o Whisper usa o modelo das Configurações.
     """
+    segredos = segredos or SegredosEmMemoria()
+    models_dir = settings.data_dir / MODELS_DIRNAME
     transcritor: Transcriber
+    fabrica: Callable[[], LLMClient]
     if settings.fake_pipeline:
         transcritor = transcritor_falso
+        fabrica = LLMFalso
     else:
-        transcritor = make_whisper_transcriber(settings.data_dir / MODELS_DIRNAME)
+        transcritor = _transcritor_da_configuracao(engine, models_dir)
+        fabrica = _cliente_do_llm(engine, segredos)
+    metadados = criar_handler_metadados(engine, fabrica)
+
+    def metadados_e_modo_automatico(ctx: JobContext) -> None:
+        metadados(ctx)
+        if ctx.item_id is not None:
+            aplica_modo_automatico(engine, ctx.item_id, datetime.now(UTC))
+
     transcrever = criar_handler_transcrever(engine, transcritor)
+    transcrever = depois_da_transcricao(fila, transcrever, REDES_DOS_METADADOS)
     tipos: dict[str, Handler] = {}
-    if settings.fake_pipeline:
-        tipos["metadados"] = criar_handler_metadados(engine, LLMFalso)
-        transcrever = depois_da_transcricao(fila, transcrever, REDES_DOS_METADADOS)
+    tipos["metadados"] = metadados_e_modo_automatico
+    tipos[KIND_BAIXAR_MODELO] = criar_handler_baixar_modelo(models_dir)
     tipos["importar"] = depois_da_importacao(
         engine, fila, criar_handler_importar(engine, ffprobe=settings.ffprobe)
     )
@@ -57,7 +112,8 @@ def create_app(settings: Settings, handlers: Mapping[str, Handler] | None = None
     """`handlers` liga o tipo de job à função que o executa."""
     engine = create_sqlite_engine(database_path(settings.data_dir))
     fila = JobQueue(engine)
-    tipos = handlers_do_pipeline(settings, engine, fila)
+    segredos = SegredosEmMemoria()
+    tipos = handlers_do_pipeline(settings, engine, fila, segredos)
     tipos.update(handlers or {})
 
     @asynccontextmanager
@@ -85,6 +141,8 @@ def create_app(settings: Settings, handlers: Mapping[str, Handler] | None = None
     app.state.settings = settings
     app.state.engine = engine
     app.state.queue = fila
+    app.state.segredos = segredos
+    app.state.llm_post = post_urllib
     install_problem_handlers(app)
     app.include_router(api_router)
     return app

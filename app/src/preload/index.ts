@@ -1,6 +1,9 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent, webUtils } from 'electron'
 import {
   type AcaoDaFila,
+  type ConfiguracoesDoUsuario,
+  type ContaDaRede,
+  type MudancasDeConfiguracao,
   type AppVersionResult,
   type EngineStatus,
   type ImportacaoAceita,
@@ -40,6 +43,19 @@ const api: YouChannelApi = {
     ipcRenderer.invoke(IPC_CHANNELS.aprovarRevisao, videoId, agendadoPara),
   descartarRevisao: (videoId: number): Promise<RevisaoDoVideo> =>
     ipcRenderer.invoke(IPC_CHANNELS.descartarRevisao, videoId),
+  lerConfiguracoes: (): Promise<ConfiguracoesDoUsuario> =>
+    ipcRenderer.invoke(IPC_CHANNELS.lerConfiguracoes),
+  gravarConfiguracoes: (mudancas: MudancasDeConfiguracao): Promise<ConfiguracoesDoUsuario> =>
+    ipcRenderer.invoke(IPC_CHANNELS.gravarConfiguracoes, mudancas),
+  salvarChaveLlm: (provedor: string, modelo: string | null, chave: string): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.salvarChaveLlm, provedor, modelo, chave),
+  baixarModeloTranscricao: (modelo: string): Promise<ImportacaoAceita> =>
+    ipcRenderer.invoke(IPC_CHANNELS.baixarModeloTranscricao, modelo, true),
+  listarContas: (): Promise<ContaDaRede[]> => ipcRenderer.invoke(IPC_CHANNELS.listarContas),
+  conectarContaYoutube: (): Promise<ContaDaRede> =>
+    ipcRenderer.invoke(IPC_CHANNELS.conectarContaYoutube),
+  desconectarConta: (id: number): Promise<void> =>
+    ipcRenderer.invoke(IPC_CHANNELS.desconectarConta, id),
   // webUtils lê o caminho real do arquivo arrastado; o File do navegador não o expõe mais.
   caminhoDoArquivo: (arquivo: File): string => webUtils.getPathForFile(arquivo),
   onEngineStatusChanged: (listener) => {
