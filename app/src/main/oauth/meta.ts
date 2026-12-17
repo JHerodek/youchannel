@@ -15,7 +15,12 @@ import {
 export const META_AUTH_URL = 'https://www.facebook.com/v27.0/dialog/oauth'
 export const VAULT_KEY_META = 'oauth.meta'
 /** Permissões do Facebook Login for Business para publicar no Instagram (docs em INTEGRACOES.md). */
-export const META_SCOPES = ['instagram_basic', 'instagram_content_publish', 'pages_read_engagement']
+export const META_SCOPES = [
+  'instagram_basic',
+  'instagram_content_publish',
+  'instagram_manage_comments',
+  'pages_read_engagement',
+]
 const TEMPO_MAXIMO_CONSENTIMENTO_MS = 5 * 60_000
 const PAUSA_FINAL_MS = 2_000
 

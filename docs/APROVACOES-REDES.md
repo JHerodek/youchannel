@@ -36,6 +36,8 @@ Data da última conferência: 2026-12-15.
 | M4 | Verificação do negócio | Pelo menos um documento exige que o app esteja ligado a um negócio com verificação concluída antes de publicar. | [Instagram Platform](https://developers.facebook.com/documentation/instagram-platform/app-review) | trecho |
 | M5 | Limite de publicação | Uma conta profissional pode publicar 50 posts em qualquer janela móvel de 24 horas. O motor precisa respeitar isso (RN-06). | [IG User Media Publish](https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media_publish) · [content_publishing_limit](https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/content_publishing_limit) | trecho |
 
+- [ ] **Instagram `instagram_manage_comments` (EF-Q43)**: a doc diz que App Review não é exigido para contas que o próprio app gerencia (Standard Access). Conferir no portal da Meta se o dono da conta precisa de role no app e se a permissão aparece como aprovada para o app. Ver `docs/INTEGRACOES.md`.
+
 ## TikTok (Content Posting API)
 
 | # | Item | O que exige | Fonte | Conferido |

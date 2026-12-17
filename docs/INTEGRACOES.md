@@ -455,3 +455,22 @@ Decisão EF-Q36 (TikTok): **sem API oficial de leitura de comentários para o cr
 - YouTube: coleta incremental com `commentThreads.list` (`allThreadsRelatedToChannelId`, `order=time`), 1 unidade por página, escopo `youtube.force-ssl`.
 - Instagram: possível, mas exige `/especificar mudanca` (RF incluindo Instagram) e revisão de permissões de Meta. Fora do escopo de F6-2-T02.
 - TikTok: fora. Sem endpoint para o criador.
+
+## Instagram: leitura de comentários e mídias (EF-Q42, EF-Q43, F6-2-T02b)
+
+Conferido em 2026-12-17 nas páginas da documentação oficial da Meta (Instagram Platform; a doc atual usa "Instagram Platform" em vez de "Graph API"). Trechos citados em inglês. Levantamento feito por um subagente de pesquisa e conferido pelo texto das páginas citadas; nada foi chamado na rede real.
+
+**EF-Q42: listar mídias e campos**
+- Mídias da conta: `GET /<IG_USER_ID>/media`, com paginação por tempo (`since`/`until`). "Returns a maximum of 10K of the most recently created media." Fonte: https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media.md
+- Reels não têm endpoint próprio: "Represents an Instagram album, photo, or video (uploaded video, live video, reel, or story)." Fonte: https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media.md
+- `like_count` do comentário: "Number of likes on the IG Comment." Confirmado. Fonte: https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-comment.md
+- Paginação de `GET /<IG_MEDIA_ID>/comments`: **não confirmada** (a página não documenta cursor/limit). A doc diz "Returns a maximum of 50 comments per query" e "Returns only top-level comments... unless you use field expansion to request the replies field." Fonte: https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-media/comments.md
+- **Não confirmado**: se mídias publicadas fora do app aparecem em `/media`. A página diz só que "This API returns only data for media owned by Instagram professional accounts."
+
+**EF-Q43: permissão e limites**
+- `instagram_manage_comments`: para contas que o próprio app gerencia, App Review "Not required" e Standard Access basta. Fontes: https://developers.facebook.com/documentation/instagram-platform/app-review.md e https://developers.facebook.com/documentation/instagram-platform/overview.md
+- **Não confirmado**: se o dono da conta precisa de role no app para Standard Access nesse caso. Por isso fica como item a conferir em `docs/APROVACOES-REDES.md`.
+- Aviso da doc de comentários: desde 2024-08-27 a permissão é exigida para ler o campo `username` do autor. O app não pede `username`.
+- Limite: "Calls within 24 hours = 4800 * Number of Impressions", código 80002 para rate limit de Instagram. Não há número fixo para leitura de comentários. Fonte: https://developers.facebook.com/docs/graph-api/overview/rate-limiting
+
+**Decisão de F6-2-T02b (pergunta EF-Q42, 2026-12-17):** seguir sem os pontos em aberto. Listagem por `/<IG_USER_ID>/media` filtrando `VIDEO`; paginação de `/comments` segue `paging.next` se vier (não confirmado); `like_count` pedido no campo e lido se vier.

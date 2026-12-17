@@ -1,0 +1,26 @@
+{
+  "data": [
+    {
+      "id": "ig-c1",
+      "text": "Pode fazer um vídeo sobre edição no celular?",
+      "timestamp": "2026-12-16T12:05:00+0000",
+      "like_count": 2,
+      "replies": {
+        "data": [
+          {
+            "id": "ig-r1",
+            "text": "Boa ideia!",
+            "timestamp": "2026-12-16T12:06:00+0000",
+            "like_count": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "ig-c2",
+      "text": "Ficou ótimo",
+      "timestamp": "2026-12-16T12:04:00+0000",
+      "like_count": 1
+    }
+  ]
+}
