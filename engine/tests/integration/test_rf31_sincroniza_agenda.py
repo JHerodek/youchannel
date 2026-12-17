@@ -1,0 +1,352 @@
+"""Sincronização bidirecional com a agenda "YouChannel" (RF-31, RN-19, F6-1-T06).
+
+A agenda do Google é uma `AgendaFalsaDoGoogle` em memória: nenhuma chamada real de rede.
+Os cenários chamam `sincronizar` direto, com `agora` explícito, para que o tempo seja
+determinístico. A rota é testada à parte.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from youchannel_engine.core.config import Settings
+from youchannel_engine.db.migrate import migrate_database
+from youchannel_engine.db.models import (
+    Account,
+    Appointment,
+    CalendarLink,
+    Item,
+    Publication,
+    Setting,
+)
+from youchannel_engine.main import create_app
+from youchannel_engine.publishers.google_calendar import ErroDaAgenda, ErroHttpDaAgenda
+from youchannel_engine.scheduler.calendar_sync.api import ClienteDaAgenda
+from youchannel_engine.scheduler.calendar_sync.fake import AgendaFalsaDoGoogle
+from youchannel_engine.scheduler.calendar_sync.sync import CHAVE_SYNC_TOKEN, sincronizar
+
+TOKEN = "token-de-teste-da-sessao"
+TOKEN_DO_GOOGLE = "ya29.token-do-google-nao-pode-ser-gravado"
+ID_DA_AGENDA = "agenda-youchannel-de-teste"
+
+
+@pytest.fixture
+def app(tmp_path: Path) -> Iterator[FastAPI]:
+    migrate_database(tmp_path / "dados")
+    aplicacao = create_app(Settings(port=8765, session_token=TOKEN, data_dir=tmp_path / "dados"))
+    yield aplicacao
+    aplicacao.state.engine.dispose()
+
+
+@pytest.fixture
+def google() -> AgendaFalsaDoGoogle:
+    return AgendaFalsaDoGoogle(datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
+
+
+def _sessao(app: FastAPI) -> Session:
+    return Session(app.state.engine)
+
+
+def _ciclo(app: FastAPI, google: AgendaFalsaDoGoogle, agora: datetime, modo: str = "tudo") -> Any:
+    with _sessao(app) as session:
+        return sincronizar(session, google, agora, modo)
+
+
+def _compromisso(app: FastAPI, titulo: str, atualizado: datetime) -> int:
+    with _sessao(app) as session:
+        compromisso = Appointment(
+            kind="reuniao",
+            title=titulo,
+            starts_at=datetime(2026, 12, 18, 14, 0, tzinfo=UTC),
+            ends_at=datetime(2026, 12, 18, 15, 0, tzinfo=UTC),
+            state="ativo",
+            created_at=atualizado,
+            updated_at=atualizado,
+        )
+        session.add(compromisso)
+        session.commit()
+        return compromisso.id
+
+
+def _publicacao(app: FastAPI, agendada: datetime, estado: str) -> int:
+    with _sessao(app) as session:
+        item = Item(source_path="/videos/corte-maio.mp4", file_hash="a" * 64, state="pronto")
+        conta = Account(
+            network="youtube",
+            display_name="Canal de teste",
+            external_id="UC-teste",
+            state="conectada",
+        )
+        session.add_all([item, conta])
+        session.flush()
+        publicacao = Publication(
+            item_id=item.id,
+            account_id=conta.id,
+            network="youtube",
+            scheduled_for=agendada,
+            state=estado,
+            updated_at=datetime(2026, 12, 17, 9, 0, tzinfo=UTC),
+        )
+        session.add(publicacao)
+        session.commit()
+        return publicacao.id
+
+
+def _link_da_publicacao(app: FastAPI, publicacao_id: int) -> CalendarLink | None:
+    with _sessao(app) as session:
+        return session.scalar(
+            select(CalendarLink).where(CalendarLink.publication_id == publicacao_id)
+        )
+
+
+def _evento_de_publicacao(google: AgendaFalsaDoGoogle, publicacao_id: int) -> dict[str, Any]:
+    for evento in google.eventos_ativos().values():
+        propriedades = evento.get("extendedProperties", {}).get("private", {})
+        if propriedades.get("youchannel_id") == f"publicacao:{publicacao_id}":
+            return evento
+    raise AssertionError(f"Sem evento ativo para a publicação {publicacao_id}")
+
+
+def _horario(dia_hora: str) -> dict[str, str]:
+    return {"dateTime": dia_hora, "timeZone": "UTC"}
+
+
+def test_rf31_sincroniza_nas_duas_direcoes(app: FastAPI, google: AgendaFalsaDoGoogle) -> None:
+    compromisso_id = _compromisso(
+        app, "Reunião com a equipe", datetime(2026, 12, 17, 9, 0, tzinfo=UTC)
+    )
+
+    primeiro = _ciclo(app, google, datetime(2026, 12, 17, 11, 0, tzinfo=UTC))
+    assert primeiro.enviados == 1
+    evento_enviado = next(iter(google.eventos_ativos().values()))
+    assert evento_enviado["summary"] == "Reunião com a equipe"
+    assert evento_enviado["extendedProperties"]["private"]["youchannel_id"] == (
+        f"compromisso:{compromisso_id}"
+    )
+
+    # Pessoa cria um evento direto no Google, sem a marca do app: vira compromisso local.
+    google.inserir(
+        {
+            "summary": "Almoço criado no Google",
+            "start": _horario("2026-12-19T12:00:00Z"),
+            "end": _horario("2026-12-19T13:00:00Z"),
+        }
+    )
+    segundo = _ciclo(app, google, datetime(2026, 12, 17, 13, 0, tzinfo=UTC))
+    assert segundo.recebidos == 1
+    with _sessao(app) as session:
+        criado = session.scalar(
+            select(Appointment).where(Appointment.title == "Almoço criado no Google")
+        )
+        assert criado is not None
+        assert criado.kind == "outro"
+    marcado = [
+        e for e in google.eventos_ativos().values() if e["summary"] == "Almoço criado no Google"
+    ][0]
+    assert marcado["extendedProperties"]["private"]["youchannel_id"].startswith("compromisso:")
+
+    # Sem nenhuma mudança, o ciclo seguinte não envia nem recebe nada (sem eco).
+    terceiro = _ciclo(app, google, datetime(2026, 12, 17, 14, 0, tzinfo=UTC))
+    assert (terceiro.enviados, terceiro.recebidos) == (0, 0)
+
+
+def test_rn19_conflito_ultima_edicao(app: FastAPI, google: AgendaFalsaDoGoogle) -> None:
+    mais_recente_aqui = _compromisso(app, "Pauta", datetime(2026, 12, 17, 9, 0, tzinfo=UTC))
+    mais_recente_no_google = _compromisso(app, "Visita", datetime(2026, 12, 17, 9, 0, tzinfo=UTC))
+    _ciclo(app, google, datetime(2026, 12, 17, 11, 0, tzinfo=UTC))
+    ids_no_google = {e["summary"]: e["id"] for e in google.eventos_ativos().values()}
+
+    # Google é editado às 12:xx; aqui, a edição é de 12:30 (mais recente): o app vence.
+    google.editar_no_google(ids_no_google["Pauta"], summary="Pauta editada no Google")
+    with _sessao(app) as session:
+        compromisso = session.get(Appointment, mais_recente_aqui)
+        assert compromisso is not None
+        compromisso.title = "Pauta editada aqui"
+        compromisso.updated_at = datetime(2026, 12, 17, 12, 30, tzinfo=UTC)
+        session.commit()
+
+    # Aqui é antigo (09:00) e o Google é mais novo: o Google vence.
+    google.editar_no_google(ids_no_google["Visita"], summary="Visita editada no Google")
+    _ciclo(app, google, datetime(2026, 12, 17, 12, 40, tzinfo=UTC))
+
+    assert google.evento(ids_no_google["Pauta"])["summary"] == "Pauta editada aqui"
+    with _sessao(app) as session:
+        visita = session.get(Appointment, mais_recente_no_google)
+        assert visita is not None
+        assert visita.title == "Visita editada no Google"
+
+
+def test_rn19_mover_evento_reagenda(app: FastAPI, google: AgendaFalsaDoGoogle) -> None:
+    publicacao_id = _publicacao(app, datetime(2026, 12, 20, 10, 0, tzinfo=UTC), "agendado")
+    _ciclo(app, google, datetime(2026, 12, 17, 11, 0, tzinfo=UTC))
+    evento = _evento_de_publicacao(google, publicacao_id)
+
+    google.editar_no_google(
+        evento["id"],
+        start=_horario("2026-12-21T18:00:00Z"),
+        end=_horario("2026-12-21T18:30:00Z"),
+    )
+    resultado = _ciclo(app, google, datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
+
+    assert resultado.avisos == []
+    with _sessao(app) as session:
+        publicacao = session.get(Publication, publicacao_id)
+        assert publicacao is not None
+        assert publicacao.scheduled_for == datetime(2026, 12, 21, 18, 0, tzinfo=UTC)
+
+
+def test_rn19_mover_publicacao_ja_enviada_volta_e_avisa(
+    app: FastAPI, google: AgendaFalsaDoGoogle
+) -> None:
+    publicacao_id = _publicacao(app, datetime(2026, 12, 20, 10, 0, tzinfo=UTC), "publicado")
+    _ciclo(app, google, datetime(2026, 12, 17, 11, 0, tzinfo=UTC))
+    evento = _evento_de_publicacao(google, publicacao_id)
+
+    google.editar_no_google(
+        evento["id"],
+        start=_horario("2026-12-21T18:00:00Z"),
+        end=_horario("2026-12-21T18:30:00Z"),
+    )
+    resultado = _ciclo(app, google, datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
+
+    assert len(resultado.avisos) == 1
+    with _sessao(app) as session:
+        publicacao = session.get(Publication, publicacao_id)
+        assert publicacao is not None
+        assert publicacao.scheduled_for == datetime(2026, 12, 20, 10, 0, tzinfo=UTC)
+    # O horário original volta ao Google.
+    assert _evento_de_publicacao(google, publicacao_id)["start"]["dateTime"].startswith(
+        "2026-12-20T10:00"
+    )
+
+
+def test_rn19_apagar_evento_pergunta(app: FastAPI, google: AgendaFalsaDoGoogle) -> None:
+    publicacao_id = _publicacao(app, datetime(2026, 12, 20, 10, 0, tzinfo=UTC), "agendado")
+    _ciclo(app, google, datetime(2026, 12, 17, 11, 0, tzinfo=UTC))
+    evento = _evento_de_publicacao(google, publicacao_id)
+
+    google.apagar_no_google(evento["id"])
+    resultado = _ciclo(app, google, datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
+
+    assert resultado.perguntas == [f"Cancelar a publicação {publicacao_id}?"]
+    with _sessao(app) as session:
+        publicacao = session.get(Publication, publicacao_id)
+        assert publicacao is not None
+        assert publicacao.state == "agendado"  # não cancela sozinho (RN-19)
+    # O evento volta a existir até a pessoa responder.
+    assert _evento_de_publicacao(google, publicacao_id)["id"] != evento["id"]
+
+
+def test_rn19_so_agenda_youchannel(monkeypatch: pytest.MonkeyPatch) -> None:
+    chamadas: list[str] = []
+
+    def http_gravado(
+        metodo: str, url: str, cabecalhos: dict[str, str], corpo: dict[str, Any] | None
+    ) -> dict[str, Any]:
+        chamadas.append(url)
+        return {"items": [], "nextSyncToken": "7"}
+
+    cliente = ClienteDaAgenda(http_gravado, TOKEN_DO_GOOGLE, ID_DA_AGENDA)
+    cliente.listar(None)
+    cliente.listar("5")
+
+    assert len(chamadas) == 2
+    for url in chamadas:
+        assert f"/calendars/{ID_DA_AGENDA}/events" in url
+        assert "primary" not in url
+    assert "showDeleted=true" in chamadas[1] and "syncToken=5" in chamadas[1]
+
+
+def test_rn19_token_expirado_refaz_a_listagem(app: FastAPI, google: AgendaFalsaDoGoogle) -> None:
+    compromisso_id = _compromisso(app, "Diária", datetime(2026, 12, 17, 9, 0, tzinfo=UTC))
+    _ciclo(app, google, datetime(2026, 12, 17, 11, 0, tzinfo=UTC))
+    google.token_expirado = True
+
+    resultado = _ciclo(app, google, datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
+
+    assert resultado.agenda_ausente is False
+    with _sessao(app) as session:
+        assert session.get(Appointment, compromisso_id) is not None
+        novo_token = session.get(Setting, CHAVE_SYNC_TOKEN)
+        assert novo_token is not None
+
+
+def test_rf31_agenda_apagada_no_google_marca_ausente_sem_mudar_nada(
+    app: FastAPI, google: AgendaFalsaDoGoogle
+) -> None:
+    compromisso_id = _compromisso(app, "Antes", datetime(2026, 12, 17, 9, 0, tzinfo=UTC))
+    google.agenda_sumiu = True
+
+    resultado = _ciclo(app, google, datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
+
+    assert resultado.agenda_ausente is True
+    assert resultado.enviados == 0
+    with _sessao(app) as session:
+        assert session.get(Appointment, compromisso_id) is not None
+        assert session.scalar(select(CalendarLink)) is None
+
+
+def test_rf31_falha_de_rede_nao_grava_o_token(app: FastAPI) -> None:
+    class AgendaComErro(AgendaFalsaDoGoogle):
+        def listar(self, sync_token: str | None) -> tuple[list[dict[str, Any]], str]:
+            raise ErroHttpDaAgenda(503)
+
+    with _sessao(app) as session:
+        with pytest.raises(ErroDaAgenda):
+            sincronizar(session, AgendaComErro(), datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
+    with _sessao(app) as session:
+        assert session.get(Setting, CHAVE_SYNC_TOKEN) is None
+
+
+def test_rf31_modo_publicacoes_nao_envia_compromissos(
+    app: FastAPI, google: AgendaFalsaDoGoogle
+) -> None:
+    _compromisso(app, "Só no app", datetime(2026, 12, 17, 9, 0, tzinfo=UTC))
+    _publicacao(app, datetime(2026, 12, 20, 10, 0, tzinfo=UTC), "agendado")
+
+    resultado = _ciclo(app, google, datetime(2026, 12, 17, 11, 0, tzinfo=UTC), "publicacoes")
+
+    assert resultado.enviados == 1
+    assert [e["summary"] for e in google.eventos_ativos().values()] == [
+        "Publicação youtube: corte-maio"
+    ]
+
+
+def test_rf31_rota_exige_agenda_criada(app: FastAPI) -> None:
+    cliente = TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"})
+    resposta = cliente.post(
+        "/api/v1/calendario/sincronizar", json={"access_token": TOKEN_DO_GOOGLE}
+    )
+    assert resposta.status_code == 409
+
+
+def test_rf31_rota_sincroniza_e_nao_grava_o_token(
+    app: FastAPI, google: AgendaFalsaDoGoogle
+) -> None:
+    with _sessao(app) as session:
+        session.add(Setting(key="google_calendar_id", value=ID_DA_AGENDA))
+        session.commit()
+    _compromisso(app, "Pela rota", datetime(2026, 12, 17, 9, 0, tzinfo=UTC))
+    app.state.cliente_da_agenda = lambda _token, _calendario: google
+    cliente = TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"})
+
+    resposta = cliente.post(
+        "/api/v1/calendario/sincronizar", json={"access_token": TOKEN_DO_GOOGLE}
+    )
+
+    assert resposta.status_code == 200
+    corpo = resposta.json()
+    assert corpo["enviados"] == 1
+    assert corpo["agenda_ausente"] is False
+    with _sessao(app) as session:
+        gravados = " ".join(s.value for s in session.scalars(select(Setting)))
+    assert TOKEN_DO_GOOGLE not in gravados

@@ -23,6 +23,14 @@ class ErroDaAgenda(Exception):
     """Falha ao falar com o Google Agenda. A mensagem nunca traz o token."""
 
 
+class ErroHttpDaAgenda(ErroDaAgenda):
+    """Resposta HTTP de erro do Google Agenda; o código deixa o chamador decidir (404, 410...)."""
+
+    def __init__(self, status: int) -> None:
+        super().__init__(f"O Google Agenda respondeu HTTP {status}.")
+        self.status = status
+
+
 def http_json(
     metodo: str, url: str, cabecalhos: dict[str, str], corpo: dict[str, Any] | None
 ) -> dict[str, Any]:
@@ -34,9 +42,18 @@ def http_json(
     requisicao = urlrequest.Request(url, data=dados, headers=cabecalhos, method=metodo)
     try:
         with urlrequest.urlopen(requisicao, timeout=TIMEOUT_S) as resposta:
-            return json.loads(resposta.read())  # type: ignore[no-any-return]
-    except (urllib.error.URLError, OSError, ValueError) as erro:
+            bruto = resposta.read()
+    except urllib.error.HTTPError as erro:
+        raise ErroHttpDaAgenda(erro.code) from None
+    except (urllib.error.URLError, OSError) as erro:
         raise ErroDaAgenda(f"Falha ao falar com o Google Agenda: {type(erro).__name__}") from None
+    if not bruto:
+        # DELETE responde 204 sem corpo.
+        return {}
+    try:
+        return json.loads(bruto)  # type: ignore[no-any-return]
+    except ValueError:
+        raise ErroDaAgenda("O Google Agenda devolveu uma resposta inválida.") from None
 
 
 def criar_agenda(http: ChamadaHttp, token: str) -> str:

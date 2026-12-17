@@ -1,0 +1,14 @@
+{
+  "kind": "calendar#event",
+  "etag": "\"3100000000000004\"",
+  "id": "evento-do-app-2",
+  "status": "confirmed",
+  "summary": "Reunião com a equipe",
+  "location": "",
+  "description": "",
+  "start": { "dateTime": "2026-12-18T14:00:00+00:00", "timeZone": "UTC" },
+  "end": { "dateTime": "2026-12-18T15:00:00+00:00", "timeZone": "UTC" },
+  "extendedProperties": {
+    "private": { "youchannel_id": "compromisso:2" }
+  }
+}

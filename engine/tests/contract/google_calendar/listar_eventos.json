@@ -1,0 +1,43 @@
+{
+  "kind": "calendar#events",
+  "etag": "\"exemplo-lista\"",
+  "summary": "YouChannel",
+  "updated": "2026-12-17T12:05:00.000Z",
+  "timeZone": "America/Sao_Paulo",
+  "accessRole": "owner",
+  "nextSyncToken": "CPDAlvWDx70CEPDAlvWDx70CGAU=",
+  "items": [
+    {
+      "kind": "calendar#event",
+      "etag": "\"3100000000000001\"",
+      "id": "evento-do-app-1",
+      "status": "confirmed",
+      "created": "2026-12-17T11:00:00.000Z",
+      "updated": "2026-12-17T12:05:00.000Z",
+      "summary": "Publicação youtube: corte-maio",
+      "start": { "dateTime": "2026-12-20T10:00:00Z", "timeZone": "UTC" },
+      "end": { "dateTime": "2026-12-20T10:30:00Z", "timeZone": "UTC" },
+      "extendedProperties": {
+        "private": { "youchannel_id": "publicacao:1" }
+      }
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3100000000000002\"",
+      "id": "evento-criado-no-google",
+      "status": "confirmed",
+      "created": "2026-12-17T12:01:00.000Z",
+      "updated": "2026-12-17T12:02:00.000Z",
+      "summary": "Almoço criado no Google",
+      "start": { "dateTime": "2026-12-19T12:00:00-03:00" },
+      "end": { "dateTime": "2026-12-19T13:00:00-03:00" }
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3100000000000003\"",
+      "id": "evento-apagado",
+      "status": "cancelled",
+      "updated": "2026-12-17T12:04:00.000Z"
+    }
+  ]
+}

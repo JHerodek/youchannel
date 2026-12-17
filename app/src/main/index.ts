@@ -36,6 +36,7 @@ import { ContaYoutube } from './conta/contaYoutube'
 import { ContaInstagram } from './conta/contaInstagram'
 import { ContaTikTok } from './conta/contaTikTok'
 import { ContaAgenda } from './conta/contaAgenda'
+import { SincronizadorDaAgenda } from './conta/sincronizacaoAgenda'
 import {
   ativoModoDeTesteOAuth,
   fetchCanalFalso,
@@ -75,6 +76,7 @@ let motor: EngineHttp | undefined
 let cofre: Vault | undefined
 let contaYoutubeServico: ContaYoutube | undefined
 let contaAgendaServico: ContaAgenda | undefined
+let oauthAgendaServico: ReturnType<typeof oauthFalso> | GoogleOAuth | undefined
 let contaInstagramServico: ContaInstagram | undefined
 let contaTikTokServico: ContaTikTok | undefined
 
@@ -104,21 +106,25 @@ function contaYoutube(): ContaYoutube {
   return contaYoutubeServico
 }
 
+/** OAuth da agenda: o mesmo cliente Google do YouTube, com o escopo da agenda pedido à parte. */
+function oauthDaAgenda(): GoogleOAuth | ReturnType<typeof oauthFalso> {
+  if (!oauthAgendaServico) {
+    oauthAgendaServico = ativoModoDeTesteOAuth(process.env)
+      ? oauthFalso()
+      : new GoogleOAuth({
+          clientId: process.env['YOUCHANNEL_GOOGLE_CLIENT_ID'] ?? '',
+          vault: cofreDoApp(),
+          openExternal: (url) => shell.openExternal(url),
+          fetch: globalThis.fetch as unknown as FetchLike,
+        })
+  }
+  return oauthAgendaServico
+}
+
 /** Google Agenda (RF-31): mesmo OAuth do YouTube, com o escopo da agenda pedido à parte. */
 function contaAgenda(): ContaAgenda {
   if (!contaAgendaServico) {
-    const modoDeTeste = ativoModoDeTesteOAuth(process.env)
-    contaAgendaServico = new ContaAgenda({
-      oauth: modoDeTeste
-        ? oauthFalso()
-        : new GoogleOAuth({
-            clientId: process.env['YOUCHANNEL_GOOGLE_CLIENT_ID'] ?? '',
-            vault: cofreDoApp(),
-            openExternal: (url) => shell.openExternal(url),
-            fetch: globalThis.fetch as unknown as FetchLike,
-          }),
-      motor: motorPronto,
-    })
+    contaAgendaServico = new ContaAgenda({ oauth: oauthDaAgenda(), motor: motorPronto })
   }
   return contaAgendaServico
 }
@@ -368,6 +374,7 @@ void app.whenReady().then(() => {
   iniciarAtualizacao(logs)
   iniciarAvisosDePublicacoes(logs)
   iniciarLembretesDeCompromissos(logs)
+  iniciarSincronizacaoDaAgenda(logs)
 })
 
 // Avisa no Windows quando uma publicação é concluída, falha de vez ou atrasa (RF-16).
@@ -389,6 +396,17 @@ function iniciarLembretesDeCompromissos(logs: AppLog): void {
   })
   monitor.iniciar()
   app.on('will-quit', () => monitor.parar())
+}
+
+// Sincroniza a agenda a cada 5 minutos enquanto ela estiver conectada (RF-31, F6-1-T06).
+function iniciarSincronizacaoDaAgenda(logs: AppLog): void {
+  const sincronizador = new SincronizadorDaAgenda({
+    oauth: oauthDaAgenda(),
+    motor: motorPronto,
+    registrar: (mensagem) => logs.escrever('erro', mensagem),
+  })
+  sincronizador.iniciar()
+  app.on('will-quit', () => sincronizador.parar())
 }
 
 function mostrarLembrete(aviso: AvisoDeLembrete): void {

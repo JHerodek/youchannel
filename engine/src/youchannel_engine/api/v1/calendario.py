@@ -6,6 +6,7 @@ chamada e não é gravado (RN-08).
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
@@ -15,6 +16,7 @@ from sqlalchemy.orm import Session
 from youchannel_engine.api.v1.deps import SessionDep
 from youchannel_engine.db.models import Setting
 from youchannel_engine.publishers.google_calendar import NOME_DA_AGENDA, ErroDaAgenda
+from youchannel_engine.scheduler.calendar_sync.sync import MODO_TUDO, sincronizar
 
 router = APIRouter(prefix="/calendario", tags=["calendário"])
 
@@ -36,6 +38,14 @@ class SincronizacaoIn(BaseModel):
 
 class AgendaIn(BaseModel):
     access_token: str = Field(min_length=1, max_length=4096)
+
+
+class SincronizacaoAgendaOut(BaseModel):
+    enviados: int
+    recebidos: int
+    perguntas: list[str]
+    avisos: list[str]
+    agenda_ausente: bool
 
 
 def _saida(session: Session) -> AgendaOut:
@@ -75,3 +85,32 @@ def definir_sincronizacao(corpo: SincronizacaoIn, session: SessionDep) -> Agenda
         registro.value = corpo.mode
     session.commit()
     return _saida(session)
+
+
+@router.post("/sincronizar", response_model=SincronizacaoAgendaOut)
+def sincronizar_agenda(
+    corpo: AgendaIn, request: Request, session: SessionDep
+) -> SincronizacaoAgendaOut:
+    """Um ciclo de sincronização bidirecional (RF-31, RN-19). O app dispara a cada 5 minutos.
+
+    O token vem na chamada e não é gravado (RN-08). Agenda apagada no Google devolve
+    `agenda_ausente`: o app pergunta antes de recriar (decisão de F6-1-T06).
+    """
+    registro = session.get(Setting, CHAVE_DA_AGENDA)
+    if registro is None:
+        raise HTTPException(status_code=409, detail="A agenda ainda não foi criada.")
+    modo = session.get(Setting, CHAVE_DA_SINCRONIZACAO)
+    escolhido = modo.value if modo is not None else MODO_TUDO
+    remoto = request.app.state.cliente_da_agenda(corpo.access_token, registro.value)
+    try:
+        resultado = sincronizar(session, remoto, datetime.now(UTC), escolhido)
+    except ErroDaAgenda as erro:
+        session.rollback()
+        raise HTTPException(status_code=502, detail=str(erro)) from None
+    return SincronizacaoAgendaOut(
+        enviados=resultado.enviados,
+        recebidos=resultado.recebidos,
+        perguntas=resultado.perguntas,
+        avisos=resultado.avisos,
+        agenda_ausente=resultado.agenda_ausente,
+    )
