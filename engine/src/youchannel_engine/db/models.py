@@ -325,6 +325,27 @@ class Appointment(Base):
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
 
 
+class Comentario(Base):
+    """Comentário de vídeo do canal (RF-32, F6-2-T02). Sem dados do autor (RN-18): nada de nome,
+    ID de canal, foto ou link. Só texto, datas, curtidas e os IDs para ligar ao vídeo e ao pai."""
+
+    __tablename__ = "comentarios"
+    __table_args__ = (
+        UniqueConstraint("rede", "id_externo", name="uq_comentarios_rede_id_externo"),
+        Index("ix_comentarios_video", "rede", "id_video_externo"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    rede: Mapped[str] = mapped_column(String(32))
+    id_externo: Mapped[str] = mapped_column(String(255))
+    id_video_externo: Mapped[str] = mapped_column(String(255))
+    id_pai: Mapped[str | None] = mapped_column(String(255))
+    texto: Mapped[str] = mapped_column(Text)
+    publicado_em: Mapped[datetime] = mapped_column(UtcDateTime())
+    curtidas: Mapped[int] = mapped_column(Integer, default=0)
+    coletado_em: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
+
+
 class CalendarLink(Base):
     """Vínculo 1:1 entre um compromisso ou uma publicação e um evento do Google Agenda (RF-31).
 

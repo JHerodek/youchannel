@@ -1,0 +1,71 @@
+{
+  "kind": "youtube#commentThreadListResponse",
+  "etag": "\"etag-lista-r\"",
+  "pageInfo": {
+    "totalResults": 1,
+    "resultsPerPage": 100
+  },
+  "items": [
+    {
+      "kind": "youtube#commentThread",
+      "etag": "\"etag-thread-Ugx-novo-1\"",
+      "id": "Ugx-novo-1",
+      "snippet": {
+        "channelId": "UC-canal-de-teste",
+        "videoId": "vid01",
+        "topLevelComment": {
+          "kind": "youtube#comment",
+          "etag": "\"etag-Ugx-novo-1\"",
+          "id": "Ugx-novo-1",
+          "snippet": {
+            "channelId": "UC-canal-de-teste",
+            "videoId": "vid01",
+            "textDisplay": "Comentário novo 1",
+            "textOriginal": "Comentário novo 1",
+            "authorDisplayName": "Pessoa Exemplo 1",
+            "authorProfileImageUrl": "https://yt3.ggpht.com/exemplo",
+            "authorChannelUrl": "http://www.youtube.com/channel/UC-autora-1",
+            "authorChannelId": {
+              "value": "UC-autora-1"
+            },
+            "canRate": true,
+            "viewerRating": "none",
+            "likeCount": 2,
+            "publishedAt": "2026-12-16T10:59:00Z",
+            "updatedAt": "2026-12-16T10:59:00Z"
+          }
+        },
+        "canReply": true,
+        "totalReplyCount": 1,
+        "isPublic": true
+      },
+      "replies": {
+        "comments": [
+          {
+            "kind": "youtube#comment",
+            "etag": "\"etag-Ugx-resposta-1\"",
+            "id": "Ugx-resposta-1",
+            "snippet": {
+              "channelId": "UC-canal-de-teste",
+              "videoId": "vid01",
+              "textDisplay": "Resposta do canal",
+              "textOriginal": "Resposta do canal",
+              "authorDisplayName": "Pessoa Exemplo 40",
+              "authorProfileImageUrl": "https://yt3.ggpht.com/exemplo",
+              "authorChannelUrl": "http://www.youtube.com/channel/UC-autora-40",
+              "authorChannelId": {
+                "value": "UC-autora-40"
+              },
+              "canRate": true,
+              "viewerRating": "none",
+              "likeCount": 1,
+              "publishedAt": "2026-12-16T10:30:00Z",
+              "updatedAt": "2026-12-16T10:30:00Z",
+              "parentId": "Ugx-novo-1"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
