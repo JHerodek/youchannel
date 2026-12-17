@@ -1,0 +1,405 @@
+"""Ciclo de sincronização com a agenda "YouChannel" (RF-31, RN-19, F6-1-T06).
+
+Ordem: primeiro lê o que mudou no Google (incremental, com syncToken), depois envia o que
+mudou no app. Regras de RN-19:
+
+- só eventos com a propriedade `youchannel_id` da agenda "YouChannel" são lidos; evento novo
+  criado no Google vira compromisso;
+- conflito: prevalece a edição mais recente (instante remoto contra `updated_at` local);
+- compromisso apagado num lado é apagado no outro;
+- publicação: mudar o horário no Google reagenda se ela ainda não foi enviada; se já foi
+  enviada ou está em envio, o horário volta e a pessoa é avisada;
+- apagar o evento de publicação no Google não cancela a publicação: o evento é recriado e
+  entra uma pergunta "Cancelar a publicação?".
+
+`CalendarLink.synced_at` nulo quer dizer "pendente de envio".
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, time, timedelta
+from pathlib import Path
+from typing import Any, Protocol
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from youchannel_engine.db.models import Appointment, CalendarLink, Item, Publication, Setting
+from youchannel_engine.publishers.google_calendar import ErroDaAgenda, ErroHttpDaAgenda
+from youchannel_engine.scheduler.calendar_sync.api import SyncTokenExpirada
+
+CHAVE_SYNC_TOKEN = "google_calendar_sync_token"
+ESTADOS_REAGENDAVEIS = frozenset({"agendado", "atrasado", "aguardando_quota"})
+ESTADO_CANCELADO_COMPROMISSO = "cancelado"
+ESTADO_CANCELADO_PUBLICACAO = "cancelado"
+
+
+class ClienteRemoto(Protocol):
+    def listar(self, sync_token: str | None) -> tuple[list[dict[str, Any]], str]: ...
+
+    def inserir(self, corpo: dict[str, Any]) -> dict[str, Any]: ...
+
+    def atualizar(self, evento_id: str, corpo: dict[str, Any]) -> dict[str, Any]: ...
+
+    def apagar(self, evento_id: str) -> None: ...
+
+
+@dataclass
+class Resultado:
+    enviados: int = 0
+    recebidos: int = 0
+    perguntas: list[str] = field(default_factory=list)
+    avisos: list[str] = field(default_factory=list)
+    agenda_ausente: bool = False
+
+
+MODO_TUDO = "tudo"
+ESCOPOS_DO_MODO = {
+    "tudo": frozenset({"compromisso", "publicacao"}),
+    "compromissos": frozenset({"compromisso"}),
+    "publicacoes": frozenset({"publicacao"}),
+}
+
+
+def sincronizar(
+    session: Session,
+    remoto: ClienteRemoto,
+    agora: datetime,
+    modo: str = MODO_TUDO,
+) -> Resultado:
+    """Roda um ciclo completo. Falha de rede propaga `ErroDaAgenda` sem gravar o syncToken.
+
+    `modo` vem da escolha do usuário (RF-31): só os tipos do modo são lidos e enviados.
+    """
+    escopo = ESCOPOS_DO_MODO[modo]
+    resultado = Resultado()
+    try:
+        mudancas, novo_token = _listar(session, remoto)
+    except ErroHttpDaAgenda as erro:
+        if erro.status == 404:
+            # A agenda sumiu do Google: a pergunta de recriar fica com o usuário (F6-1-T06).
+            resultado.agenda_ausente = True
+            return resultado
+        raise
+    for evento in mudancas:
+        _aplicar_remoto(session, remoto, evento, agora, resultado, escopo)
+    _enviar_locais(session, remoto, agora, resultado, escopo)
+    _gravar_token(session, novo_token)
+    session.commit()
+    return resultado
+
+
+def _listar(session: Session, remoto: ClienteRemoto) -> tuple[list[dict[str, Any]], str]:
+    registro = session.get(Setting, CHAVE_SYNC_TOKEN)
+    token = registro.value if registro is not None else None
+    try:
+        return remoto.listar(token)
+    except SyncTokenExpirada:
+        return remoto.listar(None)
+
+
+def _gravar_token(session: Session, token: str) -> None:
+    registro = session.get(Setting, CHAVE_SYNC_TOKEN)
+    if registro is None:
+        session.add(Setting(key=CHAVE_SYNC_TOKEN, value=token))
+    else:
+        registro.value = token
+
+
+# --- Leitura do Google ---------------------------------------------------------------------
+
+
+def _aplicar_remoto(
+    session: Session,
+    remoto: ClienteRemoto,
+    evento: dict[str, Any],
+    agora: datetime,
+    resultado: Resultado,
+    escopo: frozenset[str],
+) -> None:
+    chave = _chave_do_app(evento)
+    if chave is None:
+        if "compromisso" in escopo and evento.get("status") != "cancelled":
+            _criar_compromisso_do_remoto(session, remoto, evento, agora, resultado)
+        return
+    tipo, ident = chave
+    if tipo not in escopo:
+        return
+    if tipo == "compromisso":
+        _remoto_do_compromisso(session, evento, ident, agora, resultado)
+    elif tipo == "publicacao":
+        _remoto_da_publicacao(session, evento, ident, agora, resultado)
+
+
+def _chave_do_app(evento: dict[str, Any]) -> tuple[str, int] | None:
+    propriedades = (evento.get("extendedProperties") or {}).get("private") or {}
+    bruto = propriedades.get("youchannel_id")
+    if not isinstance(bruto, str):
+        return None
+    tipo, _, ident = bruto.partition(":")
+    if tipo not in {"compromisso", "publicacao"} or not ident.isdigit():
+        return None
+    return tipo, int(ident)
+
+
+def _criar_compromisso_do_remoto(
+    session: Session,
+    remoto: ClienteRemoto,
+    evento: dict[str, Any],
+    agora: datetime,
+    resultado: Resultado,
+) -> None:
+    inicio, fim, dia_inteiro = _intervalo(evento)
+    instante = _instante(evento.get("updated")) or agora
+    compromisso = Appointment(
+        kind="outro",
+        title=str(evento.get("summary") or "(sem título)")[:200],
+        all_day=dia_inteiro,
+        starts_at=inicio,
+        ends_at=fim,
+        location=evento.get("location") or None,
+        notes=evento.get("description") or None,
+        state="ativo",
+        created_at=instante,
+        updated_at=instante,
+    )
+    session.add(compromisso)
+    session.flush()
+    # Marca o evento com o ID do app, para o próximo ciclo reconhecê-lo.
+    marcado = remoto.atualizar(str(evento["id"]), _corpo_compromisso(compromisso))
+    session.add(
+        CalendarLink(
+            appointment_id=compromisso.id,
+            google_event_id=str(evento["id"]),
+            remote_etag=marcado.get("etag") or evento.get("etag"),
+            synced_at=agora,
+        )
+    )
+    resultado.recebidos += 1
+
+
+def _remoto_do_compromisso(
+    session: Session,
+    evento: dict[str, Any],
+    ident: int,
+    agora: datetime,
+    resultado: Resultado,
+) -> None:
+    compromisso = session.get(Appointment, ident)
+    if compromisso is None:
+        return
+    link = _link_do_compromisso(session, ident)
+    if evento.get("status") == "cancelled":
+        if compromisso.state != ESTADO_CANCELADO_COMPROMISSO:
+            compromisso.state = ESTADO_CANCELADO_COMPROMISSO
+            compromisso.updated_at = agora
+            resultado.recebidos += 1
+        if link is not None:
+            session.delete(link)
+        return
+    if link is not None and evento.get("etag") == link.remote_etag:
+        return  # eco da nossa própria escrita: nada mudou no Google desde o último envio
+    instante_remoto = _instante(evento.get("updated"))
+    if instante_remoto is None or instante_remoto <= _utc(compromisso.updated_at):
+        return  # a edição local é mais recente: o envio do ciclo vence (RN-19)
+    inicio, fim, dia_inteiro = _intervalo(evento)
+    compromisso.title = str(evento.get("summary") or compromisso.title)[:200]
+    compromisso.all_day = dia_inteiro
+    compromisso.starts_at = inicio
+    compromisso.ends_at = fim
+    compromisso.location = evento.get("location") or None
+    compromisso.notes = evento.get("description") or None
+    compromisso.updated_at = instante_remoto
+    if link is not None:
+        link.remote_etag = evento.get("etag")
+        link.synced_at = agora
+    resultado.recebidos += 1
+
+
+def _remoto_da_publicacao(
+    session: Session,
+    evento: dict[str, Any],
+    ident: int,
+    agora: datetime,
+    resultado: Resultado,
+) -> None:
+    publicacao = session.get(Publication, ident)
+    if publicacao is None:
+        return
+    link = _link_da_publicacao(session, ident)
+    if evento.get("status") == "cancelled":
+        # Apagar o evento não cancela a publicação: sai o vínculo, o envio recria e pergunta.
+        if link is not None:
+            session.delete(link)
+        resultado.perguntas.append(f"Cancelar a publicação {ident}?")
+        return
+    if link is not None and evento.get("etag") == link.remote_etag:
+        return  # eco da nossa própria escrita
+    inicio, _fim, _dia = _intervalo(evento)
+    if publicacao.scheduled_for is None or _utc(publicacao.scheduled_for) == inicio:
+        return
+    if publicacao.state in ESTADOS_REAGENDAVEIS:
+        publicacao.scheduled_for = inicio
+        if link is not None:
+            link.remote_etag = evento.get("etag")
+            link.synced_at = agora
+        resultado.recebidos += 1
+        return
+    # Já enviada ou em envio: o horário volta e a pessoa é avisada (RN-19).
+    if link is not None:
+        link.synced_at = None
+    resultado.avisos.append(
+        f"O horário da publicação {ident} não mudou: ela já foi enviada ou está em envio."
+    )
+
+
+# --- Envio ao Google -----------------------------------------------------------------------
+
+
+def _enviar_locais(
+    session: Session,
+    remoto: ClienteRemoto,
+    agora: datetime,
+    resultado: Resultado,
+    escopo: frozenset[str],
+) -> None:
+    for compromisso in (
+        session.scalars(select(Appointment)).all() if "compromisso" in escopo else []
+    ):
+        link = _link_do_compromisso(session, compromisso.id)
+        if compromisso.state == ESTADO_CANCELADO_COMPROMISSO:
+            if link is not None:
+                _apagar(remoto, link.google_event_id)
+                session.delete(link)
+                resultado.enviados += 1
+            continue
+        corpo = _corpo_compromisso(compromisso)
+        if link is None:
+            evento = remoto.inserir(corpo)
+            session.add(
+                CalendarLink(
+                    appointment_id=compromisso.id,
+                    google_event_id=str(evento["id"]),
+                    remote_etag=evento.get("etag"),
+                    synced_at=agora,
+                )
+            )
+            resultado.enviados += 1
+        elif link.synced_at is None or _utc(compromisso.updated_at) > _utc(link.synced_at):
+            evento = remoto.atualizar(link.google_event_id, corpo)
+            link.remote_etag = evento.get("etag")
+            link.synced_at = agora
+            resultado.enviados += 1
+
+    for publicacao in session.scalars(select(Publication)).all() if "publicacao" in escopo else []:
+        link = _link_da_publicacao(session, publicacao.id)
+        if publicacao.state == ESTADO_CANCELADO_PUBLICACAO:
+            if link is not None:
+                _apagar(remoto, link.google_event_id)
+                session.delete(link)
+                resultado.enviados += 1
+            continue
+        if publicacao.scheduled_for is None:
+            continue
+        corpo = _corpo_publicacao(session, publicacao)
+        if link is None:
+            evento = remoto.inserir(corpo)
+            session.add(
+                CalendarLink(
+                    publication_id=publicacao.id,
+                    google_event_id=str(evento["id"]),
+                    remote_etag=evento.get("etag"),
+                    synced_at=agora,
+                )
+            )
+            resultado.enviados += 1
+        elif link.synced_at is None or _utc(publicacao.updated_at) > _utc(link.synced_at):
+            evento = remoto.atualizar(link.google_event_id, corpo)
+            link.remote_etag = evento.get("etag")
+            link.synced_at = agora
+            resultado.enviados += 1
+
+
+def _apagar(remoto: ClienteRemoto, evento_id: str) -> None:
+    try:
+        remoto.apagar(evento_id)
+    except ErroHttpDaAgenda as erro:
+        if erro.status not in {404, 410}:
+            raise
+
+
+def _corpo_compromisso(compromisso: Appointment) -> dict[str, Any]:
+    return {
+        "summary": compromisso.title,
+        "location": compromisso.location or "",
+        "description": compromisso.notes or "",
+        **_datas(compromisso.starts_at, compromisso.ends_at, compromisso.all_day),
+        "extendedProperties": {
+            "private": {"youchannel_id": f"compromisso:{compromisso.id}"},
+        },
+    }
+
+
+def _corpo_publicacao(session: Session, publicacao: Publication) -> dict[str, Any]:
+    item = session.get(Item, publicacao.item_id)
+    nome = Path(item.source_path).stem if item is not None else f"item {publicacao.item_id}"
+    inicio = _utc(publicacao.scheduled_for) if publicacao.scheduled_for is not None else None
+    assert inicio is not None
+    fim = inicio + timedelta(minutes=30)
+    return {
+        "summary": f"Publicação {publicacao.network}: {nome}",
+        "description": "Evento de publicação do YouChannel. Não edite aqui: mude o horário no app.",
+        **_datas(inicio, fim, False),
+        "extendedProperties": {
+            "private": {"youchannel_id": f"publicacao:{publicacao.id}"},
+        },
+    }
+
+
+# --- Datas ---------------------------------------------------------------------------------
+
+
+def _datas(inicio: datetime, fim: datetime, dia_inteiro: bool) -> dict[str, Any]:
+    if dia_inteiro:
+        return {
+            "start": {"date": _utc(inicio).date().isoformat()},
+            "end": {"date": _utc(fim).date().isoformat()},
+        }
+    return {
+        "start": {"dateTime": _utc(inicio).isoformat(), "timeZone": "UTC"},
+        "end": {"dateTime": _utc(fim).isoformat(), "timeZone": "UTC"},
+    }
+
+
+def _intervalo(evento: dict[str, Any]) -> tuple[datetime, datetime, bool]:
+    inicio_bruto = evento.get("start") or {}
+    fim_bruto = evento.get("end") or {}
+    if "date" in inicio_bruto:
+        inicio = datetime.combine(datetime.fromisoformat(inicio_bruto["date"]).date(), time(0), UTC)
+        fim = datetime.combine(datetime.fromisoformat(fim_bruto["date"]).date(), time(0), UTC)
+        return inicio, fim, True
+    inicio_com_hora = _instante(inicio_bruto.get("dateTime"))
+    fim_com_hora = _instante(fim_bruto.get("dateTime"))
+    if inicio_com_hora is None or fim_com_hora is None or fim_com_hora <= inicio_com_hora:
+        raise ErroDaAgenda("O Google devolveu um evento sem intervalo válido.")
+    inicio, fim = inicio_com_hora, fim_com_hora
+    return inicio, fim, False
+
+
+def _instante(texto: Any) -> datetime | None:
+    if not isinstance(texto, str) or texto == "":
+        return None
+    return datetime.fromisoformat(texto.replace("Z", "+00:00")).astimezone(UTC)
+
+
+def _utc(valor: datetime) -> datetime:
+    return valor.replace(tzinfo=UTC) if valor.tzinfo is None else valor.astimezone(UTC)
+
+
+def _link_do_compromisso(session: Session, compromisso_id: int) -> CalendarLink | None:
+    return session.scalar(select(CalendarLink).where(CalendarLink.appointment_id == compromisso_id))
+
+
+def _link_da_publicacao(session: Session, publicacao_id: int) -> CalendarLink | None:
+    return session.scalar(select(CalendarLink).where(CalendarLink.publication_id == publicacao_id))

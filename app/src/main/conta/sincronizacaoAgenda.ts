@@ -1,0 +1,70 @@
+// Ciclo de sincronização com a agenda "YouChannel" (RF-31, RN-19, F6-1-T06): a cada 5 minutos,
+// quando a agenda está conectada. O processo main pega o token no cofre e o passa ao motor a
+// cada chamada; o motor não o grava (RN-08). Sem tela de perguntas/avisos nesta tarefa.
+import type { AgendaGoogle } from '../../shared/ipc'
+import type { ResultadoDaSincronizacaoAgenda } from '../engine/http'
+
+export const INTERVALO_DA_SINCRONIZACAO_MS = 5 * 60 * 1000
+
+/** Parte do `GoogleOAuth` que o ciclo usa. */
+export interface OAuthDaSincronizacao {
+  getAccessToken(): Promise<string>
+}
+
+/** Parte do cliente do motor que o ciclo usa. */
+export interface MotorDaSincronizacao {
+  statusAgendaGoogle(): Promise<AgendaGoogle>
+  sincronizarAgendaGoogle(accessToken: string): Promise<ResultadoDaSincronizacaoAgenda>
+}
+
+export interface OpcoesDoSincronizador {
+  oauth: OAuthDaSincronizacao
+  motor: () => MotorDaSincronizacao
+  registrar: (mensagem: string) => void
+  intervaloMs?: number
+}
+
+export class SincronizadorDaAgenda {
+  private timer: ReturnType<typeof setInterval> | null = null
+  private emCurso = false
+
+  constructor(private readonly opcoes: OpcoesDoSincronizador) {}
+
+  /** Um ciclo. Devolve `null` quando não há o que sincronizar ou o ciclo anterior ainda roda. */
+  async ciclo(): Promise<ResultadoDaSincronizacaoAgenda | null> {
+    if (this.emCurso) return null
+    this.emCurso = true
+    try {
+      const motor = this.opcoes.motor()
+      const agenda = await motor.statusAgendaGoogle()
+      if (!agenda.connected) return null
+      const token = await this.opcoes.oauth.getAccessToken()
+      const resultado = await motor.sincronizarAgendaGoogle(token)
+      if (resultado.agendaAusente) {
+        // A agenda sumiu no Google: para até a pessoa responder se deve recriá-la.
+        this.parar()
+        this.opcoes.registrar('agenda "YouChannel" ausente no Google: sincronização pausada')
+      }
+      return resultado
+    } catch (erro) {
+      this.opcoes.registrar(`falha ao sincronizar a agenda: ${String(erro)}`)
+      return null
+    } finally {
+      this.emCurso = false
+    }
+  }
+
+  iniciar(): void {
+    if (this.timer !== null) return
+    this.timer = setInterval(
+      () => void this.ciclo(),
+      this.opcoes.intervaloMs ?? INTERVALO_DA_SINCRONIZACAO_MS,
+    )
+  }
+
+  parar(): void {
+    if (this.timer === null) return
+    clearInterval(this.timer)
+    this.timer = null
+  }
+}

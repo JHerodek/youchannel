@@ -106,6 +106,23 @@ interface LembreteJson {
   ends_at: string
 }
 
+/** Resultado de um ciclo da agenda (F6-1-T06). Perguntas e avisos ainda não têm tela. */
+export interface ResultadoDaSincronizacaoAgenda {
+  enviados: number
+  recebidos: number
+  perguntas: string[]
+  avisos: string[]
+  agendaAusente: boolean
+}
+
+interface ResultadoDaSincronizacaoJson {
+  enviados: number
+  recebidos: number
+  perguntas: string[]
+  avisos: string[]
+  agenda_ausente: boolean
+}
+
 interface AgendaJson {
   connected: boolean
   calendar_id: string | null
@@ -254,6 +271,20 @@ export class EngineHttp {
         access_token: accessToken,
       })) as AgendaJson,
     )
+  }
+
+  /** Um ciclo de sincronização (RF-31). O token vai só nesta chamada (RN-08). */
+  async sincronizarAgendaGoogle(accessToken: string): Promise<ResultadoDaSincronizacaoAgenda> {
+    const dado = (await this.pedir('POST', '/api/v1/calendario/sincronizar', {
+      access_token: accessToken,
+    })) as ResultadoDaSincronizacaoJson
+    return {
+      enviados: dado.enviados,
+      recebidos: dado.recebidos,
+      perguntas: dado.perguntas,
+      avisos: dado.avisos,
+      agendaAusente: dado.agenda_ausente,
+    }
   }
 
   async definirSincronizacaoAgenda(modo: ModoDeSincronizacao): Promise<AgendaGoogle> {
