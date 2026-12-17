@@ -404,6 +404,10 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 | 2026-12-17 | F6-1-T06 | Quando o app dispara o ciclo da agenda e como passa o token ao motor? | Main dispara a cada 5 min e envia o token em cada chamada; o motor não grava token (Recomendado, escolha do usuário; RN-08) |
 | 2026-12-17 | F6-1-T06 | Se a agenda "YouChannel" sumir no Google, recriar sozinho? | Perguntar antes de recriar (Recomendado, escolha do usuário). O ciclo para e marca `agenda_ausente`; a recriação depende da resposta, com tela ainda pendente |
 | 2026-12-17 | F6-2-T04 | Incluir as rotas do motor (análise por período e "Analisar agora") em T04? | Incluir rotas do motor em T04 (Recomendado, escolha do usuário); o job de análise roda na fila |
+| 2026-12-17 | F2-2-T03 | Onde rodar a medição da transcrição? | Workflow novo só manual, `medicao.yml` em `windows-latest` (Recomendado, escolha do usuário) |
+| 2026-12-17 | F2-2-T03 | Como gerar o vídeo sintético de fala sem mídia no repositório? | Fala pelo TTS do Windows (System.Speech) no runner (Recomendado, escolha do usuário) |
+| 2026-12-17 | F2-2-T03 | Qual hardware de referência para RNF-04? | `windows-latest` do GitHub (Recomendado, escolha do usuário); a EF não define hardware mínimo com números |
+| 2026-12-17 | F2-2-T03 | A medição falhou: `av` 19.x removeu `metadata_errors`, usado pelo faster-whisper 1.2.1. Como corrigir? | Limitar `av>=11,<19` no engine e atualizar o lock; o teste no Linux passou com PyAV 18.1.1 (Recomendado, escolha do usuário) |
 
 ## 13. Estratégia de testes
 - **Unidade:** pytest (engine) e Vitest (app), cobertura mínima 80% em cada parte, exigida no `make test` e no CI.
