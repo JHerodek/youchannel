@@ -42,6 +42,7 @@ def test_rf31_cria_agenda_uma_vez(app: FastAPI) -> None:
         "connected": False,
         "calendar_id": None,
         "name": "YouChannel",
+        "sync": "tudo",
     }
     criada = cliente.post("/api/v1/calendario/agenda", json={"access_token": TOKEN_DO_GOOGLE})
     assert criada.status_code == 201

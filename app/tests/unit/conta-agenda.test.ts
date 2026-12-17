@@ -11,6 +11,7 @@ describe('ContaAgenda (RF-31)', () => {
       connected: true,
       calendarId: 'agenda@group.calendar.google.com',
       name: 'YouChannel',
+      sync: 'tudo' as const,
     }))
     const conta = new ContaAgenda({
       oauth: { connect, getAccessToken: async () => TOKEN },
@@ -33,13 +34,14 @@ describe('ContaAgenda (RF-31)', () => {
           connected: true,
           calendarId: 'agenda',
           name: 'YouChannel',
+          sync: 'tudo' as const,
         }),
       }),
     })
 
     const resultado = await conta.conectar()
 
-    expect(Object.keys(resultado).sort()).toEqual(['calendarId', 'connected', 'name'])
+    expect(Object.keys(resultado).sort()).toEqual(['calendarId', 'connected', 'name', 'sync'])
     expect(JSON.stringify(resultado)).not.toContain(TOKEN)
   })
 })

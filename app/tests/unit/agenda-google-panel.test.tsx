@@ -19,15 +19,20 @@ describe('AgendaGooglePanel (RF-31)', () => {
   })
 
   it('rf31_mostra_o_botao_quando_a_agenda_nao_esta_conectada', async () => {
-    instalarApi({ connected: false, calendarId: null, name: 'YouChannel' })
+    instalarApi({ connected: false, calendarId: null, name: 'YouChannel', sync: 'tudo' })
     render(<AgendaGooglePanel />)
     expect(!!(await screen.findByRole('button', { name: TEXTOS.agendaGoogle.conectar }))).toBe(true)
   })
 
   it('rf31_conectar_mostra_a_agenda_criada', async () => {
-    const conectada = { connected: true, calendarId: 'agenda', name: 'YouChannel' }
+    const conectada: AgendaGoogle = {
+      connected: true,
+      calendarId: 'agenda',
+      name: 'YouChannel',
+      sync: 'tudo',
+    }
     instalarApi(
-      { connected: false, calendarId: null, name: 'YouChannel' },
+      { connected: false, calendarId: null, name: 'YouChannel', sync: 'tudo' },
       vi.fn(async () => conectada),
     )
     render(<AgendaGooglePanel />)
@@ -39,7 +44,7 @@ describe('AgendaGooglePanel (RF-31)', () => {
 
   it('rf31_falha_ao_conectar_mostra_erro_sem_travar_o_botao', async () => {
     instalarApi(
-      { connected: false, calendarId: null, name: 'YouChannel' },
+      { connected: false, calendarId: null, name: 'YouChannel', sync: 'tudo' },
       vi.fn(async () => {
         throw new Error('falhou')
       }),
