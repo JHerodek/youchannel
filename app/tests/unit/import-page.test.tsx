@@ -38,6 +38,16 @@ function instalar(overrides: Partial<YouChannelApi> = {}) {
     criarCompromisso: vi.fn(),
     cancelarCompromisso: vi.fn(),
     lembretesVencidos: vi.fn().mockResolvedValue({ items: [] }),
+    statusAgendaGoogle: vi.fn(async () => ({
+      connected: false,
+      calendarId: null,
+      name: 'YouChannel',
+    })),
+    conectarAgendaGoogle: vi.fn(async () => ({
+      connected: true,
+      calendarId: 'agenda',
+      name: 'YouChannel',
+    })),
     acaoNoJob: vi.fn(),
     ...overrides,
   } as unknown as YouChannelApi

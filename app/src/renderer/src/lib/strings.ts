@@ -270,6 +270,12 @@ export const TEXTOS = {
     motivo: (slot: number, canal: number, amostras: number) =>
       `Média de ${slot} visualizações contra ${canal} do canal, em ${amostras} publicações.`,
   },
+  agendaGoogle: {
+    titulo: 'Google Agenda',
+    conectar: 'Conectar Google Agenda',
+    conectada: (nome: string) => `Conectado. Agenda "${nome}" pronta.`,
+    erroConectar: 'Não foi possível conectar o Google Agenda. Tente de novo.',
+  },
   compromissos: {
     titulo: 'Compromissos',
     tipo: 'Tipo',

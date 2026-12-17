@@ -38,6 +38,8 @@ export const IPC_CHANNELS = {
   criarCompromisso: 'appointments:create',
   cancelarCompromisso: 'appointments:cancel',
   lembretesVencidos: 'appointments:due-reminders',
+  statusAgendaGoogle: 'calendar:status',
+  conectarAgendaGoogle: 'calendar:connect',
   listarSugestoesPico: 'peaks:suggestions:list',
   decidirSugestaoPico: 'peaks:suggestions:decide',
   coletarMetricas: 'metrics:collect',
@@ -199,6 +201,13 @@ export interface ListaDeSugestoesPico {
 }
 
 /** Tipos de compromisso da EF (RF-30). */
+/** Estado da agenda "YouChannel" no Google Agenda (RF-31). O token nunca sai do main. */
+export interface AgendaGoogle {
+  connected: boolean
+  calendarId: string | null
+  name: string
+}
+
 export const TIPOS_DE_COMPROMISSO = ['gravacao', 'reuniao', 'parceria', 'prazo', 'outro'] as const
 export type TipoDeCompromisso = (typeof TIPOS_DE_COMPROMISSO)[number]
 
@@ -305,6 +314,8 @@ export interface YouChannelApi {
   buscarJob: (jobId: number) => Promise<JobResumo>
   listarJobs: () => Promise<ListaDeJobs>
   listarMetricas: () => Promise<ListaDeMetricas>
+  statusAgendaGoogle: () => Promise<AgendaGoogle>
+  conectarAgendaGoogle: () => Promise<AgendaGoogle>
   listarCompromissos: () => Promise<ListaDeCompromissos>
   criarCompromisso: (novo: NovoCompromisso) => Promise<Compromisso>
   cancelarCompromisso: (compromissoId: number) => Promise<Compromisso>

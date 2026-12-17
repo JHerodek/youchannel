@@ -9,6 +9,7 @@ import { QueuePage } from './features/queue/QueuePage'
 import { ReviewPage } from './features/review/ReviewPage'
 import { SettingsPage } from './features/settings/SettingsPage'
 import { ContasPanel } from './features/accounts/ContasPanel'
+import { AgendaGooglePanel } from './features/accounts/AgendaGooglePanel'
 import { CalendarioPage } from './features/calendar/CalendarioPage'
 import { MetricsPage } from './features/metrics/MetricsPage'
 import { SugestoesDePicoPanel } from './features/settings/SugestoesDePicoPanel'
@@ -88,6 +89,7 @@ export function App() {
       <CalendarioPage />
       <MetricsPage />
       <ContasPanel />
+      <AgendaGooglePanel />
       <SettingsPage />
       <SugestoesDePicoPanel />
     </main>

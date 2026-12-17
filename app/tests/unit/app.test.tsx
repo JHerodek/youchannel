@@ -61,6 +61,16 @@ function instalarApi(overrides: Partial<YouChannelApi> = {}): {
     criarCompromisso: vi.fn(),
     cancelarCompromisso: vi.fn(),
     lembretesVencidos: vi.fn().mockResolvedValue({ items: [] }),
+    statusAgendaGoogle: vi.fn(async () => ({
+      connected: false,
+      calendarId: null,
+      name: 'YouChannel',
+    })),
+    conectarAgendaGoogle: vi.fn(async () => ({
+      connected: true,
+      calendarId: 'agenda',
+      name: 'YouChannel',
+    })),
     acaoNoJob: vi.fn(),
     onEngineStatusChanged: vi.fn((novo) => {
       listener = novo
@@ -183,6 +193,16 @@ describe('RNF-03: caminhos de falha e desmontagem da tela do motor', () => {
       criarCompromisso: vi.fn(),
       cancelarCompromisso: vi.fn(),
       lembretesVencidos: vi.fn().mockResolvedValue({ items: [] }),
+      statusAgendaGoogle: vi.fn(async () => ({
+        connected: false,
+        calendarId: null,
+        name: 'YouChannel',
+      })),
+      conectarAgendaGoogle: vi.fn(async () => ({
+        connected: true,
+        calendarId: 'agenda',
+        name: 'YouChannel',
+      })),
       acaoNoJob: vi.fn(),
       getEngineStatus: vi.fn(
         () =>

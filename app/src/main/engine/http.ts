@@ -21,6 +21,7 @@ import type {
   VideoResumo,
   ColetaDeMetricas,
   ListaDeSugestoesPico,
+  AgendaGoogle,
   Compromisso,
   ListaDeCompromissos,
   ListaDeLembretes,
@@ -102,6 +103,16 @@ interface LembreteJson {
   title: string
   starts_at: string
   ends_at: string
+}
+
+interface AgendaJson {
+  connected: boolean
+  calendar_id: string | null
+  name: string
+}
+
+function paraAgenda(dado: AgendaJson): AgendaGoogle {
+  return { connected: dado.connected, calendarId: dado.calendar_id, name: dado.name }
 }
 
 function paraCompromisso(dado: CompromissoJson): Compromisso {
@@ -223,6 +234,19 @@ export class EngineHttp {
       `/api/v1/appointments/${compromissoId}/cancelar`,
     )) as CompromissoJson
     return paraCompromisso(dado)
+  }
+
+  async statusAgendaGoogle(): Promise<AgendaGoogle> {
+    return paraAgenda((await this.pedir('GET', '/api/v1/calendario')) as AgendaJson)
+  }
+
+  /** O token vai só nesta chamada: o motor não o grava (RN-08). */
+  async criarAgendaGoogle(accessToken: string): Promise<AgendaGoogle> {
+    return paraAgenda(
+      (await this.pedir('POST', '/api/v1/calendario/agenda', {
+        access_token: accessToken,
+      })) as AgendaJson,
+    )
   }
 
   async lembretesVencidos(): Promise<ListaDeLembretes> {

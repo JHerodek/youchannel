@@ -1,3 +1,4 @@
+import type { AgendaGoogle } from '../shared/ipc'
 import {
   type AppVersionResult,
   type ConfiguracoesDoUsuario,
@@ -118,6 +119,17 @@ export function registerAppointmentHandlers(ipc: IpcMainLike, handlers: Appointm
     handlers.cancelar(validaIdDoCompromisso(args)),
   )
   handleWithoutArguments(ipc, IPC_CHANNELS.lembretesVencidos, () => handlers.lembretes())
+}
+
+export interface AgendaHandlers {
+  status: () => Promise<AgendaGoogle>
+  conectar: () => Promise<AgendaGoogle>
+}
+
+/** Canais do Google Agenda (RF-31): sem argumentos; o token nunca volta ao renderer. */
+export function registerAgendaHandlers(ipc: IpcMainLike, handlers: AgendaHandlers): void {
+  handleWithoutArguments(ipc, IPC_CHANNELS.statusAgendaGoogle, () => handlers.status())
+  handleWithoutArguments(ipc, IPC_CHANNELS.conectarAgendaGoogle, () => handlers.conectar())
 }
 
 export interface PeakSuggestionHandlers {

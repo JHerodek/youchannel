@@ -13,6 +13,8 @@ export const GOOGLE_ENDPOINTS = {
 } as const
 
 export const YOUTUBE_UPLOAD_SCOPE = 'https://www.googleapis.com/auth/youtube.upload'
+/** Agenda própria do app no Google Agenda (RF-31): só eventos criados pelo YouChannel. */
+export const CALENDAR_APP_CREATED_SCOPE = 'https://www.googleapis.com/auth/calendar.app.created'
 export const VAULT_KEY_GOOGLE = 'oauth.google'
 const MARGEM_RENOVACAO_MS = 60_000
 const TEMPO_MAXIMO_CONSENTIMENTO_MS = 5 * 60_000
@@ -69,7 +71,8 @@ export class GoogleOAuth {
     return tokens ? { connected: true, scope: tokens.scope } : { connected: false }
   }
 
-  async connect(): Promise<ContaGoogle> {
+  /** `escopos` pede escopos adicionais; `include_granted_scopes` mantém os já concedidos (RF-31). */
+  async connect(escopos?: string[]): Promise<ContaGoogle> {
     const { verifier, challenge } = criarPkce()
     const state = criarState()
     const servidor = createServer()
@@ -86,7 +89,8 @@ export class GoogleOAuth {
         client_id: this.deps.clientId,
         redirect_uri: redirectUri,
         response_type: 'code',
-        scope: (this.deps.scopes ?? [YOUTUBE_UPLOAD_SCOPE]).join(' '),
+        scope: (escopos ?? this.deps.scopes ?? [YOUTUBE_UPLOAD_SCOPE]).join(' '),
+        include_granted_scopes: 'true',
         code_challenge: challenge,
         code_challenge_method: 'S256',
         state,
