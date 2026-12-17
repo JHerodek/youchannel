@@ -32,7 +32,8 @@ def _load_faster_whisper(path: str) -> Any:
     from faster_whisper import WhisperModel
 
     # device="auto" usa a GPU NVIDIA se houver; local_files_only impede qualquer download.
-    return WhisperModel(path, device="auto", compute_type="default", local_files_only=True)
+    # int8: 0,899x a duração na CPU do runner, contra 1,538x no padrão (RNF-04, F2-2-T03).
+    return WhisperModel(path, device="auto", compute_type="int8", local_files_only=True)
 
 
 def make_whisper_transcriber(

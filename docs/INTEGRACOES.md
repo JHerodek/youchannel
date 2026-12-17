@@ -487,6 +487,18 @@ Medição com faster-whisper `small` em CPU, no runner `windows-latest` do GitHu
 | Palavras transcritas | 365 |
 | Meta RNF-04 | ≤ 1× a duração |
 
-**Resultado: meta não atingida** (1,538× no segundo passe). Pelo aceite da F2-2-T03, a tarefa para e pede `/especificar mudanca`. O pré-requisito de dependências (PyAV `<19`) está no PR #95.
+**Resultado com o padrão (`compute_type=default`): meta não atingida**, 1,538× no segundo passe.
+
+Repetição com `compute_type=int8` (mesmo modelo, mesma CPU): [run 50049619826](https://github.com/JHerodek/youchannel/actions/runs/50049619826).
+
+| Item | int8 |
+|---|---|
+| Primeiro passe | 0,886× |
+| Segundo passe (base da meta) | 133,58 s, **0,899×** |
+| Palavras transcritas | 377 (padrão: 365) |
+
+Decisão do usuário (F2-2-T03): adotar `int8` na produção (`pipeline/transcribe/whisper.py`), com teste de regressão. Meta cumprida nessa configuração. Pendência: a qualidade do `int8` (WER) não foi medida; a contagem de palavras é só um indício.
+
+O pré-requisito de dependências (PyAV `<19`) está no PR #95.
 
 Limites da medição: o áudio é WAV de fala gerada, não um MP4 com vídeo (o adaptador recebe o caminho e o faster-whisper decodifica o áudio); o runner não é o hardware do usuário final.
