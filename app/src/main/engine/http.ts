@@ -30,6 +30,8 @@ import type {
   TipoDeCompromisso,
   SugestaoDePico,
   ListaDeMetricas,
+  AnaliseAceita,
+  AnaliseDeComentarios,
 } from '../../shared/ipc'
 
 /** Verbo da rota do motor para cada ação da fila (`/api/v1/jobs/{id}/{verbo}`). */
@@ -121,6 +123,38 @@ interface ResultadoDaSincronizacaoJson {
   perguntas: string[]
   avisos: string[]
   agenda_ausente: boolean
+}
+
+interface AnaliseDeComentariosJson {
+  inicio: string | null
+  fim: string | null
+  categorias: Record<string, number>
+  temas: { tema: string; mencoes: number; exemplos: string[] }[]
+  videos: {
+    video_id: string
+    categorias: Record<string, number>
+    exemplos: Record<string, string[]>
+  }[]
+  ultima_coleta: string | null
+  ultima_analise: string | null
+  analise_semanal: boolean
+}
+
+function paraAnaliseDeComentarios(dado: AnaliseDeComentariosJson): AnaliseDeComentarios {
+  return {
+    inicio: dado.inicio,
+    fim: dado.fim,
+    categorias: dado.categorias,
+    temas: dado.temas.map((t) => ({ tema: t.tema, mencoes: t.mencoes, exemplos: t.exemplos })),
+    videos: dado.videos.map((v) => ({
+      videoId: v.video_id,
+      categorias: v.categorias,
+      exemplos: v.exemplos,
+    })),
+    ultimaColeta: dado.ultima_coleta,
+    ultimaAnalise: dado.ultima_analise,
+    analiseSemanal: dado.analise_semanal,
+  }
 }
 
 interface AgendaJson {
@@ -285,6 +319,28 @@ export class EngineHttp {
       avisos: dado.avisos,
       agendaAusente: dado.agenda_ausente,
     }
+  }
+
+  /** Aba Comentários (RF-34): análise do canal e por vídeo, no período escolhido. */
+  async lerAnaliseComentarios(
+    inicio: string | null,
+    fim: string | null,
+  ): Promise<AnaliseDeComentarios> {
+    const parametros = new URLSearchParams()
+    if (inicio) parametros.set('inicio', inicio)
+    if (fim) parametros.set('fim', fim)
+    const consulta = parametros.toString()
+    const dado = (await this.pedir(
+      'GET',
+      `/api/v1/comentarios/analise${consulta ? `?${consulta}` : ''}`,
+    )) as AnaliseDeComentariosJson
+    return paraAnaliseDeComentarios(dado)
+  }
+
+  /** "Analisar agora": só enfileira; o LLM roda no job, e só com comentários novos. */
+  async analisarComentarios(): Promise<AnaliseAceita> {
+    const dado = (await this.pedir('POST', '/api/v1/comentarios/analisar')) as { job_id: number }
+    return { jobId: dado.job_id }
   }
 
   async definirSincronizacaoAgenda(modo: ModoDeSincronizacao): Promise<AgendaGoogle> {

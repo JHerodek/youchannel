@@ -113,6 +113,7 @@ def test_sem_modo_de_teste_a_cadeia_segue_ate_os_metadados(engine: Engine, tmp_p
         "gerar_thumbnails",
         "metadados",
         "baixar_modelo",
+        "analisar_comentarios",
     }
 
 
@@ -129,6 +130,7 @@ def test_modo_de_teste_registra_metadados(engine: Engine, tmp_path: Path) -> Non
         "baixar_modelo",
         "publicar",
         "coletar_metricas",
+        "analisar_comentarios",
     }
 
 

@@ -44,6 +44,8 @@ export const IPC_CHANNELS = {
   listarSugestoesPico: 'peaks:suggestions:list',
   decidirSugestaoPico: 'peaks:suggestions:decide',
   coletarMetricas: 'metrics:collect',
+  lerAnaliseComentarios: 'comments:analysis:get',
+  analisarComentarios: 'comments:analyze',
 } as const
 
 /** Item da biblioteca, como a tela Revisão o lista (RF-05). */
@@ -310,6 +312,48 @@ export interface DetalheDaPublicacao extends PublicacaoResumo {
 }
 
 // API exposta ao renderer pelo preload (contextBridge). Nada de Node aqui.
+/** Tema do canal (RF-33): menções contadas no app e até 3 comentários de exemplo. */
+export interface TemaDeComentarios {
+  tema: string
+  mencoes: number
+  exemplos: string[]
+}
+
+/** Um vídeo na aba Comentários (RF-34): contagens por tipo e até 3 exemplos por tipo. */
+export interface VideoDeComentarios {
+  videoId: string
+  categorias: Record<string, number>
+  exemplos: Record<string, string[]>
+}
+
+export interface AnaliseDeComentarios {
+  inicio: string | null
+  fim: string | null
+  categorias: Record<string, number>
+  temas: TemaDeComentarios[]
+  videos: VideoDeComentarios[]
+  ultimaColeta: string | null
+  ultimaAnalise: string | null
+  analiseSemanal: boolean
+}
+
+export interface AnaliseAceita {
+  jobId: number
+}
+
+/** Valida o período da aba Comentários: duas datas `AAAA-MM-DD` ou `null`. */
+export function validaPeriodoDeComentarios(args: readonly unknown[]): {
+  inicio: string | null
+  fim: string | null
+} {
+  if (args.length !== 2) throw new Error('comments:analysis:get espera início e fim')
+  const [inicio, fim] = args
+  const valido = (valor: unknown): valor is string | null =>
+    valor === null || (typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(valor))
+  if (!valido(inicio) || !valido(fim)) throw new Error('período de comentários inválido')
+  return { inicio, fim }
+}
+
 export interface YouChannelApi {
   getVersion: () => Promise<AppVersionResult>
   getEngineStatus: () => Promise<EngineStatus>
@@ -330,6 +374,11 @@ export interface YouChannelApi {
   listarSugestoesPico: () => Promise<ListaDeSugestoesPico>
   decidirSugestaoPico: (id: number, aceitar: boolean) => Promise<SugestaoDePico>
   coletarMetricas: () => Promise<ColetaDeMetricas>
+  lerAnaliseComentarios: (
+    inicio: string | null,
+    fim: string | null,
+  ) => Promise<AnaliseDeComentarios>
+  analisarComentarios: () => Promise<AnaliseAceita>
   acaoNoJob: (jobId: number, acao: AcaoDaFila) => Promise<JobResumo>
   listarVideos: () => Promise<ListaDeVideos>
   lerRevisao: (videoId: number) => Promise<RevisaoDoVideo>
