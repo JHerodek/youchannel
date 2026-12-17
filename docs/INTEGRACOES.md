@@ -474,3 +474,19 @@ Conferido em 2026-12-17 nas páginas da documentação oficial da Meta (Instagra
 - Limite: "Calls within 24 hours = 4800 * Number of Impressions", código 80002 para rate limit de Instagram. Não há número fixo para leitura de comentários. Fonte: https://developers.facebook.com/docs/graph-api/overview/rate-limiting
 
 **Decisão de F6-2-T02b (pergunta EF-Q42, 2026-12-17):** seguir sem os pontos em aberto. Listagem por `/<IG_USER_ID>/media` filtrando `VIDEO`; paginação de `/comments` segue `paging.next` se vier (não confirmado); `like_count` pedido no campo e lido se vier.
+
+## Medição da transcrição (F2-2-T03, RNF-04)
+
+Medição com faster-whisper `small` em CPU, no runner `windows-latest` do GitHub, com fala sintética gerada pelo TTS do Windows. Execução manual do workflow `medicao.yml` na `main`: [run 50046498698](https://github.com/JHerodek/youchannel/actions/runs/50046498698).
+
+| Item | Valor |
+|---|---|
+| Duração do áudio | 148,65 s |
+| Primeiro passe (inclui carregar o modelo) | 210,29 s, 1,415× |
+| Segundo passe (modelo carregado; base da meta) | 228,67 s, 1,538× |
+| Palavras transcritas | 365 |
+| Meta RNF-04 | ≤ 1× a duração |
+
+**Resultado: meta não atingida** (1,538× no segundo passe). Pelo aceite da F2-2-T03, a tarefa para e pede `/especificar mudanca`. O pré-requisito de dependências (PyAV `<19`) está no PR #95.
+
+Limites da medição: o áudio é WAV de fala gerada, não um MP4 com vídeo (o adaptador recebe o caminho e o faster-whisper decodifica o áudio); o runner não é o hardware do usuário final.
