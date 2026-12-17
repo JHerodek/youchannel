@@ -1,7 +1,10 @@
 import {
   type AgendaGoogle,
   type ModoDeSincronizacao,
+  type AnaliseAceita,
+  type AnaliseDeComentarios,
   validaModoDeSincronizacao,
+  validaPeriodoDeComentarios,
 } from '../shared/ipc'
 import {
   type AppVersionResult,
@@ -104,6 +107,20 @@ export interface MetricsHandlers {
 export function registerMetricsHandlers(ipc: IpcMainLike, handlers: MetricsHandlers): void {
   handleWithoutArguments(ipc, IPC_CHANNELS.listarMetricas, () => handlers.listar())
   handleWithoutArguments(ipc, IPC_CHANNELS.coletarMetricas, () => handlers.coletar())
+}
+
+/** Canais da aba Comentários (RF-34): ler a análise por período e pedir uma nova. */
+export interface CommentsHandlers {
+  ler: (inicio: string | null, fim: string | null) => Promise<AnaliseDeComentarios>
+  analisar: () => Promise<AnaliseAceita>
+}
+
+export function registerCommentsHandlers(ipc: IpcMainLike, handlers: CommentsHandlers): void {
+  ipc.handle(IPC_CHANNELS.lerAnaliseComentarios, (_event, ...args) => {
+    const { inicio, fim } = validaPeriodoDeComentarios(args)
+    return handlers.ler(inicio, fim)
+  })
+  handleWithoutArguments(ipc, IPC_CHANNELS.analisarComentarios, () => handlers.analisar())
 }
 
 export interface AppointmentHandlers {

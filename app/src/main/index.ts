@@ -27,6 +27,7 @@ import {
   registerLogsHandlers,
   registerAgendaHandlers,
   registerAppointmentHandlers,
+  registerCommentsHandlers,
   registerMetricsHandlers,
   registerPeakSuggestionHandlers,
   registerPublicationHandlers,
@@ -309,6 +310,10 @@ void app.whenReady().then(() => {
   registerPeakSuggestionHandlers(ipcMain, {
     listar: () => motorPronto().listarSugestoesPico(),
     decidir: (id, aceitar) => motorPronto().decidirSugestaoPico(id, aceitar),
+  })
+  registerCommentsHandlers(ipcMain, {
+    ler: (inicio, fim) => motorPronto().lerAnaliseComentarios(inicio, fim),
+    analisar: () => motorPronto().analisarComentarios(),
   })
   registerMetricsHandlers(ipcMain, {
     listar: () => motorPronto().listarMetricas(),

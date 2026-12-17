@@ -2,6 +2,37 @@
 const DIAS_DA_SEMANA = ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo']
 
 export const TEXTOS = {
+  comentarios: {
+    titulo: 'Comentários',
+    inicio: 'Início',
+    fim: 'Fim',
+    aplicar: 'Aplicar período',
+    analisar: 'Analisar agora',
+    analiseEnfileirada: 'Análise enfileirada. Os resultados aparecem quando o motor terminar.',
+    erroLista: 'Não foi possível carregar os comentários.',
+    erroAnalise: 'Não foi possível pedir a análise.',
+    erroPeriodo: 'A data inicial não pode ser depois da final.',
+    vazio:
+      'Ainda não há comentários coletados. Eles chegam pela coleta automática das redes conectadas.',
+    temas: 'Temas sugeridos',
+    semTemas: 'Nenhum tema identificado ainda.',
+    mencoes: (n: number) => `${n} menções`,
+    categorias: 'Tipos de comentário',
+    porVideo: 'Por vídeo',
+    semVideos: 'Nenhum vídeo com comentários no período.',
+    ultimaColeta: (data: string) => `Última coleta: ${data}`,
+    ultimaAnalise: (data: string) => `Última análise: ${data}`,
+    semColeta: 'Nenhuma coleta feita ainda.',
+    semAnalise: 'Nenhuma análise feita ainda.',
+    rotulos: {
+      critica: 'Críticas',
+      sugestao: 'Sugestões',
+      pedido_de_tema: 'Pedidos de tema',
+      pergunta: 'Perguntas',
+      elogio: 'Elogios',
+      outro: 'Outros',
+    } as Record<string, string>,
+  },
   titulo: 'YouChannel',
   versao: (versao: string): string => `Versão ${versao}`,
   erroVersao: 'Não foi possível ler a versão do app.',

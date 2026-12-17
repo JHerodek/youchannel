@@ -11,6 +11,7 @@ import { SettingsPage } from './features/settings/SettingsPage'
 import { ContasPanel } from './features/accounts/ContasPanel'
 import { AgendaGooglePanel } from './features/accounts/AgendaGooglePanel'
 import { CalendarioPage } from './features/calendar/CalendarioPage'
+import { ComentariosPage } from './features/comments/ComentariosPage'
 import { MetricsPage } from './features/metrics/MetricsPage'
 import { SugestoesDePicoPanel } from './features/settings/SugestoesDePicoPanel'
 
@@ -87,6 +88,7 @@ export function App() {
       <QueuePage />
       <ReviewPage />
       <CalendarioPage />
+      <ComentariosPage />
       <MetricsPage />
       <ContasPanel />
       <AgendaGooglePanel />

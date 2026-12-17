@@ -1,0 +1,134 @@
+"""Rotas da aba Comentários (RF-34, F6-2-T04): análise do canal e de cada vídeo, e "Analisar agora".
+
+Contagens e exemplos vêm do banco local. Os exemplos são até 3 textos por categoria e por vídeo,
+do mais novo para o mais antigo. Nenhum dado do autor é lido ou devolvido (RN-18).
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Query, Request
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from youchannel_engine.api.v1.deps import SessionDep
+from youchannel_engine.comments.analysis.job import (
+    KIND_ANALISAR_COMENTARIOS,
+    analise_semanal_ligada,
+)
+from youchannel_engine.db.models import ClassificacaoDoComentario, Comentario, TemaSugerido
+
+router = APIRouter(prefix="/comentarios", tags=["comentários"])
+EXEMPLOS_POR_CATEGORIA = 3
+
+
+class TemaOut(BaseModel):
+    tema: str
+    mencoes: int
+    exemplos: list[str]
+
+
+class VideoOut(BaseModel):
+    video_id: str
+    categorias: dict[str, int]
+    exemplos: dict[str, list[str]]
+
+
+class AnaliseOut(BaseModel):
+    inicio: date | None
+    fim: date | None
+    categorias: dict[str, int]
+    temas: list[TemaOut]
+    videos: list[VideoOut]
+    ultima_coleta: datetime | None
+    ultima_analise: datetime | None
+    analise_semanal: bool
+
+
+class AnaliseAceitaOut(BaseModel):
+    job_id: int
+
+
+def _no_periodo(consulta: Any, inicio: date | None, fim: date | None) -> Any:
+    if inicio is not None:
+        consulta = consulta.where(
+            Comentario.publicado_em >= datetime.combine(inicio, time.min, UTC)
+        )
+    if fim is not None:
+        limite = datetime.combine(fim + timedelta(days=1), time.min, UTC)
+        consulta = consulta.where(Comentario.publicado_em < limite)
+    return consulta
+
+
+def _ultimo(session: Session, coluna: Any) -> datetime | None:
+    valor = session.scalar(select(func.max(coluna)))
+    return valor if valor is None else valor.replace(tzinfo=UTC) if valor.tzinfo is None else valor
+
+
+@router.get("/analise", response_model=AnaliseOut)
+def ler_analise(
+    session: SessionDep,
+    inicio: Annotated[date | None, Query()] = None,
+    fim: Annotated[date | None, Query()] = None,
+) -> AnaliseOut:
+    """Contagens e exemplos do período (por data de publicação do comentário)."""
+    if inicio is not None and fim is not None and fim < inicio:
+        inicio, fim = fim, inicio  # período invertido vira o período certo
+
+    linhas = session.execute(
+        _no_periodo(
+            select(Comentario, ClassificacaoDoComentario.categoria)
+            .join(
+                ClassificacaoDoComentario,
+                ClassificacaoDoComentario.comentario_id == Comentario.id,
+            )
+            .order_by(Comentario.publicado_em.desc(), Comentario.id.desc()),
+            inicio,
+            fim,
+        )
+    ).all()
+
+    categorias: dict[str, int] = defaultdict(int)
+    por_video: dict[str, dict[str, Any]] = {}
+    for comentario, categoria in linhas:
+        categorias[categoria] += 1  # contagem local
+        video = por_video.setdefault(
+            comentario.id_video_externo,
+            {"categorias": defaultdict(int), "exemplos": defaultdict(list)},
+        )
+        video["categorias"][categoria] += 1
+        if len(video["exemplos"][categoria]) < EXEMPLOS_POR_CATEGORIA:
+            video["exemplos"][categoria].append(comentario.texto)
+
+    temas = session.scalars(
+        select(TemaSugerido).order_by(TemaSugerido.mencoes.desc(), TemaSugerido.id)
+    ).all()
+
+    return AnaliseOut(
+        inicio=inicio,
+        fim=fim,
+        categorias=dict(categorias),
+        temas=[TemaOut(tema=t.tema, mencoes=t.mencoes, exemplos=list(t.exemplos)) for t in temas],
+        videos=[
+            VideoOut(
+                video_id=video_id,
+                categorias=dict(dados["categorias"]),
+                exemplos=dict(dados["exemplos"]),
+            )
+            for video_id, dados in por_video.items()
+        ],
+        ultima_coleta=_ultimo(session, Comentario.coletado_em),
+        ultima_analise=_ultimo(session, ClassificacaoDoComentario.analisado_em),
+        analise_semanal=analise_semanal_ligada(session),
+    )
+
+
+@router.post("/analisar", response_model=AnaliseAceitaOut, status_code=202)
+def analisar_agora(request: Request) -> AnaliseAceitaOut:
+    """ "Analisar agora": enfileira a análise. O LLM só é chamado se houver comentários novos."""
+    job_id = request.app.state.queue.enqueue(None, KIND_ANALISAR_COMENTARIOS, None)
+    return AnaliseAceitaOut(job_id=job_id)

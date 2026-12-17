@@ -30,6 +30,8 @@ import {
   type PublicacaoResumo,
   type RevisaoDoVideo,
   type YouChannelApi,
+  type AnaliseAceita,
+  type AnaliseDeComentarios,
 } from '../shared/ipc'
 
 // Única ponte entre renderer e main: só os métodos tipados em shared/ipc.ts.
@@ -47,6 +49,13 @@ const api: YouChannelApi = {
   listarMetricas: (): Promise<ListaDeMetricas> => ipcRenderer.invoke(IPC_CHANNELS.listarMetricas),
   coletarMetricas: (): Promise<ColetaDeMetricas> =>
     ipcRenderer.invoke(IPC_CHANNELS.coletarMetricas),
+  lerAnaliseComentarios: (
+    inicio: string | null,
+    fim: string | null,
+  ): Promise<AnaliseDeComentarios> =>
+    ipcRenderer.invoke(IPC_CHANNELS.lerAnaliseComentarios, inicio, fim),
+  analisarComentarios: (): Promise<AnaliseAceita> =>
+    ipcRenderer.invoke(IPC_CHANNELS.analisarComentarios),
   listarSugestoesPico: (): Promise<ListaDeSugestoesPico> =>
     ipcRenderer.invoke(IPC_CHANNELS.listarSugestoesPico),
   listarCompromissos: (): Promise<ListaDeCompromissos> =>

@@ -403,6 +403,7 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 | 2026-12-17 | EF v1.5 | Incluir o Instagram na coleta de comentários (EF-Q36)? | Mudança aprovada pelo usuário (Recomendado): RF-32 inclui o Instagram, TikTok fica fora, nova tarefa F6-2-T02b; EF-Q42 e EF-Q43 pendentes |
 | 2026-12-17 | F6-1-T06 | Quando o app dispara o ciclo da agenda e como passa o token ao motor? | Main dispara a cada 5 min e envia o token em cada chamada; o motor não grava token (Recomendado, escolha do usuário; RN-08) |
 | 2026-12-17 | F6-1-T06 | Se a agenda "YouChannel" sumir no Google, recriar sozinho? | Perguntar antes de recriar (Recomendado, escolha do usuário). O ciclo para e marca `agenda_ausente`; a recriação depende da resposta, com tela ainda pendente |
+| 2026-12-17 | F6-2-T04 | Incluir as rotas do motor (análise por período e "Analisar agora") em T04? | Incluir rotas do motor em T04 (Recomendado, escolha do usuário); o job de análise roda na fila |
 
 ## 13. Estratégia de testes
 - **Unidade:** pytest (engine) e Vitest (app), cobertura mínima 80% em cada parte, exigida no `make test` e no CI.

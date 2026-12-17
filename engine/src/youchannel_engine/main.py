@@ -14,6 +14,11 @@ from sqlalchemy import Engine
 
 from youchannel_engine import __version__, settings_store
 from youchannel_engine.api.v1.router import api_router
+from youchannel_engine.comments.analysis.fake import LLMFalsoDeComentarios
+from youchannel_engine.comments.analysis.job import (
+    KIND_ANALISAR_COMENTARIOS,
+    criar_handler_analisar_comentarios,
+)
 from youchannel_engine.core.config import HOST, ConfigError, Settings
 from youchannel_engine.core.errors import install_problem_handlers
 from youchannel_engine.core.logging import configure_logging
@@ -130,6 +135,11 @@ def handlers_do_pipeline(
         transcritor = _transcritor_da_configuracao(engine, models_dir)
         fabrica = _cliente_do_llm(engine, segredos)
     metadados = criar_handler_metadados(engine, fabrica)
+    analise_de_comentarios = criar_handler_analisar_comentarios(
+        engine,
+        (lambda: LLMFalsoDeComentarios()) if settings.fake_pipeline else fabrica,
+        semanal=False,
+    )
 
     def metadados_e_modo_automatico(ctx: JobContext) -> None:
         metadados(ctx)
@@ -162,6 +172,7 @@ def handlers_do_pipeline(
     )
     tipos: dict[str, Handler] = {}
     tipos["metadados"] = metadados_e_modo_automatico
+    tipos[KIND_ANALISAR_COMENTARIOS] = analise_de_comentarios
     tipos[KIND_BAIXAR_MODELO] = criar_handler_baixar_modelo(models_dir)
     tipos["importar"] = depois_da_importacao(
         engine, fila, criar_handler_importar(engine, ffprobe=settings.ffprobe)
