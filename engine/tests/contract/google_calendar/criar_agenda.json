@@ -1,0 +1,7 @@
+{
+  "kind": "calendar#calendar",
+  "etag": "\"exemplo\"",
+  "id": "exemplo1234@group.calendar.google.com",
+  "summary": "YouChannel",
+  "timeZone": "America/Sao_Paulo"
+}

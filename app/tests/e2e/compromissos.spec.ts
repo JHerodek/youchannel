@@ -19,6 +19,8 @@ async function abrirApp() {
 
 test('rf30_compromisso_no_calendario: cria um compromisso pelo calendário e o vê no dia', async () => {
   const { app, window } = await abrirApp()
+  // Título único: a base persiste entre execuções do mesmo HOME de teste.
+  const titulo = `Gravação e2e ${Date.now()}`
   try {
     const calendario = window.getByRole('region', { name: 'Calendário' })
     await expect(calendario).toBeVisible()
@@ -29,13 +31,13 @@ test('rf30_compromisso_no_calendario: cria um compromisso pelo calendário e o v
 
     const formulario = window.getByRole('form', { name: /Novo compromisso em / })
     await expect(formulario).toBeVisible()
-    await formulario.getByRole('textbox').first().fill('Gravação de teste e2e')
+    await formulario.getByRole('textbox').first().fill(titulo)
     await formulario.getByRole('button', { name: 'Salvar compromisso' }).click()
 
     await expect(formulario).toBeHidden({ timeout: 15_000 })
-    await expect(
-      calendario.locator('[data-compromisso]', { hasText: 'Gravação de teste e2e' }),
-    ).toBeVisible({ timeout: 15_000 })
+    await expect(calendario.locator('[data-compromisso]', { hasText: titulo })).toBeVisible({
+      timeout: 15_000,
+    })
   } finally {
     await app.close()
   }

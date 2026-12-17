@@ -25,6 +25,7 @@ import {
   registerAccountHandlers,
   registerIpcHandlers,
   registerLogsHandlers,
+  registerAgendaHandlers,
   registerAppointmentHandlers,
   registerMetricsHandlers,
   registerPeakSuggestionHandlers,
@@ -34,6 +35,7 @@ import { EngineHttp } from './engine/http'
 import { ContaYoutube } from './conta/contaYoutube'
 import { ContaInstagram } from './conta/contaInstagram'
 import { ContaTikTok } from './conta/contaTikTok'
+import { ContaAgenda } from './conta/contaAgenda'
 import {
   ativoModoDeTesteOAuth,
   fetchCanalFalso,
@@ -72,6 +74,7 @@ let engine: EngineHandle | undefined
 let motor: EngineHttp | undefined
 let cofre: Vault | undefined
 let contaYoutubeServico: ContaYoutube | undefined
+let contaAgendaServico: ContaAgenda | undefined
 let contaInstagramServico: ContaInstagram | undefined
 let contaTikTokServico: ContaTikTok | undefined
 
@@ -99,6 +102,25 @@ function contaYoutube(): ContaYoutube {
     })
   }
   return contaYoutubeServico
+}
+
+/** Google Agenda (RF-31): mesmo OAuth do YouTube, com o escopo da agenda pedido à parte. */
+function contaAgenda(): ContaAgenda {
+  if (!contaAgendaServico) {
+    const modoDeTeste = ativoModoDeTesteOAuth(process.env)
+    contaAgendaServico = new ContaAgenda({
+      oauth: modoDeTeste
+        ? oauthFalso()
+        : new GoogleOAuth({
+            clientId: process.env['YOUCHANNEL_GOOGLE_CLIENT_ID'] ?? '',
+            vault: cofreDoApp(),
+            openExternal: (url) => shell.openExternal(url),
+            fetch: globalThis.fetch as unknown as FetchLike,
+          }),
+      motor: motorPronto,
+    })
+  }
+  return contaAgendaServico
 }
 
 /** Conta do Instagram: OAuth da Meta pelo callback (RN-15), ou o modo de teste (e2e) sem rede. */
@@ -272,6 +294,10 @@ void app.whenReady().then(() => {
     criar: (novo) => motorPronto().criarCompromisso(novo),
     cancelar: (compromissoId) => motorPronto().cancelarCompromisso(compromissoId),
     lembretes: () => motorPronto().lembretesVencidos(),
+  })
+  registerAgendaHandlers(ipcMain, {
+    status: () => motorPronto().statusAgendaGoogle(),
+    conectar: () => contaAgenda().conectar(),
   })
   registerPeakSuggestionHandlers(ipcMain, {
     listar: () => motorPronto().listarSugestoesPico(),

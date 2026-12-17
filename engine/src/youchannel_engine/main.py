@@ -64,6 +64,7 @@ from youchannel_engine.publishers.falso import (
     semear_publicacao_de_teste,
     semear_regra_de_teste,
 )
+from youchannel_engine.publishers.google_calendar import criar_agenda_falsa, criar_agenda_real
 from youchannel_engine.scheduler.dispatch import (
     KIND_PUBLICAR,
     criar_handler_publicacao,
@@ -241,6 +242,8 @@ def create_app(settings: Settings, handlers: Mapping[str, Handler] | None = None
     app.state.queue = fila
     app.state.segredos = segredos
     app.state.llm_post = post_urllib
+    # Google Agenda (RF-31): sem rede no modo de teste; real fora dele.
+    app.state.criar_agenda = criar_agenda_falsa if settings.fake_pipeline else criar_agenda_real
     install_problem_handlers(app)
     app.include_router(api_router)
     return app

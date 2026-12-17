@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends
 from youchannel_engine.api.v1 import (
     accounts,
     appointments,
+    calendario,
     etapas,
     health,
     jobs,
@@ -34,4 +35,5 @@ api_router.include_router(peaks.router)
 api_router.include_router(metricas.router)
 api_router.include_router(sugestoes_pico.router)
 api_router.include_router(appointments.router)
+api_router.include_router(calendario.router)
 api_router.include_router(publicacoes.router)
