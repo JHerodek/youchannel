@@ -15,6 +15,7 @@ import {
   type ListaDeSugestoesPico,
   type SugestaoDePico,
   type AgendaGoogle,
+  type ModoDeSincronizacao,
   type Compromisso,
   type ListaDeCompromissos,
   type ListaDeLembretes,
@@ -60,6 +61,8 @@ const api: YouChannelApi = {
     ipcRenderer.invoke(IPC_CHANNELS.statusAgendaGoogle),
   conectarAgendaGoogle: (): Promise<AgendaGoogle> =>
     ipcRenderer.invoke(IPC_CHANNELS.conectarAgendaGoogle),
+  definirSincronizacaoAgenda: (modo: ModoDeSincronizacao): Promise<AgendaGoogle> =>
+    ipcRenderer.invoke(IPC_CHANNELS.definirSincronizacaoAgenda, modo),
   decidirSugestaoPico: (id: number, aceitar: boolean): Promise<SugestaoDePico> =>
     ipcRenderer.invoke(IPC_CHANNELS.decidirSugestaoPico, id, aceitar),
   acaoNoJob: (jobId: number, acao: AcaoDaFila): Promise<JobResumo> =>

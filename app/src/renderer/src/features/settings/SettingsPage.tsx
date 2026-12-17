@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { SincronizacaoDaAgenda } from '../accounts/SincronizacaoDaAgenda'
 import type { ChaveDeConfiguracao, MudancasDeConfiguracao } from '../../../../shared/ipc'
 import { TEXTOS } from '../../lib/strings'
 import { FUSOS_SUGERIDOS, IDIOMAS, mudancasAlteradas } from './configuracoesLogica'
@@ -99,6 +100,7 @@ export function SettingsPage() {
         <h2 id="titulo-configuracoes" className="text-xl font-semibold">
           {textos.titulo}
         </h2>
+        <SincronizacaoDaAgenda />
         {erro ? <p role="alert">{erro}</p> : <p>{textos.carregando}</p>}
       </section>
     )

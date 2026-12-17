@@ -1,4 +1,8 @@
-import type { AgendaGoogle } from '../shared/ipc'
+import {
+  type AgendaGoogle,
+  type ModoDeSincronizacao,
+  validaModoDeSincronizacao,
+} from '../shared/ipc'
 import {
   type AppVersionResult,
   type ConfiguracoesDoUsuario,
@@ -124,12 +128,16 @@ export function registerAppointmentHandlers(ipc: IpcMainLike, handlers: Appointm
 export interface AgendaHandlers {
   status: () => Promise<AgendaGoogle>
   conectar: () => Promise<AgendaGoogle>
+  sincronizar: (modo: ModoDeSincronizacao) => Promise<AgendaGoogle>
 }
 
 /** Canais do Google Agenda (RF-31): sem argumentos; o token nunca volta ao renderer. */
 export function registerAgendaHandlers(ipc: IpcMainLike, handlers: AgendaHandlers): void {
   handleWithoutArguments(ipc, IPC_CHANNELS.statusAgendaGoogle, () => handlers.status())
   handleWithoutArguments(ipc, IPC_CHANNELS.conectarAgendaGoogle, () => handlers.conectar())
+  ipc.handle(IPC_CHANNELS.definirSincronizacaoAgenda, (_event, ...args) =>
+    handlers.sincronizar(validaModoDeSincronizacao(args)),
+  )
 }
 
 export interface PeakSuggestionHandlers {

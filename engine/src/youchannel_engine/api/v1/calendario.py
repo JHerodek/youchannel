@@ -6,6 +6,8 @@ chamada e não é gravado (RN-08).
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -17,12 +19,19 @@ from youchannel_engine.publishers.google_calendar import NOME_DA_AGENDA, ErroDaA
 router = APIRouter(prefix="/calendario", tags=["calendário"])
 
 CHAVE_DA_AGENDA = "google_calendar_id"
+CHAVE_DA_SINCRONIZACAO = "google_calendar_sync"
+MODOS_DE_SINCRONIZACAO = Literal["tudo", "compromissos", "publicacoes"]
 
 
 class AgendaOut(BaseModel):
     connected: bool
     calendar_id: str | None
     name: str = NOME_DA_AGENDA
+    sync: MODOS_DE_SINCRONIZACAO = "tudo"
+
+
+class SincronizacaoIn(BaseModel):
+    mode: MODOS_DE_SINCRONIZACAO
 
 
 class AgendaIn(BaseModel):
@@ -31,9 +40,11 @@ class AgendaIn(BaseModel):
 
 def _saida(session: Session) -> AgendaOut:
     registro = session.get(Setting, CHAVE_DA_AGENDA)
+    modo = session.get(Setting, CHAVE_DA_SINCRONIZACAO)
+    sync = modo.value if modo is not None else "tudo"
     if registro is None:
-        return AgendaOut(connected=False, calendar_id=None)
-    return AgendaOut(connected=True, calendar_id=registro.value)
+        return AgendaOut(connected=False, calendar_id=None, sync=sync)  # type: ignore[arg-type]
+    return AgendaOut(connected=True, calendar_id=registro.value, sync=sync)  # type: ignore[arg-type]
 
 
 @router.get("", response_model=AgendaOut)
@@ -50,5 +61,17 @@ def criar_agenda(corpo: AgendaIn, request: Request, session: SessionDep) -> Agen
     except ErroDaAgenda as erro:
         raise HTTPException(status_code=502, detail=str(erro)) from None
     session.add(Setting(key=CHAVE_DA_AGENDA, value=calendario_id))
+    session.commit()
+    return _saida(session)
+
+
+@router.put("/sincronizacao", response_model=AgendaOut)
+def definir_sincronizacao(corpo: SincronizacaoIn, session: SessionDep) -> AgendaOut:
+    """Escolhe o que sincronizar (RF-31). Vale para as próximas sincronizações."""
+    registro = session.get(Setting, CHAVE_DA_SINCRONIZACAO)
+    if registro is None:
+        session.add(Setting(key=CHAVE_DA_SINCRONIZACAO, value=corpo.mode))
+    else:
+        registro.value = corpo.mode
     session.commit()
     return _saida(session)

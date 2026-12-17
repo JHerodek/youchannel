@@ -298,6 +298,7 @@ void app.whenReady().then(() => {
   registerAgendaHandlers(ipcMain, {
     status: () => motorPronto().statusAgendaGoogle(),
     conectar: () => contaAgenda().conectar(),
+    sincronizar: (modo) => motorPronto().definirSincronizacaoAgenda(modo),
   })
   registerPeakSuggestionHandlers(ipcMain, {
     listar: () => motorPronto().listarSugestoesPico(),

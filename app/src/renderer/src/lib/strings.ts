@@ -275,6 +275,13 @@ export const TEXTOS = {
     conectar: 'Conectar Google Agenda',
     conectada: (nome: string) => `Conectado. Agenda "${nome}" pronta.`,
     erroConectar: 'Não foi possível conectar o Google Agenda. Tente de novo.',
+    sincronizar: 'O que sincronizar',
+    opcoesDeSincronizacao: {
+      tudo: 'Compromissos e publicações',
+      compromissos: 'Só compromissos',
+      publicacoes: 'Só publicações',
+    },
+    erroSincronizar: 'Não foi possível salvar a escolha. Tente de novo.',
   },
   compromissos: {
     titulo: 'Compromissos',

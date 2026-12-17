@@ -40,6 +40,7 @@ export const IPC_CHANNELS = {
   lembretesVencidos: 'appointments:due-reminders',
   statusAgendaGoogle: 'calendar:status',
   conectarAgendaGoogle: 'calendar:connect',
+  definirSincronizacaoAgenda: 'calendar:sync',
   listarSugestoesPico: 'peaks:suggestions:list',
   decidirSugestaoPico: 'peaks:suggestions:decide',
   coletarMetricas: 'metrics:collect',
@@ -202,10 +203,15 @@ export interface ListaDeSugestoesPico {
 
 /** Tipos de compromisso da EF (RF-30). */
 /** Estado da agenda "YouChannel" no Google Agenda (RF-31). O token nunca sai do main. */
+/** O que sincronizar com a agenda (RF-31): tudo, só compromissos ou só publicações. */
+export const MODOS_DE_SINCRONIZACAO = ['tudo', 'compromissos', 'publicacoes'] as const
+export type ModoDeSincronizacao = (typeof MODOS_DE_SINCRONIZACAO)[number]
+
 export interface AgendaGoogle {
   connected: boolean
   calendarId: string | null
   name: string
+  sync: ModoDeSincronizacao
 }
 
 export const TIPOS_DE_COMPROMISSO = ['gravacao', 'reuniao', 'parceria', 'prazo', 'outro'] as const
@@ -316,6 +322,7 @@ export interface YouChannelApi {
   listarMetricas: () => Promise<ListaDeMetricas>
   statusAgendaGoogle: () => Promise<AgendaGoogle>
   conectarAgendaGoogle: () => Promise<AgendaGoogle>
+  definirSincronizacaoAgenda: (modo: ModoDeSincronizacao) => Promise<AgendaGoogle>
   listarCompromissos: () => Promise<ListaDeCompromissos>
   criarCompromisso: (novo: NovoCompromisso) => Promise<Compromisso>
   cancelarCompromisso: (compromissoId: number) => Promise<Compromisso>
@@ -716,4 +723,14 @@ export function validaIdDeConta(args: readonly unknown[]): number {
     throw new Error('ID de conta inválido')
   }
   return id
+}
+
+/** Valida `calendar:sync`: um dos três modos conhecidos. */
+export function validaModoDeSincronizacao(args: readonly unknown[]): ModoDeSincronizacao {
+  if (args.length !== 1) throw new Error('calendar:sync espera o modo de sincronização')
+  const [modo] = args
+  if (typeof modo !== 'string' || !(MODOS_DE_SINCRONIZACAO as readonly string[]).includes(modo)) {
+    throw new Error('modo de sincronização inválido')
+  }
+  return modo as ModoDeSincronizacao
 }

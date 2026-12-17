@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { AgendaGoogle } from '../../../../shared/ipc'
 import { TEXTOS } from '../../lib/strings'
+import { SincronizacaoDaAgenda } from './SincronizacaoDaAgenda'
 
 /** Conexão do Google Agenda (RF-31): cria a agenda "YouChannel" pelo botão, sem escolher nada ainda. */
 export function AgendaGooglePanel() {
@@ -53,6 +54,7 @@ export function AgendaGooglePanel() {
           {TEXTOS.agendaGoogle.conectar}
         </button>
       )}
+      <SincronizacaoDaAgenda />
     </section>
   )
 }

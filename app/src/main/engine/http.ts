@@ -23,6 +23,7 @@ import type {
   ListaDeSugestoesPico,
   AgendaGoogle,
   Compromisso,
+  ModoDeSincronizacao,
   ListaDeCompromissos,
   ListaDeLembretes,
   NovoCompromisso,
@@ -109,10 +110,16 @@ interface AgendaJson {
   connected: boolean
   calendar_id: string | null
   name: string
+  sync: ModoDeSincronizacao
 }
 
 function paraAgenda(dado: AgendaJson): AgendaGoogle {
-  return { connected: dado.connected, calendarId: dado.calendar_id, name: dado.name }
+  return {
+    connected: dado.connected,
+    calendarId: dado.calendar_id,
+    name: dado.name,
+    sync: dado.sync,
+  }
 }
 
 function paraCompromisso(dado: CompromissoJson): Compromisso {
@@ -246,6 +253,12 @@ export class EngineHttp {
       (await this.pedir('POST', '/api/v1/calendario/agenda', {
         access_token: accessToken,
       })) as AgendaJson,
+    )
+  }
+
+  async definirSincronizacaoAgenda(modo: ModoDeSincronizacao): Promise<AgendaGoogle> {
+    return paraAgenda(
+      (await this.pedir('PUT', '/api/v1/calendario/sincronizacao', { mode: modo })) as AgendaJson,
     )
   }
 
