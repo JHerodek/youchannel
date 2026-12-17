@@ -1,0 +1,25 @@
+{
+  "data": [
+    {
+      "id": "m1",
+      "media_type": "VIDEO",
+      "timestamp": "2026-12-10T10:00:00+0000"
+    },
+    {
+      "id": "m2",
+      "media_type": "IMAGE",
+      "timestamp": "2026-12-11T10:00:00+0000"
+    },
+    {
+      "id": "m3",
+      "media_type": "VIDEO",
+      "timestamp": "2026-12-12T10:00:00+0000"
+    }
+  ],
+  "paging": {
+    "cursors": {
+      "before": "QVFI",
+      "after": "QVFJ"
+    }
+  }
+}

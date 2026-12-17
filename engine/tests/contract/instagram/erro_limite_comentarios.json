@@ -1,0 +1,8 @@
+{
+  "error": {
+    "message": "(#80002) Application request limit reached",
+    "type": "OAuthException",
+    "code": 80002,
+    "fbtrace_id": "AXexemplo"
+  }
+}

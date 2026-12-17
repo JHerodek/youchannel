@@ -10,13 +10,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
+from youchannel_engine.comments.instagram import (
+    ColetorDeComentariosInstagram,
+    sequencias_do_instagram,
+)
 from youchannel_engine.comments.youtube import (
     ComentarioColetado,
     ConversaColetada,
@@ -30,6 +35,7 @@ from youchannel_engine.scheduler.dispatch import KIND_PUBLICAR
 
 KIND_COLETAR_COMENTARIOS = "coletar_comentarios"
 REDE_DOS_COMENTARIOS = "youtube"
+REDE_INSTAGRAM = "instagram"
 CONTA_CONECTADA = "conectada"
 ADIAMENTO_POR_PUBLICACAO = timedelta(hours=1)
 
@@ -49,14 +55,17 @@ def enfileira_coleta_de_comentarios(fila: JobQueue, agora: datetime) -> int:
     return fila.enqueue(None, KIND_COLETAR_COMENTARIOS, None, now=agora)
 
 
-def canal_do_youtube(engine: Engine) -> str | None:
+def conta_conectada(engine: Engine, rede: str) -> str | None:
+    """ID externo da conta conectada da rede (canal do YouTube ou usuário do Instagram)."""
     with Session(engine) as session:
         conta = session.scalar(
-            select(Account).where(
-                Account.network == REDE_DOS_COMENTARIOS, Account.state == CONTA_CONECTADA
-            )
+            select(Account).where(Account.network == rede, Account.state == CONTA_CONECTADA)
         )
         return conta.external_id if conta is not None else None
+
+
+def canal_do_youtube(engine: Engine) -> str | None:
+    return conta_conectada(engine, REDE_DOS_COMENTARIOS)
 
 
 def _publicacao_pronta(session: Session, momento: datetime) -> bool:
@@ -72,17 +81,13 @@ def _publicacao_pronta(session: Session, momento: datetime) -> bool:
     return bool(total)
 
 
-def _ids_conhecidos(session: Session) -> set[str]:
-    return set(
-        session.scalars(
-            select(Comentario.id_externo).where(Comentario.rede == REDE_DOS_COMENTARIOS)
-        ).all()
-    )
+def _ids_conhecidos(session: Session, rede: str) -> set[str]:
+    return set(session.scalars(select(Comentario.id_externo).where(Comentario.rede == rede)).all())
 
 
-def _linha(comentario: ComentarioColetado, momento: datetime) -> Comentario:
+def _linha(rede: str, comentario: ComentarioColetado, momento: datetime) -> Comentario:
     return Comentario(
-        rede=REDE_DOS_COMENTARIOS,
+        rede=rede,
         id_externo=comentario.id_externo,
         id_video_externo=comentario.id_video_externo,
         id_pai=comentario.id_pai,
@@ -106,13 +111,48 @@ def _novas(
     return novas, False
 
 
+def _sequencia_do_youtube(
+    coletor: ColetorDePaginas, token: str, canal: str
+) -> Iterator[PaginaDeComentarios]:
+    pagina_token: str | None = None
+    while True:
+        pagina = coletor.pagina(token, canal, pagina_token)
+        yield pagina
+        if not pagina.proxima:
+            return
+        pagina_token = pagina.proxima
+
+
+@dataclass(frozen=True, slots=True)
+class FonteDoInstagram:
+    coletor: ColetorDeComentariosInstagram
+    token_de: Callable[[str], str]
+    conta_de: Callable[[], str | None]
+
+
 def criar_handler_coletar_comentarios(
     engine: Engine,
     coletor: ColetorDePaginas,
     token_de: Callable[[str], str],
     canal_de: Callable[[], str | None],
     agora: Callable[[], datetime] = _agora_utc,
+    instagram: FonteDoInstagram | None = None,
 ) -> Handler:
+    def gravar(
+        rede: str, pagina: PaginaDeComentarios, conhecidos: set[str], momento: datetime
+    ) -> tuple[int, bool]:
+        """Grava o que é novo de uma página; devolve (quantos, se a coleta deve parar aqui)."""
+        a_gravar, parar = _novas(pagina.conversas, conhecidos)
+        gravados = 0
+        with Session(engine) as session:
+            for conversa in a_gravar:
+                for comentario in (conversa.comentario, *conversa.respostas):
+                    session.add(_linha(rede, comentario, momento))
+                    conhecidos.add(comentario.id_externo)
+                    gravados += 1
+            session.commit()
+        return gravados, parar
+
     def coletar(ctx: JobContext) -> None:
         momento = agora()
         with Session(engine) as session:
@@ -121,27 +161,31 @@ def criar_handler_coletar_comentarios(
                     "publicação pronta na fila: coleta adiada (RN-20)",
                     momento + ADIAMENTO_POR_PUBLICACAO,
                 )
-            conhecidos = _ids_conhecidos(session)
+            conhecidos_youtube = _ids_conhecidos(session, REDE_DOS_COMENTARIOS)
+            conhecidos_instagram = _ids_conhecidos(session, REDE_INSTAGRAM)
+        novos = {REDE_DOS_COMENTARIOS: 0, REDE_INSTAGRAM: 0}
         canal = canal_de()
         if canal is None:
-            ctx.set_result({"novos": 0, "motivo": "sem canal do YouTube conectado"})
-            return
-        token = token_de(REDE_DOS_COMENTARIOS)
-        novos = 0
-        pagina_token: str | None = None
-        while True:
-            pagina = coletor.pagina(token, canal, pagina_token)
-            a_gravar, parar = _novas(pagina.conversas, conhecidos)
-            with Session(engine) as session:
-                for conversa in a_gravar:
-                    for comentario in (conversa.comentario, *conversa.respostas):
-                        session.add(_linha(comentario, momento))
-                        conhecidos.add(comentario.id_externo)
-                        novos += 1
-                session.commit()
-            if parar or not pagina.proxima:
-                break
-            pagina_token = pagina.proxima
+            ctx.set_result({"novos": novos, "motivo": "sem canal do YouTube conectado"})
+        else:
+            token = token_de(REDE_DOS_COMENTARIOS)
+            for pagina in _sequencia_do_youtube(coletor, token, canal):
+                gravados, parar = gravar(REDE_DOS_COMENTARIOS, pagina, conhecidos_youtube, momento)
+                novos[REDE_DOS_COMENTARIOS] += gravados
+                if parar:
+                    break
+        if instagram is not None:
+            conta = instagram.conta_de()
+            if conta is not None:
+                token_ig = instagram.token_de(REDE_INSTAGRAM)
+                for sequencia in sequencias_do_instagram(instagram.coletor, token_ig, conta):
+                    for pagina in sequencia:
+                        gravados, parar = gravar(
+                            REDE_INSTAGRAM, pagina, conhecidos_instagram, momento
+                        )
+                        novos[REDE_INSTAGRAM] += gravados
+                        if parar:
+                            break
         ctx.set_result({"novos": novos})
 
     return coletar
