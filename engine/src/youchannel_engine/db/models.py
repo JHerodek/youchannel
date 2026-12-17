@@ -346,6 +346,30 @@ class Comentario(Base):
     coletado_em: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
 
 
+class ClassificacaoDoComentario(Base):
+    """Categoria de um comentário pelo LLM (RF-33, F6-2-T03). Uma por comentário."""
+
+    __tablename__ = "classificacoes_de_comentario"
+    __table_args__ = (UniqueConstraint("comentario_id", name="uq_classificacoes_comentario"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    comentario_id: Mapped[int] = mapped_column(ForeignKey("comentarios.id", ondelete="CASCADE"))
+    categoria: Mapped[str] = mapped_column(String(32))
+    analisado_em: Mapped[datetime] = mapped_column(UtcDateTime())
+
+
+class TemaSugerido(Base):
+    """Tema do canal com as menções contadas localmente e até 3 comentários de exemplo (RF-33)."""
+
+    __tablename__ = "temas_sugeridos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tema: Mapped[str] = mapped_column(String(200))
+    mencoes: Mapped[int] = mapped_column(Integer)
+    exemplos: Mapped[list[str]] = mapped_column(JSON)
+    analisado_em: Mapped[datetime] = mapped_column(UtcDateTime())
+
+
 class CalendarLink(Base):
     """Vínculo 1:1 entre um compromisso ou uma publicação e um evento do Google Agenda (RF-31).
 

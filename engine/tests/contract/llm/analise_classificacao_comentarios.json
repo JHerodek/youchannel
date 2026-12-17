@@ -1,0 +1,10 @@
+{
+  "classificacoes": [
+    {"n": 1, "categoria": "pedido_de_tema"},
+    {"n": 2, "categoria": "pedido_de_tema"},
+    {"n": 3, "categoria": "pedido_de_tema"},
+    {"n": 4, "categoria": "elogio"},
+    {"n": 5, "categoria": "pergunta"},
+    {"n": 6, "categoria": "elogio"}
+  ]
+}
