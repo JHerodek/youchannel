@@ -12,12 +12,23 @@ import json
 import os
 import time
 import wave
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from youchannel_engine.pipeline.transcribe.whisper import make_whisper_transcriber
+
+
+def _fabrica_com_compute_type(compute_type: str) -> Callable[[str], object]:
+    from faster_whisper import WhisperModel
+
+    def fabrica(caminho: str) -> object:
+        return WhisperModel(caminho, device="cpu", compute_type=compute_type, local_files_only=True)
+
+    return fabrica
+
 
 META_RNF04 = 1.0  # tempo de transcrição / duração do vídeo
 
@@ -36,7 +47,13 @@ def test_rnf04_transcricao_small_ate_uma_vez_a_duracao() -> None:
 
     caminho = Path(fala)
     duracao = _duracao_do_wav(caminho)
-    transcrever = make_whisper_transcriber(Path(modelos), "small")
+    compute_type = os.environ.get("YOUCHANNEL_COMPUTE_TYPE", "default")
+    if compute_type == "default":
+        transcrever = make_whisper_transcriber(Path(modelos), "small")
+    else:
+        transcrever = make_whisper_transcriber(
+            Path(modelos), "small", model_factory=_fabrica_com_compute_type(compute_type)
+        )
 
     inicio = time.perf_counter()
     transcrever(caminho, None)  # inclui o carregamento do modelo
@@ -49,7 +66,8 @@ def test_rnf04_transcricao_small_ate_uma_vez_a_duracao() -> None:
     palavras = sum(len(seg.words) for seg in segundo.segments)
     registro: dict[str, Any] = {
         "modelo": "small",
-        "dispositivo": "cpu (device=auto, sem GPU no runner)",
+        "dispositivo": "cpu (sem GPU no runner)",
+        "compute_type": compute_type,
         "duracao_s": round(duracao, 2),
         "primeiro_passe_s": round(primeiro_passe, 2),
         "primeiro_passe_fator": round(primeiro_passe / duracao, 3),

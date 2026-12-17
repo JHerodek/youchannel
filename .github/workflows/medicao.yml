@@ -3,6 +3,11 @@ name: Medição RNF-04
 # Medição manual da transcrição (F2-2-T03). Não roda em PR nem em release.
 on:
   workflow_dispatch:
+    inputs:
+      compute_type:
+        description: 'Tipo de computação do faster-whisper (default = produção; int8 = quantizado)'
+        required: false
+        default: 'default'
 
 permissions:
   contents: read
@@ -43,6 +48,7 @@ jobs:
           YOUCHANNEL_FALA_WAV: ${{ runner.temp }}/fala.wav
           YOUCHANNEL_MODELOS_DIR: ${{ runner.temp }}/modelos
           YOUCHANNEL_RESULTADO_JSON: ${{ runner.temp }}/resultado-rnf04.json
+          YOUCHANNEL_COMPUTE_TYPE: ${{ inputs.compute_type || 'default' }}
         run: uv run pytest tests/perf -m slow --no-cov -p no:cacheprovider -s
 
       - name: Guardar o resultado
