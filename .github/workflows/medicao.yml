@@ -1,0 +1,51 @@
+name: Medição RNF-04
+
+# Medição manual da transcrição (F2-2-T03). Não roda em PR nem em release.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  transcricao:
+    name: faster-whisper small em CPU (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Instalar dependências do engine
+        working-directory: engine
+        run: uv sync
+
+      - name: Gerar fala sintética com o TTS do Windows
+        shell: pwsh
+        run: engine/tests/perf/gerar_fala.ps1 -Saida "$env:RUNNER_TEMP\fala.wav"
+
+      - name: Baixar o modelo small
+        working-directory: engine
+        run: |
+          uv run python -c "from faster_whisper.utils import download_model; download_model('small', output_dir='$RUNNER_TEMP/modelos/faster-whisper-small')"
+
+      - name: Medir a transcrição (meta RNF-04 ≤ 1×)
+        working-directory: engine
+        env:
+          YOUCHANNEL_FALA_WAV: ${{ runner.temp }}/fala.wav
+          YOUCHANNEL_MODELOS_DIR: ${{ runner.temp }}/modelos
+          YOUCHANNEL_RESULTADO_JSON: ${{ runner.temp }}/resultado-rnf04.json
+        run: uv run pytest tests/perf -m slow --no-cov -p no:cacheprovider -s
+
+      - name: Guardar o resultado
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultado-rnf04
+          path: ${{ runner.temp }}/resultado-rnf04.json
+          if-no-files-found: warn
