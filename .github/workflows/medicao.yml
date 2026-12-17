@@ -31,8 +31,11 @@ jobs:
 
       - name: Baixar o modelo small
         working-directory: engine
+        env:
+          DESTINO_DO_MODELO: ${{ runner.temp }}/modelos/faster-whisper-small
+        # O caminho vai pelo ambiente: interpolado no código Python, os \ do Windows viram escapes.
         run: |
-          uv run python -c "from faster_whisper.utils import download_model; download_model('small', output_dir='$RUNNER_TEMP/modelos/faster-whisper-small')"
+          uv run python -c "import os; from faster_whisper.utils import download_model; download_model('small', output_dir=os.environ['DESTINO_DO_MODELO'])"
 
       - name: Medir a transcrição (meta RNF-04 ≤ 1×)
         working-directory: engine
