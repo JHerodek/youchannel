@@ -1,0 +1,351 @@
+{
+  "kind": "youtube#commentThreadListResponse",
+  "etag": "\"etag-lista-1\"",
+  "nextPageToken": "PAGINA2",
+  "pageInfo": {
+    "totalResults": 10,
+    "resultsPerPage": 100
+  },
+  "items": [
+    {
+      "kind": "youtube#commentThread",
+      "etag": "\"etag-thread-Ugx-novo-1\"",
+      "id": "Ugx-novo-1",
+      "snippet": {
+        "channelId": "UC-canal-de-teste",
+        "videoId": "vid01",
+        "topLevelComment": {
+          "kind": "youtube#comment",
+          "etag": "\"etag-Ugx-novo-1\"",
+          "id": "Ugx-novo-1",
+          "snippet": {
+            "channelId": "UC-canal-de-teste",
+            "videoId": "vid01",
+            "textDisplay": "Comentário novo 1",
+            "textOriginal": "Comentário novo 1",
+            "authorDisplayName": "Pessoa Exemplo 1",
+            "authorProfileImageUrl": "https://yt3.ggpht.com/exemplo",
+            "authorChannelUrl": "http://www.youtube.com/channel/UC-autora-1",
+            "authorChannelId": {
+              "value": "UC-autora-1"
+            },
+            "canRate": true,
+            "viewerRating": "none",
+            "likeCount": 2,
+            "publishedAt": "2026-12-16T10:58:00Z",
+            "updatedAt": "2026-12-16T10:58:00Z"
+          }
+        },
+        "canReply": true,
+        "totalReplyCount": 0,
+        "isPublic": true
+      }
+    },
+    {
+      "kind": "youtube#commentThread",
+      "etag": "\"etag-thread-Ugx-novo-2\"",
+      "id": "Ugx-novo-2",
+      "snippet": {
+        "channelId": "UC-canal-de-teste",
+        "videoId": "vid01",
+        "topLevelComment": {
+          "kind": "youtube#comment",
+          "etag": "\"etag-Ugx-novo-2\"",
+          "id": "Ugx-novo-2",
+          "snippet": {
+            "channelId": "UC-canal-de-teste",
+            "videoId": "vid01",
+            "textDisplay": "Comentário novo 2",
+            "textOriginal": "Comentário novo 2",
+            "authorDisplayName": "Pessoa Exemplo 2",
+            "authorProfileImageUrl": "https://yt3.ggpht.com/exemplo",
+            "authorChannelUrl": "http://www.youtube.com/channel/UC-autora-2",
+            "authorChannelId": {
+              "value": "UC-autora-2"
+            },
+            "canRate": true,
+            "viewerRating": "none",
+            "likeCount": 2,
+            "publishedAt": "2026-12-16T10:57:00Z",
+            "updatedAt": "2026-12-16T10:57:00Z"
+          }
+        },
+        "canReply": true,
+        "totalReplyCount": 0,
+        "isPublic": true
+      }
+    },
+    {
+      "kind": "youtube#commentThread",
+      "etag": "\"etag-thread-Ugx-novo-3\"",
+      "id": "Ugx-novo-3",
+      "snippet": {
+        "channelId": "UC-canal-de-teste",
+        "videoId": "vid01",
+        "topLevelComment": {
+          "kind": "youtube#comment",
+          "etag": "\"etag-Ugx-novo-3\"",
+          "id": "Ugx-novo-3",
+          "snippet": {
+            "channelId": "UC-canal-de-teste",
+            "videoId": "vid01",
+            "textDisplay": "Comentário novo 3",
+            "textOriginal": "Comentário novo 3",
+            "authorDisplayName": "Pessoa Exemplo 3",
+            "authorProfileImageUrl": "https://yt3.ggpht.com/exemplo",
+            "authorChannelUrl": "http://www.youtube.com/channel/UC-autora-3",
+            "authorChannelId": {
+              "value": "UC-autora-3"
+            },
+            "canRate": true,
+            "viewerRating": "none",
+            "likeCount": 2,
+            "publishedAt": "2026-12-16T10:56:00Z",
+            "updatedAt": "2026-12-16T10:56:00Z"
+          }
+        },
+        "canReply": true,
+        "totalReplyCount": 0,
+        "isPublic": true
+      }
+    },
+    {
+      "kind": "youtube#commentThread",
+      "etag": "\"etag-thread-Ugx-novo-4\"",
+      "id": "Ugx-novo-4",
+      "snippet": {
+        "channelId": "UC-canal-de-teste",
+        "videoId": "vid01",
+        "topLevelComment": {
+          "kind": "youtube#comment",
+          "etag": "\"etag-Ugx-novo-4\"",
+          "id": "Ugx-novo-4",
+          "snippet": {
+            "channelId": "UC-canal-de-teste",
+            "videoId": "vid01",
+            "textDisplay": "Comentário novo 4",
+            "textOriginal": "Comentário novo 4",
+            "authorDisplayName": "Pessoa Exemplo 4",
+            "authorProfileImageUrl": "https://yt3.ggpht.com/exemplo",
+            "authorChannelUrl": "http://www.youtube.com/channel/UC-autora-4",
+            "authorChannelId": {
+              "value": "UC-autora-4"
+            },
+            "canRate": true,
+            "viewerRating": "none",
+            "likeCount": 2,
+            "publishedAt": "2026-12-16T10:55:00Z",
+            "updatedAt": "2026-12-16T10:55:00Z"
+          }
+        },
+        "canReply": true,
+        "totalReplyCount": 0,
+        "isPublic": true
+      }
+    },
+    {
+      "kind": "youtube#commentThread",
+      "etag": "\"etag-thread-Ugx-novo-5\"",
+      "id": "Ugx-novo-5",
+      "snippet": {
+        "channelId": "UC-canal-de-teste",
+        "videoId": "vid01",
+        "topLevelComment": {
+          "kind": "youtube#comment",
+          "etag": "\"etag-Ugx-novo-5\"",
+          "id": "Ugx-novo-5",
+          "snippet": {
+            "channelId": "UC-canal-de-teste",
+            "videoId": "vid01",
+            "textDisplay": "Comentário novo 5",
+            "textOriginal": "Comentário novo 5",
+            "authorDisplayName": "Pessoa Exemplo 5",
+            "authorProfileImageUrl": "https://yt3.ggpht.com/exemplo",
+            "authorChannelUrl": "http://www.youtube.com/channel/UC-autora-5",
+            "authorChannelId": {
+              "value": "UC-autora-5"
+            },
+            "canRate": true,
+            "viewerRating": "none",
+            "likeCount": 2,
+            "publishedAt": "2026-12-16T10:54:00Z",
+            "updatedAt": "2026-12-16T10:54:00Z"
+          }
+        },
+        "canReply": true,
+        "totalReplyCount": 0,
+        "isPublic": true
+      }
+    },
+    {
+      "kind": "youtube#commentThread",
+      "etag": "\"etag-thread-Ugx-novo-6\"",
+      "id": "Ugx-novo-6",
+      "snippet": {
+        "channelId": "UC-canal-de-teste",
+        "videoId": "vid01",
+        "topLevelComment": {
+          "kind": "youtube#comment",
+          "etag": "\"etag-Ugx-novo-6\"",
+          "id": "Ugx-novo-6",
+          "snippet": {
+            "channelId": "UC-canal-de-teste",
+            "videoId": "vid01",
+            "textDisplay": "Comentário novo 6",
+            "textOriginal": "Comentário novo 6",
+            "authorDisplayName": "Pessoa Exemplo 6",
+            "authorProfileImageUrl": "https://yt3.ggpht.com/exemplo",
+            "authorChannelUrl": "http://www.youtube.com/channel/UC-autora-6",
+            "authorChannelId": {
+              "value": "UC-autora-6"
+            },
+            "canRate": true,
+            "viewerRating": "none",
+            "likeCount": 2,
+            "publishedAt": "2026-12-16T10:53:00Z",
+            "updatedAt": "2026-12-16T10:53:00Z"
+          }
+        },
+        "canReply": true,
+        "totalReplyCount": 0,
+        "isPublic": true
+      }
+    },
+    {
+      "kind": "youtube#commentThread",
+      "etag": "\"etag-thread-Ugx-novo-7\"",
+      "id": "Ugx-novo-7",
+      "snippet": {
+        "channelId": "UC-canal-de-teste",
+        "videoId": "vid01",
+        "topLevelComment": {
+          "kind": "youtube#comment",
+          "etag": "\"etag-Ugx-novo-7\"",
+          "id": "Ugx-novo-7",
+          "snippet": {
+            "channelId": "UC-canal-de-teste",
+            "videoId": "vid01",
+            "textDisplay": "Comentário novo 7",
+            "textOriginal": "Comentário novo 7",
+            "authorDisplayName": "Pessoa Exemplo 7",
+            "authorProfileImageUrl": "https://yt3.ggpht.com/exemplo",
+            "authorChannelUrl": "http://www.youtube.com/channel/UC-autora-7",
+            "authorChannelId": {
+              "value": "UC-autora-7"
+            },
+            "canRate": true,
+            "viewerRating": "none",
+            "likeCount": 2,
+            "publishedAt": "2026-12-16T10:52:00Z",
+            "updatedAt": "2026-12-16T10:52:00Z"
+          }
+        },
+        "canReply": true,
+        "totalReplyCount": 0,
+        "isPublic": true
+      }
+    },
+    {
+      "kind": "youtube#commentThread",
+      "etag": "\"etag-thread-Ugx-novo-8\"",
+      "id": "Ugx-novo-8",
+      "snippet": {
+        "channelId": "UC-canal-de-teste",
+        "videoId": "vid01",
+        "topLevelComment": {
+          "kind": "youtube#comment",
+          "etag": "\"etag-Ugx-novo-8\"",
+          "id": "Ugx-novo-8",
+          "snippet": {
+            "channelId": "UC-canal-de-teste",
+            "videoId": "vid01",
+            "textDisplay": "Comentário novo 8",
+            "textOriginal": "Comentário novo 8",
+            "authorDisplayName": "Pessoa Exemplo 8",
+            "authorProfileImageUrl": "https://yt3.ggpht.com/exemplo",
+            "authorChannelUrl": "http://www.youtube.com/channel/UC-autora-8",
+            "authorChannelId": {
+              "value": "UC-autora-8"
+            },
+            "canRate": true,
+            "viewerRating": "none",
+            "likeCount": 2,
+            "publishedAt": "2026-12-16T10:51:00Z",
+            "updatedAt": "2026-12-16T10:51:00Z"
+          }
+        },
+        "canReply": true,
+        "totalReplyCount": 0,
+        "isPublic": true
+      }
+    },
+    {
+      "kind": "youtube#commentThread",
+      "etag": "\"etag-thread-Ugx-conhecido-1\"",
+      "id": "Ugx-conhecido-1",
+      "snippet": {
+        "channelId": "UC-canal-de-teste",
+        "videoId": "vid01",
+        "topLevelComment": {
+          "kind": "youtube#comment",
+          "etag": "\"etag-Ugx-conhecido-1\"",
+          "id": "Ugx-conhecido-1",
+          "snippet": {
+            "channelId": "UC-canal-de-teste",
+            "videoId": "vid01",
+            "textDisplay": "Comentário antigo 1",
+            "textOriginal": "Comentário antigo 1",
+            "authorDisplayName": "Pessoa Exemplo 20",
+            "authorProfileImageUrl": "https://yt3.ggpht.com/exemplo",
+            "authorChannelUrl": "http://www.youtube.com/channel/UC-autora-20",
+            "authorChannelId": {
+              "value": "UC-autora-20"
+            },
+            "canRate": true,
+            "viewerRating": "none",
+            "likeCount": 2,
+            "publishedAt": "2026-12-16T10:10:00Z",
+            "updatedAt": "2026-12-16T10:10:00Z"
+          }
+        },
+        "canReply": true,
+        "totalReplyCount": 0,
+        "isPublic": true
+      }
+    },
+    {
+      "kind": "youtube#commentThread",
+      "etag": "\"etag-thread-Ugx-conhecido-2\"",
+      "id": "Ugx-conhecido-2",
+      "snippet": {
+        "channelId": "UC-canal-de-teste",
+        "videoId": "vid01",
+        "topLevelComment": {
+          "kind": "youtube#comment",
+          "etag": "\"etag-Ugx-conhecido-2\"",
+          "id": "Ugx-conhecido-2",
+          "snippet": {
+            "channelId": "UC-canal-de-teste",
+            "videoId": "vid01",
+            "textDisplay": "Comentário antigo 2",
+            "textOriginal": "Comentário antigo 2",
+            "authorDisplayName": "Pessoa Exemplo 21",
+            "authorProfileImageUrl": "https://yt3.ggpht.com/exemplo",
+            "authorChannelUrl": "http://www.youtube.com/channel/UC-autora-21",
+            "authorChannelId": {
+              "value": "UC-autora-21"
+            },
+            "canRate": true,
+            "viewerRating": "none",
+            "likeCount": 2,
+            "publishedAt": "2026-12-16T10:09:00Z",
+            "updatedAt": "2026-12-16T10:09:00Z"
+          }
+        },
+        "canReply": true,
+        "totalReplyCount": 0,
+        "isPublic": true
+      }
+    }
+  ]
+}

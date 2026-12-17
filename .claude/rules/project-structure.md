@@ -32,6 +32,7 @@ Padrão: convenção oficial de cada stack (layout do electron-vite no app; paco
     │   ├── jobs/               fila persistida em SQLite e workers
     │   ├── pipeline/           transcribe/, metadata/, edit/, thumbnails/
     │   ├── scheduler/          calendário, horários de pico, regras de cross-posting
+    │   ├── comments/           coleta (F6-2-T02) e análise (F6-2-T03) de comentários: coleta.py, youtube.py
     │   └── publishers/         um adaptador por rede: base.py, youtube.py, instagram.py, tiktok.py…
     └── tests/                  unit/, integration/, contract/ (mocks gravados das APIs), fixtures/ (vídeos curtos sintéticos)
 ```

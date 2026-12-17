@@ -1,0 +1,14 @@
+{
+  "error": {
+    "code": 403,
+    "message": "The video identified by the videoId parameter has comments disabled.",
+    "errors": [
+      {
+        "message": "Comments are disabled.",
+        "domain": "youtube.comment",
+        "reason": "commentsDisabled"
+      }
+    ],
+    "status": "FORBIDDEN"
+  }
+}

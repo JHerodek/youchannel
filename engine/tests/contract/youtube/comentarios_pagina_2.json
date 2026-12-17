@@ -1,0 +1,78 @@
+{
+  "kind": "youtube#commentThreadListResponse",
+  "etag": "\"etag-lista-2\"",
+  "pageInfo": {
+    "totalResults": 2,
+    "resultsPerPage": 100
+  },
+  "items": [
+    {
+      "kind": "youtube#commentThread",
+      "etag": "\"etag-thread-Ugx-antigo-3\"",
+      "id": "Ugx-antigo-3",
+      "snippet": {
+        "channelId": "UC-canal-de-teste",
+        "videoId": "vid02",
+        "topLevelComment": {
+          "kind": "youtube#comment",
+          "etag": "\"etag-Ugx-antigo-3\"",
+          "id": "Ugx-antigo-3",
+          "snippet": {
+            "channelId": "UC-canal-de-teste",
+            "videoId": "vid02",
+            "textDisplay": "Comentário antigo 3",
+            "textOriginal": "Comentário antigo 3",
+            "authorDisplayName": "Pessoa Exemplo 30",
+            "authorProfileImageUrl": "https://yt3.ggpht.com/exemplo",
+            "authorChannelUrl": "http://www.youtube.com/channel/UC-autora-30",
+            "authorChannelId": {
+              "value": "UC-autora-30"
+            },
+            "canRate": true,
+            "viewerRating": "none",
+            "likeCount": 2,
+            "publishedAt": "2026-12-16T10:05:00Z",
+            "updatedAt": "2026-12-16T10:05:00Z"
+          }
+        },
+        "canReply": true,
+        "totalReplyCount": 0,
+        "isPublic": true
+      }
+    },
+    {
+      "kind": "youtube#commentThread",
+      "etag": "\"etag-thread-Ugx-antigo-4\"",
+      "id": "Ugx-antigo-4",
+      "snippet": {
+        "channelId": "UC-canal-de-teste",
+        "videoId": "vid02",
+        "topLevelComment": {
+          "kind": "youtube#comment",
+          "etag": "\"etag-Ugx-antigo-4\"",
+          "id": "Ugx-antigo-4",
+          "snippet": {
+            "channelId": "UC-canal-de-teste",
+            "videoId": "vid02",
+            "textDisplay": "Comentário antigo 4",
+            "textOriginal": "Comentário antigo 4",
+            "authorDisplayName": "Pessoa Exemplo 31",
+            "authorProfileImageUrl": "https://yt3.ggpht.com/exemplo",
+            "authorChannelUrl": "http://www.youtube.com/channel/UC-autora-31",
+            "authorChannelId": {
+              "value": "UC-autora-31"
+            },
+            "canRate": true,
+            "viewerRating": "none",
+            "likeCount": 2,
+            "publishedAt": "2026-12-16T10:04:00Z",
+            "updatedAt": "2026-12-16T10:04:00Z"
+          }
+        },
+        "canReply": true,
+        "totalReplyCount": 0,
+        "isPublic": true
+      }
+    }
+  ]
+}
