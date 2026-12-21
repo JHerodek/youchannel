@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import subprocess
+from pathlib import Path
+from typing import Any
+
 import pytest
 
 from youchannel_engine.pipeline.edit.silence import (
+    cortar_silencios,
     interpreta_duracao,
     interpreta_silencios,
     intervalos_de_fala,
@@ -58,3 +63,30 @@ def test_rf18_remapeia_segmentos_e_palavras_e_descarta_os_que_ficam_no_silencio(
     novos = remapear_segmentos(segmentos, fala)
     assert [(s["start"], s["end"], s["text"]) for s in novos] == [(0.0, 1.5, "a"), (2.5, 3.5, "b")]
     assert novos[1]["words"] == [{"start": 2.5, "end": 3.5, "text": "b"}]
+
+
+def test_fc1_t21_grafo_grande_vai_em_arquivo_e_nao_na_linha_de_comando(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """500 trechos geram um grafo de ~70 mil caracteres; o Windows limita a linha a ~32 mil."""
+    limite_windows = 32_767
+    fala = [(float(i), i + 0.5) for i in range(500)]
+    visto: dict[str, Any] = {}
+
+    def falso_run(comando: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        visto["comando"] = comando
+        if "-filter_complex_script" in comando:
+            script = Path(comando[comando.index("-filter_complex_script") + 1])
+            visto["script"] = script.read_text(encoding="utf-8")
+        return subprocess.CompletedProcess(comando, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", falso_run)
+    cortar_silencios(tmp_path / "in.mp4", fala, tmp_path / "out.mp4", tem_video=True)
+
+    comando = visto["comando"]
+    assert "-filter_complex" not in comando
+    assert len(" ".join(comando)) < limite_windows
+    assert len(visto["script"]) > limite_windows
+    assert "concat=n=500:v=1:a=1[outv][outa]" in visto["script"]
+    script = Path(comando[comando.index("-filter_complex_script") + 1])
+    assert not script.exists()  # arquivo temporário removido ao fim

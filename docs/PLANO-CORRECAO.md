@@ -64,7 +64,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 | R1-B9 | execução | etapas.py (cadeias paralelas do mesmo item) | média | corrigido — FC1-T18 |
 | R1-B10 | execução | calendar_sync/sync.py (lock do SQLite na rede) | média | corrigido — FC1-T19 |
 | R1-B11 | execução | whisper.py (vídeo sem áudio) | média | corrigido — FC1-T20 |
-| R1-B12 | execução | silence.py (limite de linha de comando no Windows) | média | confirmado (verificar no Windows pelo CI) — FC1-T21 |
+| R1-B12 | execução | silence.py (limite de linha de comando no Windows) | média | corrigido — FC1-T21 |
 | R1-B13 | execução | system.ts (FFmpeg órfão no Windows) | média | confirmado — FC1-T22 |
 | R1-B14 | execução | sync.py (ID revertido após falha parcial) | média | confirmado — FC1-T23 |
 | R1-L15 | lógico | main.py (work_folder não usado) | baixa | Informativo |
@@ -93,7 +93,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - [x] FC1-T18 — Uma cadeia de edição por item por vez (409 se já há job de edição pendente). Grav.: média. Arquivos: `api/v1/etapas.py`. Depende de: nada. — concluída (PR #122, merge em 2026-12-21)
 - [x] FC1-T19 — Sincronização da agenda não segura transação de escrita durante chamadas de rede. Grav.: média. Arquivos: `scheduler/calendar_sync/sync.py`. Depende de: nada. — concluída (PR #123, merge em 2026-12-21)
 - [x] FC1-T20 — Vídeo sem áudio gera transcrição vazia e a cadeia segue. Grav.: média. Arquivos: `pipeline/transcribe/whisper.py`, `handler.py`. Depende de: nada. — concluída (PR #124, merge em 2026-12-21)
-- [ ] FC1-T21 — Corte de silêncios usa grafo em arquivo (`-filter_complex_script`) e não passa do limite de linha de comando no Windows. Grav.: média. Arquivos: `pipeline/edit/silence.py`. Depende de: nada.
+- [x] FC1-T21 — Corte de silêncios usa grafo em arquivo (`-filter_complex_script`) e não passa do limite de linha de comando no Windows. Grav.: média. Arquivos: `pipeline/edit/silence.py`. Depende de: nada. — concluída (PR #125, merge em 2026-12-21)
 - [ ] FC1-T22 — Encerramento do motor não deixa FFmpeg órfão (encerramento gracioso e `taskkill /T` como último recurso). Grav.: média. Arquivos: `app/src/main/engine/system.ts`, `index.ts`, motor `main.py`. Depende de: nada.
 - [ ] FC1-T23 — Falha parcial na sincronização não deixa eventos marcados com ID revertido. Grav.: média. Arquivos: `scheduler/calendar_sync/sync.py`, `api/v1/calendario.py`. Depende de: FC1-T19.
 - [ ] FC1-T24 — Modo automático: com mais de uma rede com tabela de picos, o horário-base usa a média das redes (e não só a primeira). Grav.: média. Arquivos: `pipeline/automatico.py`. Origem: decisão do usuário em 2026-12-21 sobre o FC1-T11. Depende de: nada.
@@ -122,6 +122,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - R1-B9 (média): `PUT /videos/{id}/etapas` devolve 409 quando o item já tem job de edição (corte, reenquadramento, legendas ou quadros) na fila, em execução, aguardando quota ou pausado; não grava a escolha nem enfileira outra cadeia em paralelo. Regressão: `test_fc1_t18_uma_cadeia_de_edicao_por_item`. FC1-T18.
 - R1-B10 (média): a sincronização da agenda deixou de segurar a transação de escrita do SQLite durante as chamadas ao Google. Agora lê (listar), grava de uma vez só o que veio do Google e o syncToken (transação única, sem rede), e só então envia: planeja com leitura, chama o Google sem transação aberta e grava cada retorno logo depois da chamada. O vínculo de compromisso criado pelo Google nasce pendente (`synced_at` nulo) e o envio do mesmo ciclo marca o evento com o ID do app. Regressão: `test_fc1_t19_chamadas_de_rede_nao_seguram_o_lock_de_escrita` em `engine/tests/integration/test_rf31_sincroniza_agenda.py`. FC1-T19.
 - R1-B11 (média): o handler `transcrever` agora falha o job (definitivo, "vídeo sem fala detectável") quando a transcrição não tem texto (vídeo sem áudio ou silencioso), em vez de gravar transcrição vazia e encadear o corte; o item continua `importado` e nenhuma etapa seguinte é enfileirada. Regressão: `test_fc1_t20_video_sem_audio_falha_e_nao_segue_a_cadeia` em `engine/tests/integration/test_transcricao.py`. FC1-T20.
+- R1-B12 (média): `cortar_silencios` agora grava o grafo de filtros num arquivo temporário (`-filter_complex_script`, removido ao fim) em vez de passá-lo na linha de comando, que no Windows tem limite de ~32 mil caracteres e estourava com muitos trechos de fala. Regressão: `test_fc1_t21_grafo_grande_vai_em_arquivo_e_nao_na_linha_de_comando` em `engine/tests/unit/test_silencio.py`. FC1-T21.
 
 ## Descartados
 - (nenhum)
