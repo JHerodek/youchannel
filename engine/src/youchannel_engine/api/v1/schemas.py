@@ -91,6 +91,7 @@ class LimitesOut(BaseModel):
     tag_max: int | None
     forbidden_chars: str
     hashtags_max: int | None
+    mentions_max: int | None
     description_utf16: bool
 
 

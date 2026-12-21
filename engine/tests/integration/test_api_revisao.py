@@ -511,3 +511,12 @@ def test_fc4_t06_item_em_revisao_nao_agenda_redes_faltantes(
         headers=AUTH,
     )
     assert resposta.status_code == 409
+
+
+def test_r5_a4_revisao_expoe_o_limite_de_mencoes(client: TestClient, app: FastAPI) -> None:
+    video = _item_em_revisao(app)
+    _metadados_instagram(app, video)
+    redes = client.get(f"/api/v1/videos/{video}/revisao", headers=AUTH).json()["metadata"]
+    por_rede = {linha["network"]: linha["limits"] for linha in redes}
+    assert por_rede["youtube"]["mentions_max"] is None
+    assert por_rede["instagram"]["mentions_max"] == 20

@@ -36,6 +36,7 @@ const revisao = (sobrescrita: Partial<RevisaoDoVideo['item']> = {}): RevisaoDoVi
         tagMax: 30,
         forbiddenChars: '<>',
         hashtagsMax: 60,
+        mentionsMax: null,
         descriptionUtf16: false,
       },
     },

@@ -511,6 +511,11 @@ function FormularioDaRede({
           {textos.contadorHashtags(contadores.hashtags.usado, contadores.hashtags.maximo)}
         </span>
       </label>
+      {contadores.mencoes.maximo !== null && (
+        <span className={`block text-sm ${contadores.mencoes.excedido ? 'font-semibold' : ''}`}>
+          {textos.contadorMencoes(contadores.mencoes.usado, contadores.mencoes.maximo)}
+        </span>
+      )}
       <ContadorDeCampo
         id={`tags-${linha.network}`}
         rotulo={textos.tagsCampo}
