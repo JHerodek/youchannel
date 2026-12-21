@@ -1,7 +1,8 @@
 """Despacho no horário (RF-15, RN-07).
 
 - Redes com agendamento nativo comprovado (YouTube, `publishAt`): a publicação é enviada
-  antecipadamente, até 24 h antes do horário; a regra de atraso não se aplica (RN-07). No
+  antecipadamente, até 24 h antes do horário. Se o horário já passou (computador desligado), vale
+  a RN-07: até 2 h publica na hora; acima disso vai a `atrasado` (FC3-T11). No
   YouTube só com a visibilidade `public`: `publishAt` exige `private` no envio e o vídeo vira
   público no horário, então com `unlisted` ou `private` vale o despacho no horário, sem
   `publishAt` (FC2-T12).
@@ -119,18 +120,17 @@ def enfileira_vencidas(engine: Engine, queue: JobQueue, agora: datetime) -> list
         for publicacao in candidatas:
             assert publicacao.scheduled_for is not None
             horario = _utc(publicacao.scheduled_for)
-            if _agendamento_nativo(engine, publicacao.network):
-                if horario > agora + JANELA_AGENDAMENTO_NATIVO:
-                    continue
-                atraso_s = 0
-            else:
-                if horario > agora:
-                    continue
-                if esta_atrasada(horario, agora):
-                    _transita_se_igual(session, publicacao, horario, ATRASADO, agora)
-                    session.commit()
-                    continue
-                atraso_s = int((agora - horario).total_seconds())
+            nativo = _agendamento_nativo(engine, publicacao.network)
+            if nativo and horario > agora + JANELA_AGENDAMENTO_NATIVO:
+                continue
+            if not nativo and horario > agora:
+                continue
+            if horario <= agora and esta_atrasada(horario, agora):
+                # RN-07 vale também para o nativo: o envio antecipado não aconteceu (FC3-T11).
+                _transita_se_igual(session, publicacao, horario, ATRASADO, agora)
+                session.commit()
+                continue
+            atraso_s = max(0, int((agora - horario).total_seconds()))
             # Enfileira antes de marcar: se o processo cair entre os dois passos, o handler
             # aceita o job duplicado sem publicar de novo (a transição é condicional).
             job_id = queue.enqueue(
@@ -243,6 +243,26 @@ def _antes_do_horario(engine: Engine, publicacao_id: int) -> bool:
         if _agendamento_nativo(engine, publicacao.network):
             return horario > agora + JANELA_AGENDAMENTO_NATIVO
         return horario > agora
+
+
+def _atrasada_no_nativo(engine: Engine, publicacao_id: int) -> bool:
+    """RN-07 no agendamento nativo: horário vencido há mais de 2 h vai a `atrasado` (FC3-T11).
+
+    Sem o envio antecipado (computador desligado), publicar agora sairia fora da tolerância; o
+    usuário decide entre "Publicar agora" e "Remarcar", como nas demais redes.
+    """
+    with Session(engine) as session:
+        publicacao = session.get(Publication, publicacao_id)
+        if publicacao is None or publicacao.state not in (AGENDADO, ENFILEIRADA):
+            return False
+        if publicacao.scheduled_for is None:
+            return False
+        if not _agendamento_nativo(engine, publicacao.network):
+            return False
+        if not esta_atrasada(publicacao.scheduled_for, datetime.now(UTC)):
+            return False
+        estado = publicacao.state
+    return _marca(engine, publicacao_id, (estado,), ATRASADO) > 0
 
 
 def _devolve_envio_antecipado(engine: Engine, publicacao_id: int) -> bool:
@@ -359,6 +379,9 @@ def criar_handler_publicacao(
         if _antes_do_horario(engine, publicacao_id):
             _log.info("publication %s still scheduled for later; job skipped", publicacao_id)
             return  # job antigo reenfileirado ("Repetir") após reagendar: não antecipa (R3-A1)
+        if _atrasada_no_nativo(engine, publicacao_id):
+            _log.info("publication %s is late beyond tolerance; marked late (RN-07)", publicacao_id)
+            return
         if _devolve_envio_antecipado(engine, publicacao_id):
             _log.info("publication %s back to scheduled; no native scheduling", publicacao_id)
             return
