@@ -13,11 +13,26 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from youchannel_engine.api.v1.deps import QueueDep, SessionDep
-from youchannel_engine.db.models import Item, Transcript
-from youchannel_engine.jobs.chain import KIND_CORTAR_SILENCIOS
+from youchannel_engine.db.models import Item, Job, Transcript
+from youchannel_engine.jobs.chain import (
+    KIND_CORTAR_SILENCIOS,
+    KIND_LEGENDAR,
+    KIND_QUADROS,
+    KIND_REENQUADRAR,
+)
+from youchannel_engine.jobs.queue import JobState
 from youchannel_engine.pipeline.edit.etapas import etapas_do_item, salva_etapas_do_item
 
 router = APIRouter(prefix="/videos", tags=["etapas"])
+
+# Jobs de edição ainda não terminados: enquanto houver um, a cadeia do item está em andamento.
+_KINDS_DE_EDICAO = (KIND_CORTAR_SILENCIOS, KIND_REENQUADRAR, KIND_LEGENDAR, KIND_QUADROS)
+_ESTADOS_PENDENTES = (
+    JobState.NA_FILA,
+    JobState.EM_EXECUCAO,
+    JobState.AGUARDANDO_QUOTA,
+    JobState.PAUSADO,
+)
 
 
 class EstadoDaEtapaOut(BaseModel):
@@ -59,6 +74,8 @@ def gravar(
         raise HTTPException(status_code=404, detail=f"item {video_id} não existe")
     if not _transcrito(session, video_id):
         raise HTTPException(status_code=409, detail="o vídeo ainda não foi transcrito")
+    if _edicao_pendente(session, video_id):
+        raise HTTPException(status_code=409, detail="já há uma edição em andamento para este vídeo")
     try:
         salva_etapas_do_item(request.app.state.engine, video_id, corpo.etapas)
     except ValueError as erro:
@@ -71,5 +88,18 @@ def gravar(
 def _transcrito(session: Session, video_id: int) -> bool:
     return (
         session.scalars(select(Transcript.id).where(Transcript.item_id == video_id)).first()
+        is not None
+    )
+
+
+def _edicao_pendente(session: Session, video_id: int) -> bool:
+    return (
+        session.scalars(
+            select(Job.id).where(
+                Job.item_id == video_id,
+                Job.kind.in_(_KINDS_DE_EDICAO),
+                Job.state.in_(_ESTADOS_PENDENTES),
+            )
+        ).first()
         is not None
     )

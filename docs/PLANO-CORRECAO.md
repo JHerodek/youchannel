@@ -61,7 +61,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 | R1-B4 | execução | captions.py (ASS compartilhado entre workers) | alta | corrigido — FC1-T15 |
 | R1-B6 | execução | lifecycle.ts (motor morre depois de pronto) | alta | confirmado — FC1-T16 |
 | R1-B8 | execução | etapas.py / handlers (revisão altera derivado) | média | corrigido — FC1-T17 |
-| R1-B9 | execução | etapas.py (cadeias paralelas do mesmo item) | média | confirmado — FC1-T18 |
+| R1-B9 | execução | etapas.py (cadeias paralelas do mesmo item) | média | corrigido — FC1-T18 |
 | R1-B10 | execução | calendar_sync/sync.py (lock do SQLite na rede) | média | confirmado — FC1-T19 |
 | R1-B11 | execução | whisper.py (vídeo sem áudio) | média | confirmado — FC1-T20 |
 | R1-B12 | execução | silence.py (limite de linha de comando no Windows) | média | confirmado (verificar no Windows pelo CI) — FC1-T21 |
@@ -90,7 +90,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - [x] FC1-T15 — Legendas: arquivo ASS por item, apagado no fim. Grav.: alta. Arquivos: `pipeline/edit/captions.py`. Depende de: nada. — concluída (PR #119, merge em 2026-12-21)
 - [x] FC1-T16 — Motor que cai depois de pronto vira `failed` com aviso e reinício limitado. Grav.: alta. Arquivos: `app/src/main/engine/lifecycle.ts`, `index.ts`. Depende de: nada. — concluída (PR #120, merge em 2026-12-21)
 - [x] FC1-T17 — Publicação envia o derivado final mesmo após mudança de etapas na Revisão. Grav.: média. Arquivos: `api/v1/etapas.py`, `scheduler/dispatch.py`. Depende de: FC1-T01. — concluída (PR #121, merge em 2026-12-21)
-- [ ] FC1-T18 — Uma cadeia de edição por item por vez (409 se já há job de edição pendente). Grav.: média. Arquivos: `api/v1/etapas.py`. Depende de: nada.
+- [x] FC1-T18 — Uma cadeia de edição por item por vez (409 se já há job de edição pendente). Grav.: média. Arquivos: `api/v1/etapas.py`. Depende de: nada. — concluída (PR #122, merge em 2026-12-21)
 - [ ] FC1-T19 — Sincronização da agenda não segura transação de escrita durante chamadas de rede. Grav.: média. Arquivos: `scheduler/calendar_sync/sync.py`. Depende de: nada.
 - [ ] FC1-T20 — Vídeo sem áudio gera transcrição vazia e a cadeia segue. Grav.: média. Arquivos: `pipeline/transcribe/whisper.py`, `handler.py`. Depende de: nada.
 - [ ] FC1-T21 — Corte de silêncios usa grafo em arquivo (`-filter_complex_script`) e não passa do limite de linha de comando no Windows. Grav.: média. Arquivos: `pipeline/edit/silence.py`. Depende de: nada.
@@ -119,6 +119,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - R1-B4 (alta): as legendas queimadas deixaram de compartilhar `legendas.ass` entre itens; o ASS temporário agora leva o nome do destino (um por item) e é apagado no fim, também em falha do FFmpeg. Regressão: `test_fc1_t15_ass_por_item_e_apagado_mesmo_com_falha`. FC1-T15.
 - R1-B6 (alta): o main agora supervisiona o motor (`superviseEngine`): se ele cai depois de pronto, o estado volta a `starting`, o motor é reiniciado (até 3 vezes, nova porta e token, chave do LLM reentregue) e, esgotado o limite, vira `failed` com aviso ao usuário. Regressão: `fc1_t16_*` em `app/tests/unit/engine-lifecycle.test.ts`. FC1-T16.
 - R1-B8 (média): o handler `publicar` não confia mais no `derivative_id` guardado quando ele é um derivado de edição (ou está vazio): a Revisão refaz as etapas apagando e recriando derivados (o ID some, `SET NULL`), e o envio caía no bruto ou em arquivo velho. Agora usa `derivado_final` no momento do envio (etapas ativas e arquivo mais recente), ou o bruto se nenhuma está ativa. Regressão: `test_fc1_t17_publicacao_envia_o_derivado_final_apos_mudar_etapas`. FC1-T17.
+- R1-B9 (média): `PUT /videos/{id}/etapas` devolve 409 quando o item já tem job de edição (corte, reenquadramento, legendas ou quadros) na fila, em execução, aguardando quota ou pausado; não grava a escolha nem enfileira outra cadeia em paralelo. Regressão: `test_fc1_t18_uma_cadeia_de_edicao_por_item`. FC1-T18.
 
 ## Descartados
 - (nenhum)
