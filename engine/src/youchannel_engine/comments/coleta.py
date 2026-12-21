@@ -6,7 +6,8 @@
   depois (`aguardando_quota`, sem contar como falha).
 - Quota: ao primeiro erro de quota a coleta para; as páginas já lidas ficam gravadas e o
   `pageToken` da página que falhou fica pendente (`settings`): a coleta seguinte olha o topo e
-  retoma dali, sem refazer o que já foi gravado (R5-B3).
+  retoma dali, sem refazer o que já foi gravado (R5-B3). No Instagram o mesmo vale por vídeo,
+  guardando a URL da página (sem o token) em uma chave própria (R6-3).
 - Sem dados do autor (RN-18): o modelo `Comentario` não tem coluna para isso.
 """
 
@@ -16,18 +17,17 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from typing import Protocol
 
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
-from youchannel_engine.comments.instagram import (
-    ColetorDeComentariosInstagram,
-    sequencias_do_instagram,
-)
+from youchannel_engine.comments.instagram import ColetorDeComentariosInstagram, sem_token
 from youchannel_engine.comments.youtube import (
     ComentarioColetado,
     ConversaColetada,
+    ErroDeComentarios,
     PaginaDeComentarios,
 )
 from youchannel_engine.db.models import Account, Comentario, Job, Setting
@@ -42,6 +42,7 @@ REDE_INSTAGRAM = "instagram"
 CONTA_CONECTADA = "conectada"
 ADIAMENTO_POR_PUBLICACAO = timedelta(hours=1)
 CHAVE_PENDENTES_YOUTUBE = "coleta_comentarios_youtube_pendentes"
+CHAVE_PENDENTES_INSTAGRAM = "coleta_comentarios_instagram_pendentes"  # + ":<id do vídeo>"
 
 
 class ColetorDePaginas(Protocol):
@@ -98,8 +99,8 @@ def _ids_conhecidos(session: Session, rede: str) -> set[str]:
     return set(session.scalars(select(Comentario.id_externo).where(Comentario.rede == rede)).all())
 
 
-def _ler_pendentes(session: Session) -> list[str]:
-    linha = session.get(Setting, CHAVE_PENDENTES_YOUTUBE)
+def _ler_pendentes(session: Session, chave: str) -> list[str]:
+    linha = session.get(Setting, chave)
     if linha is None:
         return []
     try:
@@ -109,14 +110,14 @@ def _ler_pendentes(session: Session) -> list[str]:
     return [t for t in valor if isinstance(t, str)] if isinstance(valor, list) else []
 
 
-def _gravar_pendentes(engine: Engine, pendentes: list[str]) -> None:
+def _gravar_pendentes(engine: Engine, chave: str, pendentes: list[str]) -> None:
     with Session(engine) as session:
-        linha = session.get(Setting, CHAVE_PENDENTES_YOUTUBE)
+        linha = session.get(Setting, chave)
         if not pendentes:
             if linha is not None:
                 session.delete(linha)
         elif linha is None:
-            session.add(Setting(key=CHAVE_PENDENTES_YOUTUBE, value=json.dumps(pendentes)))
+            session.add(Setting(key=chave, value=json.dumps(pendentes)))
         else:
             linha.value = json.dumps(pendentes)
         session.commit()
@@ -178,6 +179,47 @@ def criar_handler_coletar_comentarios(
             session.commit()
         return gravados, parar
 
+    def percorrer(
+        rede: str,
+        chave: str,
+        buscar: Callable[[str | None], PaginaDeComentarios],
+        conhecidos: set[str],
+        momento: datetime,
+        descartar_recusada: bool = False,
+    ) -> int:
+        """Lê o topo (novidades) e depois cada trecho pendente por falha anterior.
+
+        `descartar_recusada`: abandona a pendência que a rede recusa de vez, para que uma URL
+        inválida não trave a coleta dos demais vídeos.
+        """
+        with Session(engine) as session:
+            trechos: list[str | None] = [None, *_ler_pendentes(session, chave)]
+        total = 0
+        for indice, inicio in enumerate(trechos):
+            pagina_token = inicio
+            while True:
+                try:
+                    pagina = buscar(pagina_token)
+                except ErroDeComentarios:
+                    if descartar_recusada and inicio is not None:
+                        break
+                    _guardar_falha(chave, pagina_token, trechos[indice + 1 :])
+                    raise
+                except Exception:
+                    _guardar_falha(chave, pagina_token, trechos[indice + 1 :])
+                    raise
+                gravados, parar = gravar(rede, pagina, conhecidos, momento)
+                total += gravados
+                if parar or not pagina.proxima:
+                    break
+                pagina_token = pagina.proxima
+        _gravar_pendentes(engine, chave, [])
+        return total
+
+    def _guardar_falha(chave: str, falhou: str | None, adiante: list[str | None]) -> None:
+        pendentes = [sem_token(t) for t in (falhou, *adiante) if t is not None]
+        _gravar_pendentes(engine, chave, pendentes)
+
     def coletar(ctx: JobContext) -> None:
         momento = agora()
         with Session(engine) as session:
@@ -188,7 +230,6 @@ def criar_handler_coletar_comentarios(
                 )
             conhecidos_youtube = _ids_conhecidos(session, REDE_DOS_COMENTARIOS)
             conhecidos_instagram = _ids_conhecidos(session, REDE_INSTAGRAM)
-            pendentes = _ler_pendentes(session)
         novos = {REDE_DOS_COMENTARIOS: 0, REDE_INSTAGRAM: 0}
         canal = canal_de()
         if canal is None:
@@ -196,39 +237,27 @@ def criar_handler_coletar_comentarios(
         else:
             conta_yt = _id_da_conta_conectada(engine, REDE_DOS_COMENTARIOS)
             token = token_de(conta_yt if conta_yt is not None else 0)
-            # Topo primeiro (novidades); depois cada trecho que ficou pendente por falha anterior.
-            trechos: list[str | None] = [None, *pendentes]
-            for indice, inicio in enumerate(trechos):
-                pagina_token = inicio
-                while True:
-                    try:
-                        pagina = coletor.pagina(token, canal, pagina_token)
-                    except Exception:
-                        falhou = [] if pagina_token is None else [pagina_token]
-                        restantes = [t for t in trechos[indice + 1 :] if t is not None]
-                        _gravar_pendentes(engine, [*falhou, *restantes])
-                        raise
-                    gravados, parar = gravar(
-                        REDE_DOS_COMENTARIOS, pagina, conhecidos_youtube, momento
-                    )
-                    novos[REDE_DOS_COMENTARIOS] += gravados
-                    if parar or not pagina.proxima:
-                        break
-                    pagina_token = pagina.proxima
-            _gravar_pendentes(engine, [])
+            novos[REDE_DOS_COMENTARIOS] = percorrer(
+                REDE_DOS_COMENTARIOS,
+                CHAVE_PENDENTES_YOUTUBE,
+                partial(coletor.pagina, token, canal),
+                conhecidos_youtube,
+                momento,
+            )
         if instagram is not None:
             conta = instagram.conta_de()
             if conta is not None:
                 conta_ig = _id_da_conta_conectada(engine, REDE_INSTAGRAM)
                 token_ig = instagram.token_de(conta_ig if conta_ig is not None else 0)
-                for sequencia in sequencias_do_instagram(instagram.coletor, token_ig, conta):
-                    for pagina in sequencia:
-                        gravados, parar = gravar(
-                            REDE_INSTAGRAM, pagina, conhecidos_instagram, momento
-                        )
-                        novos[REDE_INSTAGRAM] += gravados
-                        if parar:
-                            break
+                for media_id in instagram.coletor.videos(token_ig, conta):
+                    novos[REDE_INSTAGRAM] += percorrer(
+                        REDE_INSTAGRAM,
+                        f"{CHAVE_PENDENTES_INSTAGRAM}:{media_id}",
+                        partial(instagram.coletor.pagina, token_ig, media_id),
+                        conhecidos_instagram,
+                        momento,
+                        descartar_recusada=True,
+                    )
         ctx.set_result({"novos": novos})
 
     return coletar

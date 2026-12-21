@@ -5,6 +5,7 @@ Banco SQLite real; a Graph API é falsa, com as respostas gravadas em `tests/con
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,7 +22,7 @@ from youchannel_engine.comments.coleta import (
     enfileira_coleta_de_comentarios,
 )
 from youchannel_engine.comments.instagram import ColetorDeComentariosInstagram
-from youchannel_engine.db.models import Base, Comentario
+from youchannel_engine.db.models import Base, Comentario, Setting
 from youchannel_engine.db.session import create_sqlite_engine
 from youchannel_engine.jobs.errors import QuotaExceededError
 from youchannel_engine.jobs.queue import JobQueue
@@ -143,3 +144,65 @@ def test_rn20_instagram_para_no_erro_de_quota(engine: Engine) -> None:
 
     # O vídeo m1 (3 comentários) já foi lido e gravado antes da quota no m3.
     assert len(_instagram(engine)) == 3
+
+
+PROXIMA_M1 = "https://graph.facebook.com/v27.0/m1/comments?after=PAG2"
+
+
+def _corpo(*ids: str, proxima: str | None = None) -> bytes:
+    corpo: dict[str, Any] = {
+        "data": [{"id": i, "text": i, "timestamp": "2026-12-16T10:00:00+0000"} for i in ids]
+    }
+    if proxima:
+        corpo["paging"] = {"next": proxima}
+    return json.dumps(corpo).encode()
+
+
+def _graph_paginado(pagina_2: tuple[int, bytes]) -> GraphFalsa:
+    # A ordem importa: a URL da página 2 é casada antes da URL da primeira página.
+    proxima = f"{PROXIMA_M1}&access_token={TOKEN}"
+    return GraphFalsa(
+        {
+            "/ig-user-1/media": (200, (PASTA / "midias.json").read_bytes()),
+            "after=PAG2": pagina_2,
+            "/m1/comments": (200, _corpo("ig-novo-2", "ig-novo-1", proxima=proxima)),
+            "/m3/comments": (200, _corpo("ig-m3")),
+        }
+    )
+
+
+def _limite() -> tuple[int, bytes]:
+    return 400, (PASTA / "erro_limite_comentarios.json").read_bytes()
+
+
+def _ids(engine: Engine) -> set[str]:
+    return {c.id_externo for c in _instagram(engine)}
+
+
+def test_r6_3_instagram_retoma_na_pagina_que_falhou(engine: Engine) -> None:
+    with pytest.raises(QuotaExceededError):
+        _handler(engine, _graph_paginado(_limite()))(_contexto(engine))
+    assert _ids(engine) == {"ig-novo-2", "ig-novo-1"}
+    with Session(engine) as session:
+        guardado = " ".join(s.value for s in session.scalars(select(Setting)).all())
+    assert "after=PAG2" in guardado
+    assert TOKEN not in guardado  # o `paging.next` da Meta pode trazer o token
+
+    graph = _graph_paginado((200, _corpo("ig-antigo")))
+    _handler(engine, graph)(_contexto(engine))
+    assert _ids(engine) == {"ig-novo-2", "ig-novo-1", "ig-antigo", "ig-m3"}
+
+    # Em dia: sem pendência, a coleta seguinte só olha o topo de cada vídeo.
+    em_dia = _graph_paginado((200, _corpo("ig-antigo")))
+    _handler(engine, em_dia)(_contexto(engine))
+    assert not any("after=PAG2" in u for u in em_dia.urls)
+
+
+def test_r6_3_instagram_pendencia_recusada_de_vez_nao_trava_a_coleta(engine: Engine) -> None:
+    with pytest.raises(QuotaExceededError):
+        _handler(engine, _graph_paginado(_limite()))(_contexto(engine))
+
+    _handler(engine, _graph_paginado((400, b'{"error": {"code": 100}}')))(_contexto(engine))
+    assert "ig-m3" in _ids(engine)
+    with Session(engine) as session:
+        assert not session.scalars(select(Setting)).all()

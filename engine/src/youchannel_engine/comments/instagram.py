@@ -13,10 +13,10 @@ Dados do autor (`username`, `from`, `user`) não são pedidos nem lidos (RN-18).
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from youchannel_engine.comments.youtube import (
     ComentarioColetado,
@@ -67,6 +67,19 @@ def _comentario(bruto: Mapping[str, Any], media_id: str, pai: str | None) -> Com
     )
 
 
+def sem_token(url: str) -> str:
+    """Tira o token que o `paging.next` da Graph API pode repetir, antes de guardar no banco."""
+    partes = urlsplit(url)
+    if not partes.query:
+        return url
+    consulta = [
+        (nome, valor)
+        for nome, valor in parse_qsl(partes.query, keep_blank_values=True)
+        if nome not in ("access_token", "appsecret_proof")
+    ]
+    return urlunsplit(partes._replace(query=urlencode(consulta)))
+
+
 def interpreta_comentarios(corpo: Mapping[str, Any], media_id: str) -> PaginaDeComentarios:
     conversas: list[ConversaColetada] = []
     for item in corpo.get("data", []):
@@ -115,23 +128,3 @@ class ColetorDeComentariosInstagram:
                 {"fields": "id,text,timestamp,like_count,replies{id,text,timestamp,like_count}"}
             )
         return interpreta_comentarios(self._get(url_da_pagina, token), media_id)
-
-
-def sequencias_do_instagram(
-    coletor: ColetorDeComentariosInstagram, token: str, ig_user_id: str
-) -> Iterator[Iterator[PaginaDeComentarios]]:
-    """Uma sequência de páginas por vídeo da conta, cada uma da mais nova para a mais antiga."""
-    for media_id in coletor.videos(token, ig_user_id):
-        yield _paginas_de_um_video(coletor, token, media_id)
-
-
-def _paginas_de_um_video(
-    coletor: ColetorDeComentariosInstagram, token: str, media_id: str
-) -> Iterator[PaginaDeComentarios]:
-    proxima: str | None = None
-    while True:
-        pagina = coletor.pagina(token, media_id, proxima)
-        yield pagina
-        if not pagina.proxima:
-            return
-        proxima = pagina.proxima
