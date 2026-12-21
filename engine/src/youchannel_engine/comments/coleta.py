@@ -8,12 +8,15 @@
   `pageToken` da página que falhou fica pendente (`settings`): a coleta seguinte olha o topo e
   retoma dali, sem refazer o que já foi gravado (R5-B3). No Instagram o mesmo vale por vídeo,
   guardando a URL da página (sem o token) em uma chave própria (R6-3).
+- Pendência recusada de vez pela rede (ex.: `pageToken` inválido) é descartada; a do YouTube é
+  por canal, e a falha do YouTube não impede a coleta do Instagram (R7-4).
 - Sem dados do autor (RN-18): o modelo `Comentario` não tem coluna para isso.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -41,8 +44,11 @@ REDE_DOS_COMENTARIOS = "youtube"
 REDE_INSTAGRAM = "instagram"
 CONTA_CONECTADA = "conectada"
 ADIAMENTO_POR_PUBLICACAO = timedelta(hours=1)
-CHAVE_PENDENTES_YOUTUBE = "coleta_comentarios_youtube_pendentes"
+CHAVE_PENDENTES_YOUTUBE = "coleta_comentarios_youtube_pendentes"  # + ":<id do canal>"
 CHAVE_PENDENTES_INSTAGRAM = "coleta_comentarios_instagram_pendentes"  # + ":<id do vídeo>"
+
+
+logger = logging.getLogger(__name__)
 
 
 class ColetorDePaginas(Protocol):
@@ -121,6 +127,19 @@ def _gravar_pendentes(engine: Engine, chave: str, pendentes: list[str]) -> None:
         else:
             linha.value = json.dumps(pendentes)
         session.commit()
+
+
+def _migrar_pendentes_sem_canal(engine: Engine, chave_do_canal: str) -> None:
+    """Passa a pendência da chave antiga, sem canal, para a do canal conectado (R7-4).
+
+    Se o token for de outro canal e a API o recusar, ele é descartado na própria coleta.
+    """
+    with Session(engine) as session:
+        antigos = _ler_pendentes(session, CHAVE_PENDENTES_YOUTUBE)
+        atuais = _ler_pendentes(session, chave_do_canal)
+    if antigos:
+        _gravar_pendentes(engine, chave_do_canal, list(dict.fromkeys(atuais + antigos)))
+        _gravar_pendentes(engine, CHAVE_PENDENTES_YOUTUBE, [])
 
 
 def _linha(rede: str, comentario: ComentarioColetado, momento: datetime) -> Comentario:
@@ -231,19 +250,43 @@ def criar_handler_coletar_comentarios(
             conhecidos_youtube = _ids_conhecidos(session, REDE_DOS_COMENTARIOS)
             conhecidos_instagram = _ids_conhecidos(session, REDE_INSTAGRAM)
         novos = {REDE_DOS_COMENTARIOS: 0, REDE_INSTAGRAM: 0}
+        # A falha do YouTube só é propagada depois da coleta do Instagram (R7-4).
+        falha_youtube: Exception | None = None
+        try:
+            coletar_youtube(ctx, novos, conhecidos_youtube, momento)
+        except Exception as exc:
+            falha_youtube = exc
+        try:
+            coletar_instagram(novos, conhecidos_instagram, momento)
+        except Exception:
+            if falha_youtube is None:
+                raise
+            logger.exception("Instagram comment collection also failed")
+        if falha_youtube is not None:
+            raise falha_youtube
+        ctx.set_result({"novos": novos})
+
+    def coletar_youtube(
+        ctx: JobContext, novos: dict[str, int], conhecidos: set[str], momento: datetime
+    ) -> None:
         canal = canal_de()
         if canal is None:
             ctx.set_result({"novos": novos, "motivo": "sem canal do YouTube conectado"})
-        else:
-            conta_yt = _id_da_conta_conectada(engine, REDE_DOS_COMENTARIOS)
-            token = token_de(conta_yt if conta_yt is not None else 0)
-            novos[REDE_DOS_COMENTARIOS] = percorrer(
-                REDE_DOS_COMENTARIOS,
-                CHAVE_PENDENTES_YOUTUBE,
-                partial(coletor.pagina, token, canal),
-                conhecidos_youtube,
-                momento,
-            )
+            return
+        conta_yt = _id_da_conta_conectada(engine, REDE_DOS_COMENTARIOS)
+        token = token_de(conta_yt if conta_yt is not None else 0)
+        chave = f"{CHAVE_PENDENTES_YOUTUBE}:{canal}"
+        _migrar_pendentes_sem_canal(engine, chave)
+        novos[REDE_DOS_COMENTARIOS] = percorrer(
+            REDE_DOS_COMENTARIOS,
+            chave,
+            partial(coletor.pagina, token, canal),
+            conhecidos,
+            momento,
+            descartar_recusada=True,
+        )
+
+    def coletar_instagram(novos: dict[str, int], conhecidos: set[str], momento: datetime) -> None:
         if instagram is not None:
             conta = instagram.conta_de()
             if conta is not None:
@@ -254,10 +297,9 @@ def criar_handler_coletar_comentarios(
                         REDE_INSTAGRAM,
                         f"{CHAVE_PENDENTES_INSTAGRAM}:{media_id}",
                         partial(instagram.coletor.pagina, token_ig, media_id),
-                        conhecidos_instagram,
+                        conhecidos,
                         momento,
                         descartar_recusada=True,
                     )
-        ctx.set_result({"novos": novos})
 
     return coletar
