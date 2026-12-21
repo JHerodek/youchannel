@@ -704,3 +704,34 @@ def test_fc4_t07_dia_inteiro_do_app_vai_ao_google_no_mesmo_dia(
     evento = next(iter(google.eventos_ativos().values()))
     assert evento["start"] == {"date": "2026-12-25"}
     assert evento["end"] == {"date": "2026-12-26"}
+
+
+def test_r5_b4_evento_sem_duracao_e_ignorado_com_aviso(
+    app: FastAPI, google: AgendaFalsaDoGoogle
+) -> None:
+    google.inserir(
+        {
+            "summary": "Sem duração",
+            "start": _horario("2026-12-19T12:00:00Z"),
+            "end": _horario("2026-12-19T12:00:00Z"),
+        }
+    )
+    google.inserir(
+        {
+            "summary": "Evento válido",
+            "start": _horario("2026-12-19T14:00:00Z"),
+            "end": _horario("2026-12-19T15:00:00Z"),
+        }
+    )
+
+    resultado = _ciclo(app, google, datetime(2026, 12, 17, 13, 0, tzinfo=UTC))
+
+    assert len(resultado.avisos) == 1
+    assert "Sem duração" in resultado.avisos[0]
+    assert resultado.recebidos == 1
+    with _sessao(app) as session:
+        titulos = {c.title for c in session.scalars(select(Appointment))}
+        assert titulos == {"Evento válido"}
+        # O syncToken avança: o evento inválido não trava os ciclos seguintes.
+        assert session.get(Setting, CHAVE_SYNC_TOKEN) is not None
+    assert _ciclo(app, google, datetime(2026, 12, 17, 14, 0, tzinfo=UTC)).avisos == []
