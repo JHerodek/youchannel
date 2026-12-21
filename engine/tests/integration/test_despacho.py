@@ -804,3 +804,19 @@ def test_fc4_t05_handler_com_conta_desconectada_vai_a_requer_acao_sem_publicar(
     assert adaptador.chamadas == []
     assert tokens == []
     assert _estado(banco, pid)[0] == "requer_acao"
+
+
+def test_r5_b1_publicando_apos_queda_com_conta_desconectada_vai_a_requer_acao(
+    banco: Engine, tmp_path: Path
+) -> None:
+    """R5-B1: `publicando` resto de queda, com a conta desconectada, não fica preso."""
+    pid = _publicacao(banco, tmp_path, estado="publicando")
+    with Session(banco) as session:
+        conta = session.scalars(select(Account)).one()
+        conta.state = "desconectada"
+        session.commit()
+    adaptador = PublisherFalso()
+    criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda conta_id: "t")(_ctx(banco, pid))
+
+    assert adaptador.chamadas == []
+    assert _estado(banco, pid)[0] == "requer_acao"
