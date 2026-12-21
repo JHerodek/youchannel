@@ -30,30 +30,6 @@ Medida em `origin/main` (45fe388) em 2026-12-21.
 ## Informativos
 - `miniaturas.spec.ts > rf20_escolhe_capa`: falha intermitente no CI (ver acima).
 
-## Rodada 3
-
-Auditoria R3 sobre `origin/main`. Os achados R3-A2 a R3-A5 são registrados pelas respectivas tarefas (FC3-T02 em diante); esta seção traz R3-A1, as decisões e as tarefas já conhecidas.
-
-Decisões tomadas (2026-12-21):
-- R3-D1: publicação no YouTube nativo (`public`) quando o computador ficou desligado além do horário. Aplicar a RN-07 também ao nativo (Recomendado, escolha do usuário): o envio antecipado não aconteceu, então o atraso maior que 2 h exige decisão.
-- R3-D2: vídeo sem fala (só música ou B-roll) falha na transcrição (FC1-T20, FC2-T09) e o item fica `importado`. Manter e registrar a decisão (Recomendado, escolha do usuário); a EF não exige fala.
-
-### Tabela de achados
-
-| ID | Auditor | Local | Gravidade | Status |
-|---|---|---|---|---|
-| R3-A1 | lógica | dispatch.py (`publicar` aceita `agendado` sem conferir o horário; "Repetir" antecipa) | alta | corrigido — FC3-T01 |
-| R3-A3 | lógica | review.py `descarta` (não chama `limpar_se_concluido`) | média | corrigido — FC3-T02 |
-
-### Tarefas
-
-- [x] FC3-T01 — O handler `publicar` não envia publicação `agendado` cujo horário ainda não chegou (job antigo reenfileirado por "Repetir" após reagendar). Grav.: alta. Arquivos: `engine/src/youchannel_engine/scheduler/dispatch.py`. Depende de: FC2-T03. — concluída (PR #144, merge em 2026-12-21)
-- [x] FC3-T02 — Descartar um item com alguma rede já publicada também roda `limpar_se_concluido` (RF-21, RN-05). Grav.: média. Arquivos: `engine/src/youchannel_engine/review.py`, `jobs/cleanup.py`. Depende de: FC2-T04. — concluída (PR #149, merge em 2026-12-21)
-
-### Corrigidos (R3)
-- R3-A1 (alta): o handler `publicar` aceitava `agendado` como origem sem conferir `scheduled_for`; reagendar uma publicação `falhou` para 7 dias e usar "Repetir" no job antigo enviava na hora. Agora, antes de marcar `publicando`, o handler (`_antes_do_horario`) ignora o job se a publicação segue `agendado` com horário futuro (ou, na rede nativa, além da janela de 24 h); o despacho normal marca `enfileirada` antes do job rodar, e `falhou`/`enfileirada`/`aguardando_quota` não mudam. A publicação continua `agendado` e é enfileirada no horário. Regressão: `test_fc3_t01_repetir_job_antigo_nao_publica_antes_do_horario`. FC3-T01.
-- R3-A3 (média): `descarta` cancelava as publicações não enviadas mas não chamava `limpar_se_concluido`; com YouTube `publicado` e TikTok `agendado`, descartar deixava o derivado `legendado` no disco para sempre (mesma causa do R2-A4, pelo caminho do descarte). Agora `descarta` roda a limpeza depois do commit (falha só é registrada em log). A EF (RF-21) só define `concluido` para a limpeza após publicação; para item descartado não define estado final, então o item continua `descartado` (`limpar_se_concluido(..., manter_estado=True)`). Regressão: `test_fc3_t02_descartar_com_rede_publicada_limpa_os_derivados`. FC3-T02.
-
 ## Rodadas
 - Linha de base (LB-1): PR #100 (correção de teste; a branch usou o rótulo `FC1-T01`, que colide com a tarefa real) — ver acima.
 
@@ -215,11 +191,6 @@ Decisões da caixa (2026-12-21):
 - R2-B3 (média): o tique do agendador (`enfileira_vencidas`) lia a publicação e gravava o estado depois, sem checar se o usuário reagendou no meio, e o job saía no horário antigo. Agora a gravação é um UPDATE condicionado ao estado e ao horário lidos; se não casar, o tique cancela o job recém-criado e o reagendamento prevalece. A rota de reagendar também grava com UPDATE condicionado ao estado e responde 409 se nada for afetado (envio em andamento já respondia 409). Regressão: `test_fc2_t08_reagendar_no_meio_do_tique_nao_e_sobrescrito`. FC2-T08.
 - R2-A4 (média): `POST /publications/{id}/cancelar` agora chama `limpar_se_concluido` depois do cancelamento (falha na limpeza só é registrada em log); cancelar a última publicação pendente apaga os derivados e conclui o item (RF-21, RN-05). Regressão: `test_fc2_t04_cancelar_a_ultima_pendente_limpa_e_conclui_o_item`. FC2-T04.
 
-### Informativos (R2)
-- Se o app fecha durante um reinício do motor, o processo novo depende do EOF do stdin para encerrar.
-- `entregarTokensAgora` não entrega nada se já houver um ciclo em curso; atraso máximo de cerca de 20 s.
-
-### Corrigidos (R2)
 - R2-B1 = R2-A2 (alta): o handler `publicar` agora trata o token ausente como o upload temporário: na última tentativa (`ctx.attempts + 1 > MAX_RETRIES`) a publicação vai a `falhou` (aviso RF-16 pela transição), e só antes disso volta a `enfileirada`; antes ficava `enfileirada` sem job vivo. Regressão: `test_fc2_t01_sem_token_na_ultima_tentativa_a_publicacao_falha` (o `test_rn06_*` antigo foi ajustado para "fora da última tentativa"). FC2-T01.
 - R2-A1 (alta): descartar um item na Revisão agora cancela as publicações dele que ainda não saíram (agendado, enfileirada, aguardando_quota, atrasado, falhou) e os jobs `publicar` pendentes, pelo mesmo `cancela_jobs_pendentes` do reagendamento; com publicação `publicando` ou job em execução responde 409 e não muda nada. O estado `requer_acao` citado na tarefa não existe na máquina de estados de publicação. Regressão: `test_fc2_t02_descartar_cancela_publicacoes_nao_enviadas` e `test_fc2_t02_descartar_com_envio_em_andamento_responde_409`. FC2-T02.
 - R2-A5 (média): a Revisão agora sugere o próximo pico da primeira rede da regra (`metadata[0]`) e o usa como horário inicial do agendamento: novo canal IPC tipado `review:next-peak` (renderer, preload, main com validação da rede) para `GET /peaks/{rede}/proximo`, com texto centralizado e conversão UTC para o fuso do motor; sem pico, o campo continua vazio (RF-11). O endpoint do motor já tinha teste. Regressão: `fc2_t05_sugere_o_proximo_pico_da_primeira_rede_da_regra` (Vitest), `fc2_t05_proximo_pico_valida_a_rede` e `fc2_t05_le_o_proximo_pico_da_rede`. FC2-T05.
@@ -231,18 +202,24 @@ Decisões da caixa (2026-12-21):
 - R2-A3 (média): `falhou` deixou de ser estado final. `reagendar`, `publicar-agora` e `cancelar` aceitam publicação `falhou` (motor e `podeReagendar`/`podeCancelar` do Calendário), e o handler `publicar` aceita `falhou` como origem, de modo que "Repetir" na Fila (job volta a `na_fila`) publica de novo; antes o handler ignorava a publicação e o job concluía sem enviar. `filaLogica.ts` já oferecia `repetir` para job `falhou`. Regressão: `test_fc2_t03_publicacao_falhou_pode_ser_reagendada`, `test_fc2_t03_publicacao_falhou_pode_ser_cancelada`, `test_fc2_t03_repetir_o_job_falho_publica_a_publicacao_falhou` e `fc2_t03_publicacao_falhou_pode_ser_reagendada_e_cancelada` (Vitest). FC2-T03.
 - R2-B2 (alta): o token OAuth agora é por conta, não por rede. O motor guarda o token por `account_id` (`PUT /accounts/{id}/token`), o `publicar` usa o da conta da publicação, e as coletas de métricas e comentários usam o token da conta delas. No app, `conta/tokensPorConta.ts` guarda a sessão OAuth de cada conta no cofre (`conta.<id>.<chave>`) e entrega ao motor o token da conta; desconectar atua só na conta. Contas conectadas antes precisam ser reconectadas. Regressão: `test_fc2_t10_duas_contas_da_mesma_rede_cada_publicacao_usa_o_token_da_sua_conta` e `fc2_t10_*` em `app/tests/unit/tokens-por-conta.test.ts`. FC2-T10.
 
+### Informativos (R2)
+- Se o app fecha durante um reinício do motor, o processo novo depende do EOF do stdin para encerrar.
+- `entregarTokensAgora` não entrega nada se já houver um ciclo em curso; atraso máximo de cerca de 20 s.
+
 ## Rodada 3
 
 Auditoria R3 pela leitura do código sobre `origin/main`.
 
 Decisões da caixa (2026-12-21):
-- R3-D1: aplicar a RN-07 também ao YouTube nativo (Recomendado, escolha do usuário).
-- R3-D2: vídeo sem fala: manter o comportamento e registrar a decisão (Recomendado, escolha do usuário).
+- R3-D1: publicação no YouTube nativo (`public`) quando o computador ficou desligado além do horário. Aplicar a RN-07 também ao nativo (Recomendado, escolha do usuário): o envio antecipado não aconteceu, então o atraso maior que 2 h exige decisão.
+- R3-D2: vídeo sem fala (só música ou B-roll) falha na transcrição (FC1-T20, FC2-T09) e o item fica `importado`. Manter e registrar a decisão (Recomendado, escolha do usuário); a EF não exige fala.
 
 ### Tabela de achados
 
 | ID | Auditor | Local | Gravidade | Status |
 |---|---|---|---|---|
+| R3-A1 | lógica | dispatch.py (`publicar` aceita `agendado` sem conferir o horário; "Repetir" antecipa) | alta | corrigido — FC3-T01 |
+| R3-A3 | lógica | review.py `descarta` (não chama `limpar_se_concluido`) | média | corrigido — FC3-T02 |
 | R3-A2 | lógica | `jobs.py` cancelar job `publicar` deixa publicação `enfileirada` | média | corrigido — FC3-T07 |
 | R3-A4 | lógica | ReviewPage `sugerirPico` usa `metadata[0]` (ordem alfabética) | média | corrigido — FC3-T03 |
 | R3-B3 | execução | `jobs/metricas.py` monta tokens de todas as contas antes do laço | média | corrigido — FC3-T06 |
@@ -253,6 +230,8 @@ Decisões da caixa (2026-12-21):
 
 ### Tarefas
 
+- [x] FC3-T01 — O handler `publicar` não envia publicação `agendado` cujo horário ainda não chegou (job antigo reenfileirado por "Repetir" após reagendar). Grav.: alta. Arquivos: `engine/src/youchannel_engine/scheduler/dispatch.py`. Depende de: FC2-T03. — concluída (PR #144, merge em 2026-12-21)
+- [x] FC3-T02 — Descartar um item com alguma rede já publicada também roda `limpar_se_concluido` (RF-21, RN-05). Grav.: média. Arquivos: `engine/src/youchannel_engine/review.py`, `jobs/cleanup.py`. Depende de: FC2-T04. — concluída (PR #149, merge em 2026-12-21)
 - [x] FC3-T07 — Cancelar o job `publicar` na Fila cancela também a publicação `enfileirada`/`aguardando_quota` (R3-A2). Grav.: média. Arquivos: `engine/src/youchannel_engine/api/v1/jobs.py`. Depende de: nada. — concluída (PR #150, merge em 2026-12-21)
 - [x] FC3-T03 — Sugestão de pico da Revisão usa a primeira rede da regra de cross-posting vigente, não `metadata[0]`. Grav.: média. Arquivos: `engine/src/youchannel_engine/api/v1/revisao.py`, `schemas.py`, `app/src/renderer/src/features/review/ReviewPage.tsx`. Depende de: FC2-T05. — concluída (PR #145, merge em 2026-12-21)
 - [x] FC3-T05 — O app empacotado define `YOUCHANNEL_FFMPEG` e `YOUCHANNEL_FFPROBE` apontando para `<resources>/ffmpeg`. Grav.: alta. Arquivos: `app/src/main/engine/launch.ts`. Depende de: nada. — concluída (PR #148, merge em 2026-12-21)
@@ -264,6 +243,8 @@ Decisões da caixa (2026-12-21):
 - [x] FC3-T11 — RN-07 também no agendamento nativo do YouTube: horário vencido há mais de 2 h vai a `atrasado` (R3-D1). Grav.: média. Arquivos: `engine/src/youchannel_engine/scheduler/dispatch.py`. Depende de: FC3-T09. — concluída (PR #154, merge em 2026-12-21)
 
 ### Corrigidos (R3)
+- R3-A1 (alta): o handler `publicar` aceitava `agendado` como origem sem conferir `scheduled_for`; reagendar uma publicação `falhou` para 7 dias e usar "Repetir" no job antigo enviava na hora. Agora, antes de marcar `publicando`, o handler (`_antes_do_horario`) ignora o job se a publicação segue `agendado` com horário futuro (ou, na rede nativa, além da janela de 24 h); o despacho normal marca `enfileirada` antes do job rodar, e `falhou`/`enfileirada`/`aguardando_quota` não mudam. A publicação continua `agendado` e é enfileirada no horário. Regressão: `test_fc3_t01_repetir_job_antigo_nao_publica_antes_do_horario`. FC3-T01.
+- R3-A3 (média): `descarta` cancelava as publicações não enviadas mas não chamava `limpar_se_concluido`; com YouTube `publicado` e TikTok `agendado`, descartar deixava o derivado `legendado` no disco para sempre (mesma causa do R2-A4, pelo caminho do descarte). Agora `descarta` roda a limpeza depois do commit (falha só é registrada em log). A EF (RF-21) só define `concluido` para a limpeza após publicação; para item descartado não define estado final, então o item continua `descartado` (`limpar_se_concluido(..., manter_estado=True)`). Regressão: `test_fc3_t02_descartar_com_rede_publicada_limpa_os_derivados`. FC3-T02.
 - R3-A2 (média): `POST /jobs/{id}/cancelar` cancelava só o job; a publicação ficava `enfileirada` (ou `aguardando_quota`) sem job, presa e sem como sair. Agora, ao cancelar um job `publicar`, a rota marca a publicação como `cancelado` (como `POST /publications/{id}/cancelar`) e roda a limpeza do item (RF-21). Regressão: `test_fc3_t07_cancelar_o_job_publicar_cancela_a_publicacao` (falhava antes). FC3-T07.
 - R3-A4 (média): a Revisão sugeria o pico da rede de `metadata[0]`, mas o motor ordena os metadados por rede e `instagram` vem antes de `youtube`, então a tela sugeria o pico do Instagram com a regra padrão (só YouTube), divergindo do modo automático. `RevisaoOut` passou a expor `rule_networks` (redes da regra vigente, via `regra_ativa`, na ordem da regra) e o renderer usa `redesDaRegra[0]`. Regressão: `test_fc3_t03_revisao_expoe_as_redes_da_regra_na_ordem_da_regra` e `fc3_t03_sugere_o_pico_da_rede_da_regra_e_nao_da_ordem_dos_metadados` (Vitest); ambos falhavam antes. FC3-T03.
 - R3-B2 (alta): no ramo `isPackaged`, `engineLaunchSpec` não definia `YOUCHANNEL_FFMPEG` nem `YOUCHANNEL_FFPROBE`; o motor caía no PATH e, num Windows sem FFmpeg, falhavam importação, corte, reenquadramento, legendas e miniaturas (o `release.yml` colocava o FFmpeg no PATH e escondia o defeito). Agora as variáveis apontam, com `path.join`, para `<resourcesPath>/ffmpeg/ffmpeg(.exe)` e `ffprobe(.exe)`; valor já definido pelo usuário prevalece. Regressão: `FC3-T05: no app instalado aponta o motor para o FFmpeg dos recursos` em `app/tests/unit/engine-launch.test.ts` (falhava antes). FC3-T05.
