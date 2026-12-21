@@ -69,11 +69,12 @@ def limpar_se_concluido(
             return False
 
         if not manter_estado:
-            # Enquanto faltar rede da regra (com metadados e conta, sem publicação ativa), o
-            # item fica aberto: "Agendar nas redes que faltam" ainda precisa dos derivados.
+            # Enquanto faltar rede da regra (com metadados e conta, que nunca teve publicação
+            # do item), ele fica aberto: "Agendar nas redes que faltam" precisa dos derivados.
+            # Rede cancelada pelo usuário não segura a limpeza.
             from youchannel_engine.pipeline.automatico import redes_a_agendar
 
-            if redes_a_agendar(session, item_id):
+            if redes_a_agendar(session, item_id, cancelada_ocupa=True):
                 return False
 
         derivados = session.scalars(select(Derivative).where(Derivative.item_id == item_id)).all()
