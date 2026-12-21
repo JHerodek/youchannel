@@ -74,7 +74,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 ### Tarefas
 
 - [x] FC1-T01 — Publicação real em produção: handler `publicar` e tique do agendador fora do modo de teste; token entregue ao motor por chamada. Grav.: crítica. Arquivos: `engine/src/youchannel_engine/main.py`. Teste: `Publication` agendada no passado vira job `publicar` e chega ao adaptador. Depende de: nada. — concluída (PR #102, merge em 2026-12-21)
-- [ ] FC1-T02 — Aprovar na Revisão cria a Publication agendada com o título editado. Grav.: crítica. Arquivos: `review.py`, `api/v1/revisao.py`. Depende de: FC1-T01.
+- [x] FC1-T02 — Aprovar na Revisão cria a Publication agendada com o título editado. Grav.: crítica. Arquivos: `review.py`, `api/v1/revisao.py`. Depende de: FC1-T01. — concluída (PR #103, merge em 2026-12-21)
 - [ ] FC1-T03 — Falha definitiva reflete na publicação (`falhou`, aviso RF-16), inclusive em exceção genérica e com o token dentro do `try`. Grav.: alta/média. Arquivos: `scheduler/dispatch.py`. Depende de: FC1-T01.
 - [ ] FC1-T04 — Upload interrompido retomado após reinício (publicação `publicando` volta a ser processada com `upload_url`). Grav.: alta. Arquivos: `dispatch.py`, `jobs/queue.py`. Depende de: FC1-T03.
 - [ ] FC1-T05 — Reagendar cancela os jobs antigos (quota) da publicação. Grav.: alta. Arquivos: `api/v1/publicacoes.py`, `dispatch.py`. Depende de: FC1-T03.
