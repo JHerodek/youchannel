@@ -30,6 +30,27 @@ Medida em `origin/main` (45fe388) em 2026-12-21.
 ## Informativos
 - `miniaturas.spec.ts > rf20_escolhe_capa`: falha intermitente no CI (ver acima).
 
+## Rodada 3
+
+Auditoria R3 sobre `origin/main`. Os achados R3-A2 a R3-A5 são registrados pelas respectivas tarefas (FC3-T02 em diante); esta seção traz R3-A1, as decisões e as tarefas já conhecidas.
+
+Decisões tomadas (2026-12-21):
+- R3-D1: publicação no YouTube nativo (`public`) quando o computador ficou desligado além do horário. Aplicar a RN-07 também ao nativo (Recomendado, escolha do usuário): o envio antecipado não aconteceu, então o atraso maior que 2 h exige decisão.
+- R3-D2: vídeo sem fala (só música ou B-roll) falha na transcrição (FC1-T20, FC2-T09) e o item fica `importado`. Manter e registrar a decisão (Recomendado, escolha do usuário); a EF não exige fala.
+
+### Tabela de achados
+
+| ID | Auditor | Local | Gravidade | Status |
+|---|---|---|---|---|
+| R3-A1 | lógica | dispatch.py (`publicar` aceita `agendado` sem conferir o horário; "Repetir" antecipa) | alta | corrigido — FC3-T01 |
+
+### Tarefas
+
+- [x] FC3-T01 — O handler `publicar` não envia publicação `agendado` cujo horário ainda não chegou (job antigo reenfileirado por "Repetir" após reagendar). Grav.: alta. Arquivos: `engine/src/youchannel_engine/scheduler/dispatch.py`. Depende de: FC2-T03. — concluída (PR #144, merge em 2026-12-21)
+
+### Corrigidos (R3)
+- R3-A1 (alta): o handler `publicar` aceitava `agendado` como origem sem conferir `scheduled_for`; reagendar uma publicação `falhou` para 7 dias e usar "Repetir" no job antigo enviava na hora. Agora, antes de marcar `publicando`, o handler (`_antes_do_horario`) ignora o job se a publicação segue `agendado` com horário futuro (ou, na rede nativa, além da janela de 24 h); o despacho normal marca `enfileirada` antes do job rodar, e `falhou`/`enfileirada`/`aguardando_quota` não mudam. A publicação continua `agendado` e é enfileirada no horário. Regressão: `test_fc3_t01_repetir_job_antigo_nao_publica_antes_do_horario`. FC3-T01.
+
 ## Rodadas
 - Linha de base (LB-1): PR #100 (correção de teste; a branch usou o rótulo `FC1-T01`, que colide com a tarefa real) — ver acima.
 
@@ -209,16 +230,26 @@ Decisões da caixa (2026-12-21):
 
 ## Rodada 3
 
-Achados: R3-A1 a R3-A5, R3-B1 a R3-B5, R3-D1 e R3-D2 (descrições dos demais achados nas linhas das respectivas tarefas, preenchidas por quem as corrige).
+Auditoria R3 pela leitura do código sobre `origin/main`.
 
 Decisões da caixa (2026-12-21):
-- R3-D1: aplicar a RN-07 também ao YouTube nativo (`public`): se o computador ficou desligado além do horário, a publicação sai como `atrasado` (Recomendado, escolha do usuário).
-- R3-D2: vídeo sem fala (só música ou B-roll) falha na transcrição e o item fica `importado`; manter e registrar a decisão (Recomendado, escolha do usuário).
+- R3-D1: aplicar a RN-07 também ao YouTube nativo (Recomendado, escolha do usuário).
+- R3-D2: vídeo sem fala: manter o comportamento e registrar a decisão (Recomendado, escolha do usuário).
 
-### Tarefas (R3)
+### Tabela de achados
+
+| ID | Auditor | Local | Gravidade | Status |
+|---|---|---|---|---|
+| R3-A4 | lógica | ReviewPage `sugerirPico` usa `metadata[0]` (ordem alfabética) | média | corrigido — FC3-T03 |
+| R3-B3 | execução | `jobs/metricas.py` monta tokens de todas as contas antes do laço | média | corrigido — FC3-T06 |
+
+### Tarefas
+
+- [x] FC3-T03 — Sugestão de pico da Revisão usa a primeira rede da regra de cross-posting vigente, não `metadata[0]`. Grav.: média. Arquivos: `engine/src/youchannel_engine/api/v1/revisao.py`, `schemas.py`, `app/src/renderer/src/features/review/ReviewPage.tsx`. Depende de: FC2-T05. — concluída (PR #145, merge em 2026-12-21)
 - [x] FC3-T06 — Coleta de métricas busca o token por conta dentro do laço e pula a conta sem token (desconectada), sem derrubar o job (R3-B3, regressão da FC2-T10). Grav.: média. Arquivos: `engine/src/youchannel_engine/jobs/metricas.py`. Depende de: FC2-T10. — concluída (PR #146, merge em 2026-12-21)
 
 ### Corrigidos (R3)
+- R3-A4 (média): a Revisão sugeria o pico da rede de `metadata[0]`, mas o motor ordena os metadados por rede e `instagram` vem antes de `youtube`, então a tela sugeria o pico do Instagram com a regra padrão (só YouTube), divergindo do modo automático. `RevisaoOut` passou a expor `rule_networks` (redes da regra vigente, via `regra_ativa`, na ordem da regra) e o renderer usa `redesDaRegra[0]`. Regressão: `test_fc3_t03_revisao_expoe_as_redes_da_regra_na_ordem_da_regra` e `fc3_t03_sugere_o_pico_da_rede_da_regra_e_nao_da_ordem_dos_metadados` (Vitest); ambos falhavam antes. FC3-T03.
 - R3-B3 (média): `coletar_metricas` montava os tokens de todas as contas antes do laço; uma publicação de conta desconectada fazia `token_de` levantar `TemporaryJobError` e o job inteiro falhava, sem métricas de nenhuma conta. Agora o token é buscado por conta dentro do laço; conta sem token é pulada com aviso no log (`sem_token` no resultado do job). Regressão: `test_fc3_t06_metricas_pula_conta_desconectada_e_coleta_as_outras` (falhava antes). FC3-T06.
 
 ## Rodadas

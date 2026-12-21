@@ -551,3 +551,70 @@ def test_fc2_t03_repetir_o_job_falho_publica_a_publicacao_falhou(
     with Session(engine) as session:
         pub = session.get(Publication, publicacao_id)
         assert pub is not None and pub.state == "publicado"
+
+
+def test_fc3_t01_repetir_job_antigo_nao_publica_antes_do_horario(
+    app: FastAPI, tmp_path: Path
+) -> None:
+    """R3-A1: reagendar uma publicação `falhou` e repetir o job antigo não antecipa o envio."""
+    [publicacao_id] = _semeia(app, [("tiktok", "falhou")])
+    engine = app.state.engine
+    arquivo = tmp_path / "v.mp4"
+    arquivo.write_bytes(b"v")
+    with Session(engine) as session:
+        pub = session.get(Publication, publicacao_id)
+        assert pub is not None
+        derivado = Derivative(
+            item_id=pub.item_id, kind="9x16", path=str(arquivo), params=None, created_at=AMANHA
+        )
+        meta = ItemMetadata(
+            item_id=pub.item_id,
+            network="tiktok",
+            title="t",
+            description="d",
+            hashtags=[],
+            tags=[],
+            adjusted=False,
+            created_at=AMANHA,
+        )
+        session.add_all([derivado, meta])
+        session.flush()
+        pub.derivative_id = derivado.id
+        pub.metadata_id = meta.id
+        item_id = pub.item_id
+        session.commit()
+    fila = JobQueue(engine)
+    job_id = fila.enqueue(
+        item_id, "publicar", {"publication_id": publicacao_id, "atraso_s": 0}, now=AMANHA
+    )
+    fila.claim_next(now=AMANHA)
+    fila.fail_definitive(job_id, "erro", now=AMANHA)
+    cliente = TestClient(app)
+    novo = datetime.now(UTC) + timedelta(days=7)
+    reagendou = cliente.post(
+        f"/api/v1/publications/{publicacao_id}/reagendar",
+        json={"scheduled_for": novo.isoformat()},
+        headers=AUTH,
+    )
+    assert reagendou.status_code == 200
+    assert cliente.post(f"/api/v1/jobs/{job_id}/repetir", headers=AUTH).status_code == 200
+
+    espiao = _AdaptadorEspiao("tiktok")
+    handler = criar_handler_publicacao(engine, {"tiktok": espiao}, lambda _rede: "token")  # type: ignore[dict-item]
+    reservado = fila.claim_next(now=datetime.now(UTC) + timedelta(minutes=1))
+    assert reservado is not None
+    handler(
+        JobContext(
+            job_id=reservado.id,
+            item_id=reservado.item_id,
+            kind=reservado.kind,
+            attempts=reservado.attempts,
+            payload=reservado.payload,
+            _queue=fila,
+        )
+    )
+
+    assert espiao.chamadas == []
+    with Session(engine) as session:
+        pub = session.get(Publication, publicacao_id)
+        assert pub is not None and pub.state == "agendado"
