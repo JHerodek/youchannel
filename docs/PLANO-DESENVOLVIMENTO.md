@@ -430,6 +430,10 @@ Documentos escolhidos em 2026-12-21 (ver "Decisões tomadas"), em português do 
 | 2026-12-21 | SETUP | Criar agentes de execução por área? | Nenhum agora (Recomendado, escolha do usuário): não há tarefa de desenvolvimento pendente; `/criar-agente` cria quando houver ciclo novo |
 | 2026-12-21 | SETUP | Rollout da v1.0.0? | Tudo de uma vez na v1.0.0 (Recomendado, escolha do usuário); gradual pelo `stagingPercentage` a partir da v1.0.1 |
 | 2026-12-21 | SETUP | Se a verificação em produção falhar? | Despublicar (release volta a rascunho) e avisar (Recomendado, escolha do usuário) |
+| 2026-12-21 | FC1-T10 | 'Publicar agora' dispara a publicação real sem etapa extra de confirmação. O clique conta como confirmação? | O clique basta (escolha do usuário): o botão só aparece em publicação já agendada pelo usuário; sem diálogo extra |
+| 2026-12-21 | FC1-T09 | O monitor deve avisar 'falhou' na primeira leitura, além de 'atrasado'? | Não, só 'atrasado' (Recomendado, escolha do usuário), para não repetir falhas antigas a cada abertura do app |
+| 2026-12-21 | FC1-T08 | Coleta de comentários e análise semanal: horário fixo? | Intervalo a partir do último job, 24 h e 7 dias (Recomendado, escolha do usuário); sem hora fixa |
+| 2026-12-21 | FC1 (incidente) | PR #112 (FC1-T11) foi mergeado às 14:13 antes do CI terminar; a `main` ficou vermelha no e2e até o PR #113 (14:50) | Merge feito pelo próprio usuário (informado na caixa). Regra reforçada: merge só com CI verde, mesmo quando o merge é manual |
 
 ### Bloqueios
 Regida por `.claude/rules/plan-status.md` (seção "Bloqueios"). Uma linha por tarefa bloqueada; sai só quando a tarefa volta a `- [ ]` ou é concluída, com a resolução em "Decisões tomadas".
