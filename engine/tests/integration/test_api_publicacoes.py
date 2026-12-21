@@ -521,6 +521,7 @@ def test_fc2_t03_repetir_o_job_falho_publica_a_publicacao_falhou(
         session.flush()
         pub.derivative_id = derivado.id
         pub.metadata_id = meta.id
+        pub.scheduled_for = datetime.now(UTC) - timedelta(minutes=5)  # dentro da RN-07
         item_id = pub.item_id
         session.commit()
     fila = JobQueue(engine)

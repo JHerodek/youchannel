@@ -298,6 +298,8 @@ Decisões da caixa (2026-12-21):
 
 ### Corrigidos (R4)
 
+- R4-A1 / R4-B1 (alta): o handler `publicar` só aplicava a RN-07 no agendamento nativo e nos estados `agendado`/`enfileirada`; uma publicação de rede sem nativo (TikTok, Instagram) enfileirada ou em `aguardando_quota` publicava horas depois do horário. Agora `_atrasada_alem_da_tolerancia` vale para toda rede e todos os estados publicáveis (inclui quota e retentativa): vencida há mais de 2 h vai a `atrasado`, sem estado novo. Regressão: `test_fc4_t01_handler_sem_nativo_vencido_alem_de_2h_nao_publica`. FC4-T01.
+
 
 ## Rodadas
 - R1: em andamento (registro em `docs/FC1-registro-r1`).
