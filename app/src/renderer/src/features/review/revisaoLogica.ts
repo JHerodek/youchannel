@@ -53,6 +53,30 @@ export function horarioParaUtc(valorLocal: string, fuso: string): string | null 
   return Number.isNaN(data.getTime()) ? null : data.toISOString()
 }
 
+/** Inverso de `horarioParaUtc`: instante UTC como valor de `datetime-local` no fuso dado; null se inválido. */
+export function utcParaHorarioLocal(iso: string, fuso: string): string | null {
+  const data = new Date(iso)
+  if (Number.isNaN(data.getTime())) return null
+  try {
+    const partes = Object.fromEntries(
+      new Intl.DateTimeFormat('en-CA', {
+        timeZone: fuso,
+        hourCycle: 'h23',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+        .formatToParts(data)
+        .map((parte) => [parte.type, parte.value]),
+    ) as Record<string, string>
+    return `${partes.year}-${partes.month}-${partes.day}T${partes.hour}:${partes.minute}`
+  } catch {
+    return null
+  }
+}
+
 export function edicaoDoFormulario(
   titulo: string,
   descricao: string,

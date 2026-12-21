@@ -77,6 +77,37 @@ async function abrirVideo() {
 }
 
 describe('tela Revisão (RF-05, RN-03)', () => {
+  it('fc2_t05_sugere_o_proximo_pico_da_primeira_rede_da_regra', async () => {
+    const api = instalar({
+      lerConfiguracoes: vi.fn().mockResolvedValue({ values: { timezone: 'America/Sao_Paulo' } }),
+      lerProximoPico: vi.fn().mockResolvedValue({
+        rede: 'youtube',
+        fuso: 'America/Sao_Paulo',
+        momentoUtc: '2026-12-22T22:00:00Z',
+      }),
+    })
+    await abrirVideo()
+    await waitFor(() => expect(api.lerProximoPico).toHaveBeenCalledWith('youtube'))
+    const sugestao = await screen.findByText(/Próximo pico sugerido \(YouTube\)/)
+    expect(sugestao.textContent).toContain('22/12/2026')
+    await waitFor(() =>
+      expect((screen.getByLabelText('Agendar para') as HTMLInputElement).value).toBe(
+        '2026-12-22T19:00',
+      ),
+    )
+  })
+
+  it('fc2_t05_sem_pico_o_horario_inicial_fica_vazio', async () => {
+    instalar({
+      lerProximoPico: vi
+        .fn()
+        .mockResolvedValue({ rede: 'youtube', fuso: 'America/Sao_Paulo', momentoUtc: null }),
+    })
+    await abrirVideo()
+    expect((screen.getByLabelText('Agendar para') as HTMLInputElement).value).toBe('')
+    expect(screen.queryByText(/Próximo pico sugerido/)).toBeNull()
+  })
+
   it('fc1_t13_aprova_no_fuso_das_configuracoes', async () => {
     const api = instalar({
       lerConfiguracoes: vi.fn().mockResolvedValue({ values: { timezone: 'Asia/Tokyo' } }),

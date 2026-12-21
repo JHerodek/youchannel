@@ -400,6 +400,7 @@ void app.whenReady().then(() => {
     escolherMiniatura: (videoId, derivadoId) =>
       motorPronto().escolherMiniatura(videoId, derivadoId),
     listarEtapas: (videoId) => motorPronto().listarEtapas(videoId),
+    lerProximoPico: (rede) => motorPronto().lerProximoPico(rede),
     salvarEtapas: (videoId, mudancas) => motorPronto().salvarEtapas(videoId, mudancas),
   })
   registerPublicationHandlers(ipcMain, {
