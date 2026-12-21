@@ -18,8 +18,8 @@ interface PartesLocais {
 }
 
 /** Estados em que a publicação ainda pode mudar (espelha o motor, RF-13). */
-const ESTADOS_REAGENDAVEIS = new Set(['agendado', 'atrasado', 'aguardando_quota'])
-const ESTADOS_CANCELAVEIS = new Set(['agendado', 'atrasado', 'aguardando_quota'])
+const ESTADOS_REAGENDAVEIS = new Set(['agendado', 'atrasado', 'aguardando_quota', 'falhou'])
+const ESTADOS_CANCELAVEIS = new Set(['agendado', 'atrasado', 'aguardando_quota', 'falhou'])
 
 export function podeReagendar(estado: string): boolean {
   return ESTADOS_REAGENDAVEIS.has(estado)

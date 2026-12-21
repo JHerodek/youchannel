@@ -466,3 +466,88 @@ def test_fc2_t04_cancelar_a_ultima_pendente_limpa_e_conclui_o_item(
         item = session.get(Item, item_id)
         assert item is not None
         assert item.state == "concluido"
+
+
+@pytest.mark.parametrize("rota", ["reagendar", "publicar-agora"])
+def test_fc2_t03_publicacao_falhou_pode_ser_reagendada(app: FastAPI, rota: str) -> None:
+    """R2-A3: `falhou` não é estado final; reagendar volta a publicação para `agendado`."""
+    [publicacao_id] = _semeia(app, [("instagram", "falhou")])
+    novo = datetime(2026, 12, 20, 10, 0, tzinfo=UTC)
+
+    resposta = TestClient(app).post(
+        f"/api/v1/publications/{publicacao_id}/{rota}",
+        headers=AUTH,
+        json={"scheduled_for": novo.isoformat()} if rota == "reagendar" else None,
+    )
+
+    assert resposta.status_code == 200
+    assert resposta.json()["state"] == "agendado"
+
+
+def test_fc2_t03_publicacao_falhou_pode_ser_cancelada(app: FastAPI) -> None:
+    [publicacao_id] = _semeia(app, [("instagram", "falhou")])
+
+    resposta = TestClient(app).post(f"/api/v1/publications/{publicacao_id}/cancelar", headers=AUTH)
+
+    assert resposta.status_code == 200
+    assert resposta.json()["state"] == "cancelado"
+
+
+def test_fc2_t03_repetir_o_job_falho_publica_a_publicacao_falhou(
+    app: FastAPI, tmp_path: Path
+) -> None:
+    """R2-A3: "Repetir" na Fila recoloca o job; o handler aceita a publicação em `falhou`."""
+    [publicacao_id] = _semeia(app, [("tiktok", "falhou")])
+    engine = app.state.engine
+    arquivo = tmp_path / "v.mp4"
+    arquivo.write_bytes(b"v")
+    with Session(engine) as session:
+        pub = session.get(Publication, publicacao_id)
+        assert pub is not None
+        derivado = Derivative(
+            item_id=pub.item_id, kind="9x16", path=str(arquivo), params=None, created_at=AMANHA
+        )
+        meta = ItemMetadata(
+            item_id=pub.item_id,
+            network="tiktok",
+            title="t",
+            description="d",
+            hashtags=[],
+            tags=[],
+            adjusted=False,
+            created_at=AMANHA,
+        )
+        session.add_all([derivado, meta])
+        session.flush()
+        pub.derivative_id = derivado.id
+        pub.metadata_id = meta.id
+        item_id = pub.item_id
+        session.commit()
+    fila = JobQueue(engine)
+    job_id = fila.enqueue(
+        item_id, "publicar", {"publication_id": publicacao_id, "atraso_s": 0}, now=AMANHA
+    )
+    fila.claim_next(now=AMANHA)
+    fila.fail_definitive(job_id, "erro", now=AMANHA)
+    resposta = TestClient(app).post(f"/api/v1/jobs/{job_id}/repetir", headers=AUTH)
+    assert resposta.status_code == 200
+
+    espiao = _AdaptadorEspiao("tiktok")
+    handler = criar_handler_publicacao(engine, {"tiktok": espiao}, lambda _rede: "token")  # type: ignore[dict-item]
+    reservado = fila.claim_next(now=datetime.now(UTC) + timedelta(minutes=1))
+    assert reservado is not None
+    handler(
+        JobContext(
+            job_id=reservado.id,
+            item_id=reservado.item_id,
+            kind=reservado.kind,
+            attempts=reservado.attempts,
+            payload=reservado.payload,
+            _queue=fila,
+        )
+    )
+
+    assert espiao.chamadas == ["upload"]
+    with Session(engine) as session:
+        pub = session.get(Publication, publicacao_id)
+        assert pub is not None and pub.state == "publicado"
