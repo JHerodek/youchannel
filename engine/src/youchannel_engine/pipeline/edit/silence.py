@@ -73,6 +73,8 @@ def detectar_silencios(
         [ffmpeg, "-hide_banner", "-i", str(video)],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=DETECT_TIMEOUT_S,
         check=False,
     )
@@ -99,6 +101,8 @@ def detectar_silencios(
         ],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=DETECT_TIMEOUT_S,
         check=False,
     )
@@ -192,7 +196,15 @@ def cortar_silencios(
         "-c:a", "aac", "-movflags", "+faststart", str(destino),
     ]  # fmt: skip
     try:
-        subprocess.run(comando, check=True, timeout=CUT_TIMEOUT_S, capture_output=True, text=True)
+        subprocess.run(
+            comando,
+            check=True,
+            timeout=CUT_TIMEOUT_S,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
     except subprocess.CalledProcessError as erro:
         raise SilenceError(f"ffmpeg falhou ao cortar: {erro.stderr[-300:]}") from erro
     finally:
