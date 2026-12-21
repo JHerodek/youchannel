@@ -30,9 +30,6 @@ Medida em `origin/main` (45fe388) em 2026-12-21.
 ## Informativos
 - `miniaturas.spec.ts > rf20_escolhe_capa`: falha intermitente no CI (ver acima).
 
-### Corrigidos (R2)
-- R2-A6 (média): `PUT /videos/{id}/etapas` agora devolve 409, sem gravar a escolha nem enfileirar a cadeia `so_edicao`, quando o item tem publicação `enfileirada` ou `publicando`; antes a cadeia podia regravar o derivado que o adaptador lia ou publicar um derivado diferente das etapas escolhidas (RF-22, RN-11). Regressão: `test_fc2_t06_etapas_com_publicacao_ativa_responde_409`. FC2-T06.
-
 ## Rodadas
 - Linha de base (LB-1): PR #100 (correção de teste; a branch usou o rótulo `FC1-T01`, que colide com a tarefa real) — ver acima.
 
@@ -192,6 +189,7 @@ Decisões da caixa (2026-12-21):
 ### Corrigidos (R2)
 - R2-B1 = R2-A2 (alta): o handler `publicar` agora trata o token ausente como o upload temporário: na última tentativa (`ctx.attempts + 1 > MAX_RETRIES`) a publicação vai a `falhou` (aviso RF-16 pela transição), e só antes disso volta a `enfileirada`; antes ficava `enfileirada` sem job vivo. Regressão: `test_fc2_t01_sem_token_na_ultima_tentativa_a_publicacao_falha` (o `test_rn06_*` antigo foi ajustado para "fora da última tentativa"). FC2-T01.
 - R2-A1 (alta): descartar um item na Revisão agora cancela as publicações dele que ainda não saíram (agendado, enfileirada, aguardando_quota, atrasado, falhou) e os jobs `publicar` pendentes, pelo mesmo `cancela_jobs_pendentes` do reagendamento; com publicação `publicando` ou job em execução responde 409 e não muda nada. O estado `requer_acao` citado na tarefa não existe na máquina de estados de publicação. Regressão: `test_fc2_t02_descartar_cancela_publicacoes_nao_enviadas` e `test_fc2_t02_descartar_com_envio_em_andamento_responde_409`. FC2-T02.
+- R2-A6 (média): `PUT /videos/{id}/etapas` agora devolve 409, sem gravar a escolha nem enfileirar a cadeia `so_edicao`, quando o item tem publicação `enfileirada` ou `publicando`; antes a cadeia podia regravar o derivado que o adaptador lia ou publicar um derivado diferente das etapas escolhidas (RF-22, RN-11). Regressão: `test_fc2_t06_etapas_com_publicacao_ativa_responde_409`. FC2-T06.
 
 ## Rodadas
 - R1: em andamento (registro em `docs/FC1-registro-r1`).
