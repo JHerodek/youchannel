@@ -226,8 +226,17 @@ def cancelar(publicacao_id: int, session: SessionDep, request: Request) -> Publi
             status_code=409,
             detail=f"publicação em {publicacao.state} não pode ser cancelada",
         )
-    publicacao.state = CANCELADO
-    publicacao.updated_at = datetime.now(UTC)
+    # UPDATE condicionado ao estado lido: se o tique mudou a publicação no meio, não sobrescreve.
+    resultado = session.execute(
+        update(Publication)
+        .where(Publication.id == publicacao.id, Publication.state == publicacao.state)
+        .values(state=CANCELADO, updated_at=datetime.now(UTC))
+    )
+    if int(cast(Any, resultado).rowcount) == 0:
+        session.rollback()
+        raise HTTPException(
+            status_code=409, detail="publicação mudou de estado; tente de novo em instantes"
+        )
     session.commit()
     # RF-21: cancelar a última pendente pode completar o item; a limpeza roda aqui também.
     try:

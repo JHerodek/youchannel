@@ -662,3 +662,34 @@ def test_fc4_t04_reagendar_descarta_a_sessao_de_upload_antiga(app: FastAPI) -> N
         publicacao = session.get(Publication, pid)
         assert publicacao is not None
         assert publicacao.upload_url is None
+
+
+def test_fc4_t10_cancelar_nao_sobrescreve_estado_que_mudou_no_meio(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R4-B7: o tique move a publicação para `publicando` entre a leitura e o cancelar."""
+    from youchannel_engine.api.v1 import publicacoes
+
+    [publicacao_id] = _semeia(app, [("youtube", "agendado")])
+    original = publicacoes._publicacao
+
+    def le_e_perde_a_corrida(session: Session, identificador: int) -> Publication:
+        lida = original(session, identificador)
+        estado_lido = lida.state  # ainda `agendado` na sessão da rota
+        with Session(app.state.engine) as outra:
+            outra_pub = outra.get(Publication, identificador)
+            assert outra_pub is not None
+            outra_pub.state = "publicando"
+            outra.commit()
+        assert estado_lido == "agendado"
+        return lida
+
+    monkeypatch.setattr(publicacoes, "_publicacao", le_e_perde_a_corrida)
+
+    resposta = TestClient(app).post(f"/api/v1/publications/{publicacao_id}/cancelar", headers=AUTH)
+
+    assert resposta.status_code == 409
+    with Session(app.state.engine) as session:
+        publicacao = session.get(Publication, publicacao_id)
+        assert publicacao is not None
+        assert publicacao.state == "publicando"
