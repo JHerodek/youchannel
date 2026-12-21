@@ -120,6 +120,10 @@ const api: YouChannelApi = {
     ipcRenderer.invoke(IPC_CHANNELS.reagendarPublicacao, publicacaoId, agendadaPara),
   cancelarPublicacao: (publicacaoId: number): Promise<PublicacaoResumo> =>
     ipcRenderer.invoke(IPC_CHANNELS.cancelarPublicacao, publicacaoId),
+  publicarAgora: (publicacaoId: number): Promise<PublicacaoResumo> =>
+    ipcRenderer.invoke(IPC_CHANNELS.publicarAgora, publicacaoId),
+  remarcarParaProximoPico: (publicacaoId: number): Promise<PublicacaoResumo> =>
+    ipcRenderer.invoke(IPC_CHANNELS.remarcarParaProximoPico, publicacaoId),
   buscarPublicacao: (publicacaoId: number): Promise<DetalheDaPublicacao> =>
     ipcRenderer.invoke(IPC_CHANNELS.buscarPublicacao, publicacaoId),
   // webUtils lê o caminho real do arquivo arrastado; o File do navegador não o expõe mais.

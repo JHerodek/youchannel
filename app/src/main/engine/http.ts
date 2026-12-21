@@ -414,6 +414,19 @@ export class EngineHttp {
     return paraPublicacao(dados as PublicacaoJson)
   }
 
+  async publicarAgora(publicacaoId: number): Promise<PublicacaoResumo> {
+    const dados = await this.pedir('POST', `/api/v1/publications/${publicacaoId}/publicar-agora`)
+    return paraPublicacao(dados as PublicacaoJson)
+  }
+
+  async remarcarParaProximoPico(publicacaoId: number): Promise<PublicacaoResumo> {
+    const dados = await this.pedir(
+      'POST',
+      `/api/v1/publications/${publicacaoId}/remarcar-proximo-pico`,
+    )
+    return paraPublicacao(dados as PublicacaoJson)
+  }
+
   async acaoNoJob(jobId: number, acao: AcaoDaFila): Promise<JobResumo> {
     const job = (await this.pedir(
       'POST',

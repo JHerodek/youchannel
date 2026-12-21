@@ -10,13 +10,15 @@ from datetime import UTC, datetime
 from pathlib import PureWindowsPath
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import AwareDatetime, BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from youchannel_engine import settings_store
 from youchannel_engine.api.v1.deps import SessionDep
 from youchannel_engine.db.models import Account, Item, Job, Publication, PublicationAttempt
+from youchannel_engine.scheduler import peaks
 from youchannel_engine.scheduler.dispatch import (
     KIND_PUBLICAR,
     JobEmExecucaoError,
@@ -151,25 +153,48 @@ def detalhe(publicacao_id: int, session: SessionDep) -> DetalhePublicacaoOut:
     )
 
 
-@router.post("/{publicacao_id}/reagendar", response_model=PublicacaoOut)
-def reagendar(publicacao_id: int, corpo: ReagendarIn, session: SessionDep) -> PublicacaoOut:
-    publicacao = _publicacao(session, publicacao_id)
+def _reagenda(session: Session, publicacao: Publication, horario: datetime) -> PublicacaoOut:
     if publicacao.state not in ESTADOS_REAGENDAVEIS:
         raise HTTPException(
             status_code=409,
             detail=f"publicação em {publicacao.state} não pode ser reagendada",
         )
     try:
-        cancela_jobs_pendentes(session, publicacao_id)
+        cancela_jobs_pendentes(session, publicacao.id)
     except JobEmExecucaoError:
         raise HTTPException(
             status_code=409, detail="publicação com envio em andamento; tente de novo em instantes"
         ) from None
-    publicacao.scheduled_for = corpo.scheduled_for.astimezone(UTC)
+    publicacao.scheduled_for = horario.astimezone(UTC)
     publicacao.state = AGENDADO
     publicacao.updated_at = datetime.now(UTC)
     session.commit()
     return _saida(session, publicacao)
+
+
+@router.post("/{publicacao_id}/reagendar", response_model=PublicacaoOut)
+def reagendar(publicacao_id: int, corpo: ReagendarIn, session: SessionDep) -> PublicacaoOut:
+    return _reagenda(session, _publicacao(session, publicacao_id), corpo.scheduled_for)
+
+
+@router.post("/{publicacao_id}/publicar-agora", response_model=PublicacaoOut)
+def publicar_agora(publicacao_id: int, session: SessionDep) -> PublicacaoOut:
+    """RN-07, "Publicar agora": agenda para agora; o despacho enfileira no próximo ciclo."""
+    return _reagenda(session, _publicacao(session, publicacao_id), datetime.now(UTC))
+
+
+@router.post("/{publicacao_id}/remarcar-proximo-pico", response_model=PublicacaoOut)
+def remarcar_proximo_pico(
+    publicacao_id: int, session: SessionDep, request: Request
+) -> PublicacaoOut:
+    """RN-07, "Remarcar para o próximo pico" da rede da publicação (RF-11)."""
+    publicacao = _publicacao(session, publicacao_id)
+    engine = request.app.state.engine
+    fuso = settings_store.valor(engine, "timezone")
+    pico = peaks.proximo_pico(engine, publicacao.network, datetime.now(UTC), fuso)
+    if pico is None:
+        raise HTTPException(status_code=409, detail="a rede não tem horário de pico cadastrado")
+    return _reagenda(session, publicacao, pico)
 
 
 @router.post("/{publicacao_id}/cancelar", response_model=PublicacaoOut)

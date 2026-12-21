@@ -237,6 +237,8 @@ export const TEXTOS = {
     filtroEstado: 'Estado',
     todas: 'Todas',
     cancelar: 'Cancelar publicação',
+    publicarAgora: 'Publicar agora',
+    remarcarProximoPico: 'Remarcar para o próximo pico',
     verHistorico: 'Ver histórico',
     ocultarHistorico: 'Ocultar histórico',
     carregandoHistorico: 'Carregando histórico…',

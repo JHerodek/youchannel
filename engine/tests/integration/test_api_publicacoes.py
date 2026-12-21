@@ -304,3 +304,110 @@ def test_rf13_reagendar_em_quota_cancela_o_job_antigo(
         pub = session.get(Publication, publicacao_id)
         assert antigo is not None and antigo.state == "cancelado"
         assert pub is not None and pub.state == "agendado"
+
+
+def test_fc1_t10_publicar_agora_agenda_para_agora(app: FastAPI) -> None:
+    """R1-L10: "Publicar agora" deixa a publicação agendada para agora e o despacho cria o job."""
+    from youchannel_engine.scheduler.dispatch import enfileira_vencidas
+
+    [publicacao_id] = _semeia(app, [("instagram", "atrasado")])
+    antes = datetime.now(UTC)
+
+    resposta = TestClient(app).post(
+        f"/api/v1/publications/{publicacao_id}/publicar-agora", headers=AUTH
+    )
+
+    assert resposta.status_code == 200
+    corpo = resposta.json()
+    assert corpo["state"] == "agendado"
+    quando = datetime.fromisoformat(corpo["scheduled_for"]).replace(tzinfo=UTC)
+    assert antes - timedelta(seconds=1) <= quando <= datetime.now(UTC) + timedelta(seconds=1)
+    enfileiradas = enfileira_vencidas(
+        app.state.engine, JobQueue(app.state.engine), datetime.now(UTC)
+    )
+    assert enfileiradas == [publicacao_id]
+    with Session(app.state.engine) as session:
+        jobs = session.query(Job).filter(Job.kind == "publicar").all()
+        assert [(j.payload or {}).get("publication_id") for j in jobs] == [publicacao_id]
+
+
+def test_fc1_t10_publicar_agora_em_quota_cancela_job_e_recusa_publicada(app: FastAPI) -> None:
+    [em_quota, publicada] = _semeia(app, [("tiktok", "aguardando_quota"), ("youtube", "publicado")])
+    with Session(app.state.engine) as session:
+        pub = session.get(Publication, em_quota)
+        assert pub is not None
+        item_id = pub.item_id
+    fila = JobQueue(app.state.engine)
+    job = fila.enqueue(item_id, "publicar", {"publication_id": em_quota, "atraso_s": 0}, now=AMANHA)
+    cliente = TestClient(app)
+
+    assert (
+        cliente.post(f"/api/v1/publications/{publicada}/publicar-agora", headers=AUTH).status_code
+        == 409
+    )
+    assert (
+        cliente.post(f"/api/v1/publications/{em_quota}/publicar-agora", headers=AUTH).status_code
+        == 200
+    )
+    with Session(app.state.engine) as session:
+        antigo = session.get(Job, job)
+        assert antigo is not None and antigo.state == "cancelado"
+
+
+def test_fc1_t10_publicar_agora_com_envio_em_andamento_409(app: FastAPI) -> None:
+    [publicacao_id] = _semeia(app, [("tiktok", "agendado")])
+    with Session(app.state.engine) as session:
+        pub = session.get(Publication, publicacao_id)
+        assert pub is not None
+        item_id = pub.item_id
+    fila = JobQueue(app.state.engine)
+    fila.enqueue(item_id, "publicar", {"publication_id": publicacao_id}, now=AMANHA)
+    fila.claim_next(now=AMANHA)
+
+    resposta = TestClient(app).post(
+        f"/api/v1/publications/{publicacao_id}/publicar-agora", headers=AUTH
+    )
+
+    assert resposta.status_code == 409
+
+
+def test_fc1_t10_remarcar_usa_o_proximo_pico(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    """R1-L10: "Remarcar para o próximo pico" usa o cálculo de pico da rede da publicação."""
+    from youchannel_engine.scheduler import peaks
+
+    [publicacao_id] = _semeia(app, [("tiktok", "atrasado")])
+    pico = datetime(2026, 12, 22, 21, 0, tzinfo=UTC)
+    chamadas: list[str] = []
+
+    def falso(engine: object, rede: str, agora: datetime, fuso: str) -> datetime:
+        chamadas.append(rede)
+        return pico
+
+    monkeypatch.setattr(peaks, "proximo_pico", falso)
+
+    resposta = TestClient(app).post(
+        f"/api/v1/publications/{publicacao_id}/remarcar-proximo-pico", headers=AUTH
+    )
+
+    assert resposta.status_code == 200
+    assert chamadas == ["tiktok"]
+    assert resposta.json()["state"] == "agendado"
+    assert resposta.json()["scheduled_for"].startswith("2026-12-22T21:00:00")
+
+
+def test_fc1_t10_remarcar_sem_pico_409_sem_mudar(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from youchannel_engine.scheduler import peaks
+
+    [publicacao_id] = _semeia(app, [("tiktok", "atrasado")])
+    monkeypatch.setattr(peaks, "proximo_pico", lambda *_a, **_k: None)
+
+    resposta = TestClient(app).post(
+        f"/api/v1/publications/{publicacao_id}/remarcar-proximo-pico", headers=AUTH
+    )
+
+    assert resposta.status_code == 409
+    with Session(app.state.engine) as session:
+        pub = session.get(Publication, publicacao_id)
+        assert pub is not None and pub.state == "atrasado"

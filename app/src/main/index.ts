@@ -388,6 +388,8 @@ void app.whenReady().then(() => {
     reagendar: (publicacaoId, agendadaPara) =>
       motorPronto().reagendarPublicacao(publicacaoId, agendadaPara),
     cancelar: (publicacaoId) => motorPronto().cancelarPublicacao(publicacaoId),
+    publicarAgora: (publicacaoId) => motorPronto().publicarAgora(publicacaoId),
+    remarcarParaProximoPico: (publicacaoId) => motorPronto().remarcarParaProximoPico(publicacaoId),
   })
   registerImportHandlers(ipcMain, {
     importar: (caminhos) => motorPronto().importar(caminhos),

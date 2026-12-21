@@ -94,6 +94,21 @@ export function CalendarioPage() {
     }
   }
 
+  async function atualizar(
+    acao: (id: number) => Promise<PublicacaoResumo>,
+    publicacao: PublicacaoResumo,
+  ): Promise<void> {
+    try {
+      const atualizada = await acao(publicacao.id)
+      setPublicacoes(
+        (atual) => atual?.map((p) => (p.id === atualizada.id ? atualizada : p)) ?? null,
+      )
+      setErro(null)
+    } catch {
+      setErro(TEXTOS.calendario.erroAcao)
+    }
+  }
+
   async function cancelar(publicacao: PublicacaoResumo): Promise<void> {
     try {
       const atualizada = await window.youchannel.cancelarPublicacao(publicacao.id)
@@ -213,6 +228,24 @@ export function CalendarioPage() {
                       ? TEXTOS.calendario.ocultarHistorico
                       : TEXTOS.calendario.verHistorico}
                   </button>
+                  {podeReagendar(p.state) && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void atualizar(window.youchannel.publicarAgora, p)}
+                        className="rounded border border-neutral-300 px-2 py-0.5"
+                      >
+                        {TEXTOS.calendario.publicarAgora}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void atualizar(window.youchannel.remarcarParaProximoPico, p)}
+                        className="rounded border border-neutral-300 px-2 py-0.5"
+                      >
+                        {TEXTOS.calendario.remarcarProximoPico}
+                      </button>
+                    </>
+                  )}
                   {podeCancelar(p.state) && (
                     <button
                       type="button"

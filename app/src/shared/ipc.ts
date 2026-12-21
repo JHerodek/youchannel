@@ -32,6 +32,8 @@ export const IPC_CHANNELS = {
   listarPublicacoes: 'publications:list',
   reagendarPublicacao: 'publications:reschedule',
   cancelarPublicacao: 'publications:cancel',
+  publicarAgora: 'publications:publish-now',
+  remarcarParaProximoPico: 'publications:reschedule-next-peak',
   buscarPublicacao: 'publications:get',
   listarMetricas: 'metrics:list',
   listarCompromissos: 'appointments:list',
@@ -407,6 +409,8 @@ export interface YouChannelApi {
   listarPublicacoes: () => Promise<ListaDePublicacoes>
   reagendarPublicacao: (publicacaoId: number, agendadaPara: string) => Promise<PublicacaoResumo>
   cancelarPublicacao: (publicacaoId: number) => Promise<PublicacaoResumo>
+  publicarAgora: (publicacaoId: number) => Promise<PublicacaoResumo>
+  remarcarParaProximoPico: (publicacaoId: number) => Promise<PublicacaoResumo>
   buscarPublicacao: (publicacaoId: number) => Promise<DetalheDaPublicacao>
 }
 
