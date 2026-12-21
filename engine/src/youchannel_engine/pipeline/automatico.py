@@ -7,6 +7,7 @@ nas redes da regra. Sem conta, o item fica para revisão, sem agendamento.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import cast
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import Engine, select
@@ -36,6 +37,65 @@ def regra_ativa(session: Session) -> Regra:
     return de_linha(linha) if linha is not None else REGRA_PADRAO
 
 
+def alvos_de_publicacao(
+    session: Session, item_id: int, regra: Regra
+) -> tuple[list[Account], dict[str, ItemMetadata]]:
+    """Contas conectadas nas redes da regra e metadados do item, só das redes com ambos."""
+    contas = session.scalars(
+        select(Account).where(
+            Account.network.in_(regra.redes),
+            Account.state == ESTADO_CONTA_CONECTADA,
+        )
+    ).all()
+    metadados = {
+        m.network: m
+        for m in session.scalars(
+            select(ItemMetadata).where(
+                ItemMetadata.item_id == item_id, ItemMetadata.network.in_(regra.redes)
+            )
+        ).all()
+    }
+    return [c for c in contas if c.network in metadados], metadados
+
+
+def cria_publicacoes(
+    session: Session,
+    item_id: int,
+    regra: Regra,
+    contas: list[Account],
+    metadados: dict[str, ItemMetadata],
+    horario: datetime,
+    agora: datetime,
+) -> None:
+    """Cria uma publicação agendada por conta, ligada aos metadados (já editados) da rede."""
+    horario_da_rede = dict(horarios(regra, horario))
+    # O vídeo publicado é o final da cadeia de edição (F4-T06); sem etapa, o bruto.
+    final = derivado_final(cast(Engine, session.get_bind()), item_id)
+    derivado_id = final.id if final is not None else None
+    for conta in contas:
+        session.add(
+            Publication(
+                item_id=item_id,
+                account_id=conta.id,
+                derivative_id=derivado_id,
+                metadata_id=metadados[conta.network].id,
+                network=conta.network,
+                scheduled_for=horario_da_rede[conta.network],
+                state=ESTADO_AGENDADO,
+                created_at=agora,
+                updated_at=agora,
+            )
+        )
+    session.commit()
+
+
+def agenda_na_revisao(session: Session, item_id: int, horario: datetime, agora: datetime) -> None:
+    """Depois de aprovar na Revisão, agenda nas redes da regra com conta conectada (RF-05)."""
+    regra = regra_ativa(session)
+    contas, metadados = alvos_de_publicacao(session, item_id, regra)
+    cria_publicacoes(session, item_id, regra, contas, metadados, horario, agora)
+
+
 def aplica_modo_automatico(engine: Engine, item_id: int, agora: datetime) -> bool:
     """Aprova e agenda o item nas redes da regra (RF-06, RF-12). Devolve se agendou."""
     with Session(engine) as session:
@@ -45,44 +105,12 @@ def aplica_modo_automatico(engine: Engine, item_id: int, agora: datetime) -> boo
         if item is None or item.state != "transcrito":
             return False
         regra = regra_ativa(session)
-        contas = session.scalars(
-            select(Account).where(
-                Account.network.in_(regra.redes),
-                Account.state == ESTADO_CONTA_CONECTADA,
-            )
-        ).all()
-        metadados = {
-            m.network: m
-            for m in session.scalars(
-                select(ItemMetadata).where(
-                    ItemMetadata.item_id == item_id, ItemMetadata.network.in_(regra.redes)
-                )
-            ).all()
-        }
         # Só agenda numa rede com conta conectada e metadados gerados para ela.
-        contas = [c for c in contas if c.network in metadados]
+        contas, metadados = alvos_de_publicacao(session, item_id, regra)
         if not contas:
             return False
         fuso = ZoneInfo(settings_store.valor(engine, "timezone"))
         horario = proxima_hora_cheia(agora, fuso)
-        horario_da_rede = dict(horarios(regra, horario))
         review.aprova(session, item_id, horario, agora=agora)
-        # O vídeo publicado é o final da cadeia de edição (F4-T06); sem etapa, o bruto.
-        final = derivado_final(engine, item_id)
-        derivado_id = final.id if final is not None else None
-        for conta in contas:
-            session.add(
-                Publication(
-                    item_id=item_id,
-                    account_id=conta.id,
-                    derivative_id=derivado_id,
-                    metadata_id=metadados[conta.network].id,
-                    network=conta.network,
-                    scheduled_for=horario_da_rede[conta.network],
-                    state=ESTADO_AGENDADO,
-                    created_at=agora,
-                    updated_at=agora,
-                )
-            )
-        session.commit()
+        cria_publicacoes(session, item_id, regra, contas, metadados, horario, agora)
         return True

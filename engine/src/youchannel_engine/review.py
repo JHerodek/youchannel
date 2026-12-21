@@ -1,7 +1,7 @@
 """Regras da revisão de um item: editar metadados, aprovar e descartar (RF-05, RN-03, RN-04).
 
-Nada aqui agenda publicação. A aprovação só grava a decisão e o horário escolhido; a publicação
-é criada quando houver conta conectada e derivado de vídeo (F2-4-T05).
+A aprovação só grava a decisão e o horário escolhido; quem chama cria as publicações
+(rota de aprovar na Revisão e modo automático, via `pipeline.automatico`).
 """
 
 from __future__ import annotations

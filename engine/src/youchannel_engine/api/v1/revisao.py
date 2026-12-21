@@ -1,10 +1,11 @@
 """Rotas da revisão de um vídeo: ler, editar metadados, aprovar e descartar (RF-05, RN-03, RN-04).
 
-A rota só consulta e grava a decisão; nada aqui agenda publicação nem chama a rede.
+Aprovar grava a decisão e agenda as publicações nas contas conectadas; nada aqui chama a rede.
 """
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import cast
 
 from fastapi import APIRouter, HTTPException
@@ -22,6 +23,7 @@ from youchannel_engine.api.v1.schemas import (
     TranscricaoOut,
 )
 from youchannel_engine.db.models import Item, ItemMetadata, Transcript
+from youchannel_engine.pipeline.automatico import agenda_na_revisao
 from youchannel_engine.pipeline.metadata.limits import limits_for
 from youchannel_engine.pipeline.metadata.types import Network, NetworkMetadata
 
@@ -97,7 +99,9 @@ def editar(video_id: int, rede: str, corpo: MetadadosIn, session: SessionDep) ->
 @router.post("/{video_id}/aprovar", response_model=RevisaoOut)
 def aprovar(video_id: int, corpo: AprovarRequest, session: SessionDep) -> RevisaoOut:
     try:
-        review.aprova(session, video_id, corpo.scheduled_for)
+        agora = datetime.now(UTC)
+        item = review.aprova(session, video_id, corpo.scheduled_for, agora=agora)
+        agenda_na_revisao(session, video_id, item.scheduled_for or corpo.scheduled_for, agora)
     except (LookupError, review.AcaoInvalidaError, review.DadosInvalidosError) as erro:
         raise _traduz(erro) from erro
     return _revisao(session, video_id)
