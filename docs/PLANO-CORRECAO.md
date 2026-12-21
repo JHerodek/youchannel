@@ -75,7 +75,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 
 - [x] FC1-T01 — Publicação real em produção: handler `publicar` e tique do agendador fora do modo de teste; token entregue ao motor por chamada. Grav.: crítica. Arquivos: `engine/src/youchannel_engine/main.py`. Teste: `Publication` agendada no passado vira job `publicar` e chega ao adaptador. Depende de: nada. — concluída (PR #102, merge em 2026-12-21)
 - [x] FC1-T02 — Aprovar na Revisão cria a Publication agendada com o título editado. Grav.: crítica. Arquivos: `review.py`, `api/v1/revisao.py`. Depende de: FC1-T01. — concluída (PR #103, merge em 2026-12-21)
-- [ ] FC1-T03 — Falha definitiva reflete na publicação (`falhou`, aviso RF-16), inclusive em exceção genérica e com o token dentro do `try`. Grav.: alta/média. Arquivos: `scheduler/dispatch.py`. Depende de: FC1-T01.
+- [x] FC1-T03 — Falha definitiva reflete na publicação (`falhou`, aviso RF-16), inclusive em exceção genérica e com o token dentro do `try`. Grav.: alta/média. Arquivos: `scheduler/dispatch.py`. Depende de: FC1-T01. — concluída (PR #104, merge em 2026-12-21)
 - [ ] FC1-T04 — Upload interrompido retomado após reinício (publicação `publicando` volta a ser processada com `upload_url`). Grav.: alta. Arquivos: `dispatch.py`, `jobs/queue.py`. Depende de: FC1-T03.
 - [ ] FC1-T05 — Reagendar cancela os jobs antigos (quota) da publicação. Grav.: alta. Arquivos: `api/v1/publicacoes.py`, `dispatch.py`. Depende de: FC1-T03.
 - [ ] FC1-T06 — Configurações aceitam as etapas de edição e a limpeza (`cleanup_enabled`, `cleanup_raw_to_trash`). Grav.: alta/média. Arquivos: `api/v1/settings.py`, `settings_store.py`. Depende de: nada.
@@ -100,6 +100,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 ## Corrigidos
 - R1-L1 = R1-B1 (crítica): handler `publicar` e tique do agendador agora também fora do modo de teste, com YouTube, Instagram e TikTok reais; o token chega por `PUT /accounts/{id}/token` (memória do motor, RN-08) e o main o entrega ao iniciar o motor, ao conectar e a cada 20 s. Sem token, o job volta à fila. FC1-T01.
 - R1-L2 (crítica): aprovar na Revisão agora cria uma `Publication` agendada por conta conectada nas redes da regra, ligada aos metadados editados e com o horário escolhido; a criação é a mesma do modo automático (`pipeline/automatico.py`). Sem conta conectada, aprova sem agendar, como antes. FC1-T02.
+- R1-L3 (alta) e R1-B7 (parte: exceção genérica e token fora do `try`): o handler `publicar` agora marca a publicação `falhou` em exceção genérica (inclusive erro de `token_de()`) e quando a tentativa esgota `MAX_RETRIES`; o aviso do app (RF-16) sai da transição da publicação para `falhou`. Token ausente continua `enfileirada` (contrato do FC1-T01). Regressão: `test_rn06_*` em `engine/tests/integration/test_despacho.py`.
 
 ## Descartados
 - (nenhum)

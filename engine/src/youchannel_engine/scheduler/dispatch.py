@@ -31,6 +31,7 @@ from youchannel_engine.db.models import (
 from youchannel_engine.jobs.cleanup import limpar_se_concluido
 from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
 from youchannel_engine.jobs.queue import JobQueue
+from youchannel_engine.jobs.retry import MAX_RETRIES
 from youchannel_engine.jobs.worker import Handler, JobContext
 from youchannel_engine.publishers.base import (
     PedidoPublicacao,
@@ -271,6 +272,9 @@ def criar_handler_publicacao(
             # Sem token (ainda não entregue pelo main ou expirado): volta à fila para tentar depois.
             _marca(engine, publicacao_id, (PUBLICANDO,), ENFILEIRADA)
             raise
+        except Exception:
+            _marca(engine, publicacao_id, (PUBLICANDO,), FALHOU)
+            raise
         try:
             if agendada is not None and _utc(agendada) > agora:
                 resultado = adaptador.schedule(token, pedido, arquivo, agendada, retomada)
@@ -284,7 +288,9 @@ def criar_handler_publicacao(
             _registra_tentativa(
                 engine, publicacao_id, agora, TENTATIVA_TEMPORARIA, "temporario", str(erro)
             )
-            _marca(engine, publicacao_id, (PUBLICANDO,), ENFILEIRADA)
+            # Última tentativa (o worker conta esta e falha o job): falha definitiva (RN-06, RF-16).
+            esgotada = ctx.attempts + 1 > MAX_RETRIES
+            _marca(engine, publicacao_id, (PUBLICANDO,), FALHOU if esgotada else ENFILEIRADA)
             raise
         except PublisherRejectedError as erro:
             _registra_tentativa(
@@ -293,10 +299,11 @@ def criar_handler_publicacao(
             _marca(engine, publicacao_id, (PUBLICANDO,), FALHOU)
             raise
         except Exception as erro:
-            # Outro erro: registra a tentativa e segue o tratamento que o worker já dá ao job.
+            # Outro erro: o worker falha o job sem retentativa, então a publicação também falha.
             _registra_tentativa(
                 engine, publicacao_id, agora, TENTATIVA_ERRO, type(erro).__name__, str(erro)
             )
+            _marca(engine, publicacao_id, (PUBLICANDO,), FALHOU)
             raise
 
         _registra_tentativa(engine, publicacao_id, agora, TENTATIVA_PUBLICADA)
