@@ -69,8 +69,13 @@ def _ajusta(engine: Engine, modo: str) -> None:
     settings_store.gravar(engine, {"review_mode": modo, "timezone": "America/Sao_Paulo"})
 
 
-def test_rf06_modo_automatico_agenda_na_proxima_hora_cheia(engine: Engine) -> None:
+def test_rf06_modo_automatico_sem_pico_cadastrado_agenda_na_proxima_hora_cheia(
+    engine: Engine,
+) -> None:
+    from youchannel_engine.scheduler.peaks import gravar_janelas
+
     _ajusta(engine, "automatico")
+    gravar_janelas(engine, "youtube", [])  # tabela vazia: sem pico, cai na hora cheia
     _conta_youtube(engine)
     item_id = _item_com_metadados(engine)
 
@@ -115,3 +120,23 @@ def test_proxima_hora_cheia_respeita_o_fuso_do_usuario() -> None:
     # local é 08:00, que são 11:00 UTC.
     fuso = ZoneInfo("America/Sao_Paulo")
     assert proxima_hora_cheia(AGORA, fuso) == datetime(2026, 12, 16, 11, 0, tzinfo=UTC)
+
+
+def test_rf11_modo_automatico_agenda_no_proximo_pico_da_rede(engine: Engine) -> None:
+    from youchannel_engine.scheduler.peaks import Janela, gravar_janelas
+
+    _ajusta(engine, "automatico")
+    _conta_youtube(engine)
+    item_id = _item_com_metadados(engine)
+    gravar_janelas(engine, "youtube", [Janela(dia=6, inicio=10, fim=11)])  # domingo 10:00
+    # Segunda 2026-12-21 20:00 em São Paulo (23:00 UTC).
+    segunda_20h = datetime(2026, 12, 21, 23, 0, tzinfo=UTC)
+
+    assert aplica_modo_automatico(engine, item_id, segunda_20h) is True
+
+    domingo_10h = datetime(2026, 12, 27, 13, 0, tzinfo=UTC)  # domingo 10:00 em São Paulo
+    with Session(engine) as session:
+        item = session.get(Item, item_id)
+        publicacao = session.scalars(select(Publication)).one()
+    assert item is not None and item.scheduled_for == domingo_10h
+    assert publicacao.scheduled_for == domingo_10h
