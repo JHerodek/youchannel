@@ -8,9 +8,9 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime
-from typing import cast
+from typing import Any, cast
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
 from youchannel_engine.db.models import Item, ItemMetadata, Publication
@@ -116,8 +116,18 @@ def descarta(session: Session, item_id: int) -> Item:
         for publicacao in publicacoes:
             if publicacao.state in _PUBLICACAO_CANCELAVEL:
                 cancela_jobs_pendentes(session, publicacao.id)
-                publicacao.state = "cancelado"
-                publicacao.updated_at = agora
+                # UPDATE condicionado ao estado lido (R6-1): se o worker ou o tique mudou a
+                # publicação no meio, o descarte inteiro é desfeito.
+                resultado = session.execute(
+                    update(Publication)
+                    .where(Publication.id == publicacao.id, Publication.state == publicacao.state)
+                    .values(state="cancelado", updated_at=agora)
+                )
+                if int(cast(Any, resultado).rowcount) == 0:
+                    session.rollback()
+                    raise AcaoInvalidaError(
+                        "publicação mudou de estado; tente de novo em instantes"
+                    )
     except JobEmExecucaoError:
         session.rollback()
         raise AcaoInvalidaError("item com envio em andamento; tente de novo em instantes") from None
