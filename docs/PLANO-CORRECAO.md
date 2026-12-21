@@ -14,7 +14,7 @@ Medida em `origin/main` (45fe388) em 2026-12-21.
 - `make lint`: passa.
 - `make test`: falhava por ambiente e por um teste (ver abaixo).
   - Motor: 2 testes falhavam por `libEGL.so.1` e `libGLESv2.so.2` ausentes no contêiner Linux. Resolvido instalando `libegl1`, `libgles2` e dependências do sistema (não é código do projeto). Depois: 445 passam.
-  - App: `calendario-page.test.tsx > rf13_lista_cancela_publicacao_agendada` falhava de forma determinística. O teste não congelava o relógio, e a publicação de 17/12/2026 saía da semana exibida em 21/12/2026. Corrigido no PR #100 (`fix/FC1-T01-calendario-relogio`), que congela o relógio como os testes vizinhos. Depois: 265 passam.
+  - App: `calendario-page.test.tsx > rf13_lista_cancela_publicacao_agendada` falhava de forma determinística. O teste não congelava o relógio, e a publicação de 17/12/2026 saía da semana exibida em 21/12/2026. Corrigido no PR #100 (`fix/FC1-T01-calendario-relogio`, rótulo LB-1 no plano), que congela o relógio como os testes vizinhos. Depois: 265 passam.
 - CI em `main`: falhava no passo de cobertura mínima (causado pelo teste acima). O passo de e2e não rodava por isso.
 
 ### Achado de ambiente (informativo, não entra na R1)
@@ -30,7 +30,7 @@ Medida em `origin/main` (45fe388) em 2026-12-21.
 - `miniaturas.spec.ts > rf20_escolhe_capa`: falha intermitente no CI (ver acima).
 
 ## Rodadas
-- Linha de base: PR #100 (`FC1-T01`, correção de teste) — ver acima.
+- Linha de base (LB-1): PR #100 (correção de teste; a branch usou o rótulo `FC1-T01`, que colide com a tarefa real) — ver acima.
 
 ## Rodada 1
 
@@ -85,7 +85,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - [x] FC1-T10 — "Publicar agora" e "Remarcar para o próximo pico" com rota e tela. Grav.: média. Arquivos: `dispatch.py`, rotas de publicações, Calendário. Depende de: FC1-T01. — concluída (PR #111, merge em 2026-12-21)
 - [x] FC1-T11 — Modo automático agenda no próximo pico da tabela, não na hora cheia. Grav.: média. Arquivos: `pipeline/automatico.py`. Depende de: nada. — concluída (PR #112, merge em 2026-12-21)
 - [x] FC1-T12 — Mover no Google uma publicação `atrasado` ou `aguardando_quota` volta a `agendado`; conflito resolvido pela edição mais recente (RN-19). Grav.: média. Arquivos: `scheduler/calendar_sync/sync.py`. Depende de: nada. — concluída (PR #115, merge em 2026-12-21)
-- [x] FC1-T13 — Aprovação na Revisão usa o fuso das Configurações (ida e volta). Grav.: média. Arquivos: `app/src/renderer/src/features/review/revisaoLogica.ts`, `ReviewPage.tsx`. Depende de: nada. — concluída (PR #116, merge em 2026-12-21)
+- [x] FC1-T13 — Aprovação na Revisão usa o fuso das Configurações (ida e volta). Grav.: média. Arquivos: `app/src/renderer/src/features/review/revisaoLogica.ts`, `ReviewPage.tsx`. Depende de: nada. — concluída (PR #116, merge em 2026-12-21; merge manual às 15:12:35, antes do CI do head terminar às 15:14:30; CI do head e da `main` ficaram verdes depois)
 - [x] FC1-T14 — Reenquadramento não falha em vídeos longos (expressão de trajetória com número limitado de níveis). Grav.: alta. Arquivos: `pipeline/edit/reframe.py`. Depende de: nada. — concluída (PR #118, merge em 2026-12-21)
 - [ ] FC1-T15 — Legendas: arquivo ASS por item, apagado no fim. Grav.: alta. Arquivos: `pipeline/edit/captions.py`. Depende de: nada.
 - [ ] FC1-T16 — Motor que cai depois de pronto vira `failed` com aviso e reinício limitado. Grav.: alta. Arquivos: `app/src/main/engine/lifecycle.ts`, `index.ts`. Depende de: nada.
@@ -96,6 +96,9 @@ Gravidade mínima média: baixas vão para "Informativos".
 - [ ] FC1-T21 — Corte de silêncios usa grafo em arquivo (`-filter_complex_script`) e não passa do limite de linha de comando no Windows. Grav.: média. Arquivos: `pipeline/edit/silence.py`. Depende de: nada.
 - [ ] FC1-T22 — Encerramento do motor não deixa FFmpeg órfão (encerramento gracioso e `taskkill /T` como último recurso). Grav.: média. Arquivos: `app/src/main/engine/system.ts`, `index.ts`, motor `main.py`. Depende de: nada.
 - [ ] FC1-T23 — Falha parcial na sincronização não deixa eventos marcados com ID revertido. Grav.: média. Arquivos: `scheduler/calendar_sync/sync.py`, `api/v1/calendario.py`. Depende de: FC1-T19.
+- [ ] FC1-T24 — Modo automático: com mais de uma rede com tabela de picos, o horário-base usa a média das redes (e não só a primeira). Grav.: média. Arquivos: `pipeline/automatico.py`. Origem: decisão do usuário em 2026-12-21 sobre o FC1-T11. Depende de: nada.
+- [ ] FC1-T25 — Aprovar na Revisão uma rede sem conta conectada avisa o usuário (rede e caminho para conectar), sem perder a aprovação silenciosamente (RN-03). Grav.: média. Arquivos: `review.py`, `api/v1/revisao.py`, `ReviewPage.tsx`, `strings.ts`. Origem: decisão do usuário em 2026-12-21 sobre o FC1-T02. Depende de: nada.
+- [ ] FC1-T26 — Testes que faltam: dois jobs `publicar` concorrentes na mesma publicação (sem envio duplicado) e 409 ao reagendar com job em execução. Grav.: média. Arquivos: `engine/tests/integration/`. Origem: lacunas dos FC1-T04 e FC1-T05, decisão do usuário em 2026-12-21. Depende de: nada.
 
 ## Corrigidos
 - R1-L1 = R1-B1 (crítica): handler `publicar` e tique do agendador agora também fora do modo de teste, com YouTube, Instagram e TikTok reais; o token chega por `PUT /accounts/{id}/token` (memória do motor, RN-08) e o main o entrega ao iniciar o motor, ao conectar e a cada 20 s. Sem token, o job volta à fila. FC1-T01.
