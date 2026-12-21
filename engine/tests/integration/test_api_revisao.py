@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from youchannel_engine.core.config import Settings
 from youchannel_engine.db.migrate import migrate_database
-from youchannel_engine.db.models import Item, ItemMetadata, Job, Publication, Transcript
+from youchannel_engine.db.models import Account, Item, ItemMetadata, Job, Publication, Transcript
 from youchannel_engine.main import create_app
 from youchannel_engine.scheduler.dispatch import enfileira_vencidas
 
@@ -226,3 +226,50 @@ def test_rede_desconhecida_e_item_inexistente_respondem_404(
         == 404
     )
     assert client.post("/api/v1/videos/999/descartar", headers=AUTH).status_code == 404
+
+
+def test_rf05_aprovar_com_conta_conectada_agenda_a_publicacao_com_titulo_editado(
+    client: TestClient, app: FastAPI
+) -> None:
+    item_id = _item_em_revisao(app)
+    with Session(app.state.engine) as session:
+        conta = Account(
+            network="youtube",
+            display_name="Canal",
+            external_id="UC1",
+            state="conectada",
+            created_at=T0,
+        )
+        session.add(conta)
+        session.commit()
+        conta_id = conta.id
+    assert (
+        client.put(
+            f"/api/v1/videos/{item_id}/metadados/youtube", headers=AUTH, json=_corpo()
+        ).status_code
+        == 200
+    )
+    quando = datetime.now(UTC) + timedelta(hours=1)
+    resposta = client.post(
+        f"/api/v1/videos/{item_id}/aprovar",
+        headers=AUTH,
+        json={"scheduled_for": quando.isoformat()},
+    )
+    assert resposta.status_code == 200
+    with Session(app.state.engine) as session:
+        pubs = session.scalars(select(Publication)).all()
+        assert len(pubs) == 1
+        pub = pubs[0]
+        assert (pub.item_id, pub.account_id, pub.network, pub.state) == (
+            item_id,
+            conta_id,
+            "youtube",
+            "agendado",
+        )
+        item = session.get(Item, item_id)
+        assert item is not None
+        assert pub.scheduled_for == item.scheduled_for
+        meta = session.get(ItemMetadata, pub.metadata_id)
+        assert meta is not None
+        assert meta.title == "Título editado"
+        assert meta.description == "Descrição editada"
