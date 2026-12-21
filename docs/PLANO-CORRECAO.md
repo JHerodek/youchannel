@@ -164,7 +164,7 @@ Decisões da caixa (2026-12-21):
 ### Tarefas
 
 - [ ] FC2-T01 — Token ausente em todas as tentativas: a publicação vai a `falhou` com aviso (RF-16), e não fica `enfileirada` sem job. Grav.: alta. Arquivos: `engine/src/youchannel_engine/scheduler/dispatch.py`. Teste: ajustar `test_rn06_sem_token_a_publicacao_volta_a_enfileirada_mesmo_na_ultima_tentativa` ao contrato correto. Depende de: nada.
-- [ ] FC2-T02 — Descartar um item na Revisão cancela as publicações dele que ainda não saíram; 409 se houver envio em andamento (RN-03, RF-05). Grav.: alta. Arquivos: `engine/src/youchannel_engine/review.py`, `api/v1/revisao.py`. Depende de: nada.
+- [x] FC2-T02 — Descartar um item na Revisão cancela as publicações dele que ainda não saíram; 409 se houver envio em andamento (RN-03, RF-05). Grav.: alta. Arquivos: `engine/src/youchannel_engine/review.py`, `api/v1/revisao.py`. Depende de: nada. — concluída (PR #133, merge em 2026-12-21)
 - [ ] FC2-T03 — Publicação `falhou` pode ser reagendada, cancelada e repetida pela Fila (o job volta a `enfileirada`). Grav.: média. Arquivos: `api/v1/publicacoes.py`, `dispatch.py`, `app/src/renderer/src/features/calendar/calendarioLogica.ts`, `features/queue/filaLogica.ts`. Depende de: FC2-T01.
 - [ ] FC2-T04 — Cancelar a última publicação pendente de um item dispara `limpar_se_concluido` (RF-21, RN-05). Grav.: média. Arquivos: `api/v1/publicacoes.py`. Depende de: nada.
 - [ ] FC2-T05 — Revisão sugere o próximo pico da primeira rede da regra no horário inicial, via IPC para `/peaks/{rede}/proximo` (RF-11). Grav.: média. Arquivos: `app/src/renderer/src/features/review/ReviewPage.tsx`, `app/src/main/`, `app/src/shared/ipc.ts`. Depende de: nada.
