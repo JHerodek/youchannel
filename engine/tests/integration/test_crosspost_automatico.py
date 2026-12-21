@@ -21,7 +21,7 @@ from youchannel_engine.db.models import (
 )
 from youchannel_engine.db.session import create_sqlite_engine, database_path
 from youchannel_engine.pipeline.automatico import aplica_modo_automatico
-from youchannel_engine.scheduler.peaks import gravar_janelas
+from youchannel_engine.scheduler.peaks import Janela, gravar_janelas
 
 AGORA = datetime(2026, 12, 16, 10, 20, tzinfo=UTC)
 HORA_CHEIA = datetime(2026, 12, 16, 11, 0, tzinfo=UTC)
@@ -32,8 +32,9 @@ def engine(tmp_path: Path) -> Engine:
     migrate_database(tmp_path / "dados")
     motor = create_sqlite_engine(database_path(tmp_path / "dados"))
     settings_store.gravar(motor, {"review_mode": "automatico", "timezone": "America/Sao_Paulo"})
-    # Sem pico cadastrado na rede base (YouTube), o horário base é a próxima hora cheia.
-    gravar_janelas(motor, "youtube", [])
+    # Sem pico cadastrado em nenhuma rede, o horário base é a próxima hora cheia.
+    for rede in ("youtube", "instagram", "tiktok"):
+        gravar_janelas(motor, rede, [])
     return motor
 
 
@@ -121,3 +122,17 @@ def test_rf12_rede_sem_metadados_nao_recebe_publicacao(engine: Engine) -> None:
     assert aplica_modo_automatico(engine, item_id, AGORA) is True
 
     assert set(_horarios_por_rede(engine)) == {"youtube", "instagram"}
+
+
+def test_rf11_fc1_t24_horario_base_e_a_media_dos_picos_das_redes(engine: Engine) -> None:
+    redes = ["youtube", "instagram", "tiktok"]
+    # Quarta-feira em São Paulo: YouTube às 9 h (12:00 UTC), Instagram às 13 h (16:00 UTC).
+    # O TikTok não tem pico cadastrado e fica fora da média.
+    gravar_janelas(engine, "youtube", [Janela(dia=2, inicio=9, fim=10)])
+    gravar_janelas(engine, "instagram", [Janela(dia=2, inicio=13, fim=14)])
+    _regra(engine, redes, intervalo=0)
+    item_id = _contas_e_item(engine, redes)
+
+    assert aplica_modo_automatico(engine, item_id, AGORA) is True
+
+    assert set(_horarios_por_rede(engine).values()) == {datetime(2026, 12, 16, 14, 0, tzinfo=UTC)}
