@@ -454,6 +454,8 @@ void app.whenReady().then(() => {
     editarMetadados: (videoId, rede, edicao) =>
       motorPronto().editarMetadados(videoId, rede, edicao),
     aprovar: (videoId, agendadoPara) => motorPronto().aprovarRevisao(videoId, agendadoPara),
+    agendarRedesFaltantes: (videoId, agendadoPara) =>
+      motorPronto().agendarRedesFaltantes(videoId, agendadoPara),
     descartar: (videoId) => motorPronto().descartarRevisao(videoId),
     listarMiniaturas: (videoId) => motorPronto().listarMiniaturas(videoId),
     escolherMiniatura: (videoId, derivadoId) =>

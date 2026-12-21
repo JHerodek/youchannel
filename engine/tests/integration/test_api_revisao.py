@@ -16,6 +16,7 @@ from youchannel_engine.core.config import Settings
 from youchannel_engine.db.migrate import migrate_database
 from youchannel_engine.db.models import (
     Account,
+    CrosspostRule,
     Derivative,
     Item,
     ItemMetadata,
@@ -417,3 +418,96 @@ def test_fc3_t02_descartar_com_rede_publicada_limpa_os_derivados(
     assert not derivado.exists()
     with Session(app.state.engine) as session:
         assert session.scalars(select(Derivative).where(Derivative.item_id == video)).all() == []
+
+
+def _regra_youtube_e_instagram(app: FastAPI) -> None:
+    with Session(app.state.engine) as session:
+        session.add(CrosspostRule(name="r", networks=["youtube", "instagram"], interval_minutes=0))
+        session.commit()
+
+
+def _conta(app: FastAPI, rede: str) -> None:
+    with Session(app.state.engine) as session:
+        session.add(
+            Account(
+                network=rede,
+                display_name=rede,
+                external_id=f"{rede}-1",
+                state="conectada",
+                created_at=T0,
+            )
+        )
+        session.commit()
+
+
+def _metadados_instagram(app: FastAPI, video: int) -> None:
+    with Session(app.state.engine) as session:
+        session.add(
+            ItemMetadata(
+                item_id=video,
+                network="instagram",
+                title="Título IG",
+                description="Descrição IG",
+                hashtags=[],
+                tags=[],
+                adjusted=False,
+                created_at=T0,
+            )
+        )
+        session.commit()
+
+
+def test_fc4_t06_agenda_nas_redes_que_faltam_com_os_metadados_aprovados(
+    client: TestClient, app: FastAPI
+) -> None:
+    _regra_youtube_e_instagram(app)
+    video = _item_em_revisao(app)
+    _metadados_instagram(app, video)
+    _conta(app, "youtube")
+    aprovada = client.post(
+        f"/api/v1/videos/{video}/aprovar", json={"scheduled_for": _em_uma_hora()}, headers=AUTH
+    ).json()
+    assert aprovada["networks_without_account"] == ["instagram"]
+    assert aprovada["networks_to_schedule"] == []
+
+    _conta(app, "instagram")
+    antes = client.get(f"/api/v1/videos/{video}/revisao", headers=AUTH).json()
+    assert antes["networks_to_schedule"] == ["instagram"]
+
+    resposta = client.post(
+        f"/api/v1/videos/{video}/agendar-redes-faltantes",
+        json={"scheduled_for": _em_uma_hora()},
+        headers=AUTH,
+    )
+    assert resposta.status_code == 200
+    assert resposta.json()["networks_to_schedule"] == []
+    with Session(app.state.engine) as session:
+        publicacoes = session.scalars(select(Publication).order_by(Publication.network)).all()
+        assert [(p.network, p.state) for p in publicacoes] == [
+            ("instagram", "agendado"),
+            ("youtube", "agendado"),
+        ]
+        instagram = publicacoes[0]
+        metadados = session.get(ItemMetadata, instagram.metadata_id)
+        assert metadados is not None and metadados.title == "Título IG"
+
+    # Repetir não duplica nada.
+    client.post(
+        f"/api/v1/videos/{video}/agendar-redes-faltantes",
+        json={"scheduled_for": _em_uma_hora()},
+        headers=AUTH,
+    )
+    with Session(app.state.engine) as session:
+        assert session.scalar(select(func.count()).select_from(Publication)) == 2
+
+
+def test_fc4_t06_item_em_revisao_nao_agenda_redes_faltantes(
+    client: TestClient, app: FastAPI
+) -> None:
+    video = _item_em_revisao(app)
+    resposta = client.post(
+        f"/api/v1/videos/{video}/agendar-redes-faltantes",
+        json={"scheduled_for": _em_uma_hora()},
+        headers=AUTH,
+    )
+    assert resposta.status_code == 409

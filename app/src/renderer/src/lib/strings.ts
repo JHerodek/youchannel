@@ -144,6 +144,10 @@ export const TEXTOS = {
     semConta: (redes: string[]): string =>
       `Aprovado, mas nada foi agendado em ${redes.join(', ')}: não há conta conectada. ` +
       'Conecte a conta no painel Contas, abaixo nesta tela, para poder publicar nessas redes.',
+    agendarFaltantes: 'Agendar nas redes que faltam',
+    faltantesAjuda: (redes: string[]): string =>
+      `Já aprovado, com conta conectada e sem agendamento em ${redes.join(', ')}. ` +
+      'Os metadados aprovados são usados e o horário acima vale para essas redes.',
     descartar: 'Descartar',
     aprovado: 'Aprovado',
     descartado: 'Descartado',

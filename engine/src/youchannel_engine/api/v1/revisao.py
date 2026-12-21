@@ -23,7 +23,12 @@ from youchannel_engine.api.v1.schemas import (
     TranscricaoOut,
 )
 from youchannel_engine.db.models import Item, ItemMetadata, Transcript
-from youchannel_engine.pipeline.automatico import agenda_na_revisao, regra_ativa
+from youchannel_engine.pipeline.automatico import (
+    agenda_na_revisao,
+    agenda_redes_faltantes,
+    redes_a_agendar,
+    regra_ativa,
+)
 from youchannel_engine.pipeline.metadata.limits import limits_for
 from youchannel_engine.pipeline.metadata.types import Network, NetworkMetadata
 
@@ -68,6 +73,9 @@ def _revisao(session: SessionDep, video_id: int) -> RevisaoOut:
         transcript=None if transcricao is None else TranscricaoOut.model_validate(transcricao),
         metadata=[_metadados_out(linha) for linha in linhas],
         rule_networks=list(regra_ativa(session).redes),
+        networks_to_schedule=(
+            redes_a_agendar(session, video_id) if item.state == review.ITEM_APROVADO else []
+        ),
     )
 
 
@@ -106,6 +114,21 @@ def aprovar(video_id: int, corpo: AprovarRequest, session: SessionDep) -> Revisa
         item = review.aprova(session, video_id, corpo.scheduled_for, agora=agora)
         sem_conta = agenda_na_revisao(
             session, video_id, item.scheduled_for or corpo.scheduled_for, agora
+        )
+    except (LookupError, review.AcaoInvalidaError, review.DadosInvalidosError) as erro:
+        raise _traduz(erro) from erro
+    resposta = _revisao(session, video_id)
+    resposta.networks_without_account = sem_conta
+    return resposta
+
+
+@router.post("/{video_id}/agendar-redes-faltantes", response_model=RevisaoOut)
+def agendar_redes_faltantes(
+    video_id: int, corpo: AprovarRequest, session: SessionDep
+) -> RevisaoOut:
+    try:
+        sem_conta = agenda_redes_faltantes(
+            session, video_id, corpo.scheduled_for, datetime.now(UTC)
         )
     except (LookupError, review.AcaoInvalidaError, review.DadosInvalidosError) as erro:
         raise _traduz(erro) from erro
