@@ -298,6 +298,8 @@ Decisões da caixa (2026-12-21):
 
 ### Corrigidos (R4)
 
+- R4-B2 (alta, FC4-T02): o laço do tique do agendador captura a exceção da iteração, registra `scheduler tick failed` com traceback e segue no próximo intervalo; `CancelledError` continua propagando. Não há campo de erro no `/health` (é estático e o app não tem ponto para isso), então só log. Teste: `test_fc4_t02_tique_continua_apos_excecao`.
+
 
 ## Rodadas
 - R1: em andamento (registro em `docs/FC1-registro-r1`).
