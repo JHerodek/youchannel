@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+import uvicorn
 
 from youchannel_engine.core.config import ConfigError, Settings, default_data_dir
 from youchannel_engine.main import run
@@ -63,13 +64,18 @@ def test_rnf06_config_exige_token() -> None:
 def test_rnf06_bind_somente_loopback(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     captured: dict[str, object] = {}
 
-    def fake_run(app: object, **kwargs: object) -> None:
-        captured.update(kwargs)
+    class FakeServer:
+        def __init__(self, config: uvicorn.Config) -> None:
+            captured["host"] = config.host
+            captured["port"] = config.port
+
+        def run(self) -> None:
+            return None
 
     monkeypatch.setenv("YOUCHANNEL_PORT", "8765")
     monkeypatch.setenv("YOUCHANNEL_SESSION_TOKEN", "abc")
     monkeypatch.setenv("YOUCHANNEL_DATA_DIR", str(tmp_path))
-    monkeypatch.setattr("youchannel_engine.main.uvicorn.run", fake_run)
+    monkeypatch.setattr("youchannel_engine.main.uvicorn.Server", FakeServer)
 
     run()
 
@@ -89,9 +95,15 @@ def test_rp04_run_migra_o_banco_antes_de_subir(
         "youchannel_engine.main.migrate_database",
         lambda data_dir: ordem.append(f"migra:{data_dir}"),
     )
-    monkeypatch.setattr(
-        "youchannel_engine.main.uvicorn.run", lambda app, **kwargs: ordem.append("sobe")
-    )
+
+    class FakeServer:
+        def __init__(self, config: uvicorn.Config) -> None:
+            pass
+
+        def run(self) -> None:
+            ordem.append("sobe")
+
+    monkeypatch.setattr("youchannel_engine.main.uvicorn.Server", FakeServer)
 
     run()
 
