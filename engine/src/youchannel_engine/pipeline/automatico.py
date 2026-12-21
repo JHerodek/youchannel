@@ -33,15 +33,24 @@ def proxima_hora_cheia(agora: datetime, fuso: ZoneInfo) -> datetime:
 
 
 def proximo_horario(engine: Engine, regra: Regra, agora: datetime, fuso: str) -> datetime:
-    """Próximo pico da primeira rede da regra (RF-11); sem pico cadastrado, a próxima hora cheia.
+    """Média dos próximos picos das redes da regra (RF-11); sem pico, a próxima hora cheia.
 
-    A primeira rede da regra é a base do cross-posting: as demais saem após o intervalo.
+    Só entram na média as redes com tabela de picos. O resultado é a base do cross-posting:
+    as redes saem nos horários da regra a partir dele.
     """
-    try:
-        pico = proximo_pico(engine, regra.redes[0], agora, fuso)
-    except LookupError:
-        pico = None
-    return pico if pico is not None else proxima_hora_cheia(agora, ZoneInfo(fuso))
+    picos: list[datetime] = []
+    for rede in regra.redes:
+        try:
+            pico = proximo_pico(engine, rede, agora, fuso)
+        except LookupError:
+            continue
+        if pico is not None:
+            picos.append(pico)
+    if not picos:
+        return proxima_hora_cheia(agora, ZoneInfo(fuso))
+    referencia = picos[0]
+    media = sum(((pico - referencia) for pico in picos), timedelta()) // len(picos)
+    return referencia + media
 
 
 def regra_ativa(session: Session) -> Regra:
