@@ -86,7 +86,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - [x] FC1-T11 — Modo automático agenda no próximo pico da tabela, não na hora cheia. Grav.: média. Arquivos: `pipeline/automatico.py`. Depende de: nada. — concluída (PR #112, merge em 2026-12-21)
 - [x] FC1-T12 — Mover no Google uma publicação `atrasado` ou `aguardando_quota` volta a `agendado`; conflito resolvido pela edição mais recente (RN-19). Grav.: média. Arquivos: `scheduler/calendar_sync/sync.py`. Depende de: nada. — concluída (PR #115, merge em 2026-12-21)
 - [x] FC1-T13 — Aprovação na Revisão usa o fuso das Configurações (ida e volta). Grav.: média. Arquivos: `app/src/renderer/src/features/review/revisaoLogica.ts`, `ReviewPage.tsx`. Depende de: nada. — concluída (PR #116, merge em 2026-12-21)
-- [ ] FC1-T14 — Reenquadramento não falha em vídeos longos (expressão de trajetória com número limitado de níveis). Grav.: alta. Arquivos: `pipeline/edit/reframe.py`. Depende de: nada.
+- [x] FC1-T14 — Reenquadramento não falha em vídeos longos (expressão de trajetória com número limitado de níveis). Grav.: alta. Arquivos: `pipeline/edit/reframe.py`. Depende de: nada. — concluída (PR #118, merge em 2026-12-21)
 - [ ] FC1-T15 — Legendas: arquivo ASS por item, apagado no fim. Grav.: alta. Arquivos: `pipeline/edit/captions.py`. Depende de: nada.
 - [ ] FC1-T16 — Motor que cai depois de pronto vira `failed` com aviso e reinício limitado. Grav.: alta. Arquivos: `app/src/main/engine/lifecycle.ts`, `index.ts`. Depende de: nada.
 - [ ] FC1-T17 — Publicação envia o derivado final mesmo após mudança de etapas na Revisão. Grav.: média. Arquivos: `api/v1/etapas.py`, `scheduler/dispatch.py`. Depende de: FC1-T01.
