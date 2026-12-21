@@ -137,6 +137,42 @@ def test_fc1_t20_video_sem_audio_falha_e_nao_segue_a_cadeia(engine: Engine) -> N
         assert session.scalars(select(Job).where(Job.id != job_id)).all() == []
 
 
+def test_fc2_t09_video_sem_trilha_de_audio_falha_com_mensagem_de_sem_fala(
+    engine: Engine, tmp_path: Path
+) -> None:
+    import subprocess
+
+    video = tmp_path / "mudo.mp4"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=duration=1:size=64x64:rate=5"]
+        + ["-pix_fmt", "yuv420p", str(video), "-y"],
+        check=True,
+        timeout=60,
+    )
+    alvo = model_dir(tmp_path, "small")
+    alvo.mkdir(parents=True)
+
+    class ModeloSemAudio:
+        def transcribe(self, caminho: str, **kwargs: Any) -> Any:
+            # O decode_audio do faster-whisper quebra assim num arquivo sem trilha de áudio.
+            raise IndexError("tuple index out of range")
+
+    transcribe = make_whisper_transcriber(
+        tmp_path, "small", model_factory=lambda _c: ModeloSemAudio()
+    )
+    with Session(engine) as session:
+        item = Item(source_path=str(video), file_hash="m", state="importado", created_at=T0)
+        session.add(item)
+        session.commit()
+        item_id = item.id
+
+    job = _roda(engine, item_id, transcribe)
+
+    assert job.state == JobState.FALHOU
+    assert "sem fala" in (job.error or "")
+    assert "index" not in (job.error or "").lower()
+
+
 def test_rn01_sem_rede_na_transcricao(engine: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
     def sem_rede(*_a: Any, **_k: Any) -> None:
         raise AssertionError("acesso à rede durante a transcrição (RN-01)")

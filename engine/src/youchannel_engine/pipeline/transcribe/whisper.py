@@ -10,7 +10,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from youchannel_engine.pipeline.edit.reframe import le_cabecalho
 from youchannel_engine.pipeline.transcribe.types import (
+    SEM_FALA_MSG,
     ModelNotAvailableError,
     Segment,
     Transcriber,
@@ -57,6 +59,10 @@ def make_whisper_transcriber(
             return cache["model"]
 
     def transcribe(video: Path, language: str | None) -> TranscriptResult:
+        # O decode_audio do faster-whisper quebra com IndexError sem trilha de áudio:
+        # checa o cabeçalho antes do modelo e falha com a mensagem de "sem fala".
+        if video.is_file() and not le_cabecalho(video).tem_audio:
+            raise ValueError(SEM_FALA_MSG)
         model = load()
         segments, info = model.transcribe(str(video), language=language, word_timestamps=True)
         return TranscriptResult(
