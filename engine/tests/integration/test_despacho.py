@@ -55,6 +55,7 @@ class PublisherFalso:
 
     def __init__(self, erro: Exception | None = None, sessao: str | None = None) -> None:
         self.chamadas: list[tuple[str, str, str]] = []
+        self.sessoes_recebidas: list[str | None] = []
         self._erro = erro
         self._sessao = sessao
 
@@ -66,6 +67,7 @@ class PublisherFalso:
         retomada: Retomada | None = None,
     ) -> ResultadoEnvio:
         self.chamadas.append(("upload", token, pedido.privacidade))
+        self.sessoes_recebidas.append(retomada.sessao if retomada is not None else None)
         if retomada is not None and self._sessao is not None:
             retomada.ao_criar_sessao(self._sessao)
         if self._erro is not None:
@@ -269,6 +271,22 @@ def test_rf27_sessao_de_upload_fica_na_publicacao(banco: Engine, tmp_path: Path)
     with pytest.raises(TemporaryJobError):
         criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")(_ctx(banco, pid))
     assert _estado(banco, pid) == (ENFILEIRADA, None, "https://upload.example/s1")
+
+
+def test_rf27_publicando_apos_queda_retoma_do_upload_url(banco: Engine, tmp_path: Path) -> None:
+    """FC1-T04: job recuperado após queda com a publicação em `publicando` retoma a sessão."""
+    from youchannel_engine.scheduler.dispatch import PUBLICANDO
+
+    pid = _publicacao(banco, tmp_path, estado=PUBLICANDO)
+    with Session(banco) as session:
+        pub = session.get(Publication, pid)
+        assert pub is not None
+        pub.upload_url = "https://upload.example/s1"
+        session.commit()
+    adaptador = PublisherFalso()
+    criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")(_ctx(banco, pid))
+    assert adaptador.sessoes_recebidas == ["https://upload.example/s1"]
+    assert _estado(banco, pid)[0] == PUBLICADO
 
 
 @pytest.mark.parametrize(
