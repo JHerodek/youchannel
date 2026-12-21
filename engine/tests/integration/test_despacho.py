@@ -240,11 +240,11 @@ def test_rf15_rede_nativa_antecipa_ate_24h(banco: Engine, tmp_path: Path) -> Non
     settings_store.gravar(banco, {"youtube_visibility": "public"})
     perto = _publicacao(banco, tmp_path, rede="youtube", agendada=AGORA + timedelta(hours=10))
     longe = _publicacao(banco, tmp_path, rede="youtube", agendada=AGORA + timedelta(hours=30))
-    antigo = _publicacao(banco, tmp_path, rede="youtube", agendada=AGORA - timedelta(hours=5))
+    antigo = _publicacao(banco, tmp_path, rede="youtube", agendada=AGORA - timedelta(hours=1))
 
     ids = enfileira_vencidas(banco, JobQueue(banco), AGORA)
 
-    assert perto in ids and antigo in ids  # regra de atraso não se aplica à rede nativa (RN-07)
+    assert perto in ids and antigo in ids  # vencida dentro da tolerância de 2 h (RN-07)
     assert longe not in ids
     assert _estado(banco, longe)[0] == AGENDADO
 
@@ -672,6 +672,31 @@ def test_fc2_t11_visibilidade_padrao_e_publica_e_so_vale_para_o_youtube(
     adaptador = PublisherFalso()
     criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")(_ctx(banco, pid))
     assert adaptador.chamadas == [("upload", "t", "private")]
+
+
+def test_fc3_t11_youtube_nativo_vencido_alem_de_2h_vai_a_atrasado(
+    banco: Engine, tmp_path: Path
+) -> None:
+    from youchannel_engine import settings_store
+
+    settings_store.gravar(banco, {"youtube_visibility": "public"})
+    velha = _publicacao(banco, tmp_path, rede="youtube", agendada=AGORA - timedelta(hours=5))
+    assert enfileira_vencidas(banco, JobQueue(banco), AGORA) == []
+    assert _estado(banco, velha)[0] == ATRASADO
+
+
+def test_fc3_t11_handler_nativo_enfileirado_e_vencido_alem_de_2h_nao_publica(
+    banco: Engine, tmp_path: Path
+) -> None:
+    from youchannel_engine import settings_store
+
+    settings_store.gravar(banco, {"youtube_visibility": "public"})
+    antiga = datetime.now(UTC) - timedelta(hours=5)
+    pid = _publicacao(banco, tmp_path, rede="youtube", agendada=antiga, estado=ENFILEIRADA)
+    adaptador = PublisherFalso()
+    criar_handler_publicacao(banco, {"youtube": adaptador}, lambda rede: "t")(_ctx(banco, pid))
+    assert adaptador.chamadas == []
+    assert _estado(banco, pid)[0] == ATRASADO
 
 
 def test_fc3_t08_edicao_em_andamento_adia_o_envio_sem_enviar_derivado_parcial(

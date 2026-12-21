@@ -119,13 +119,14 @@ def test_rf15_publicacao_com_janela_fechada_chega_a_publicado(
     from youchannel_engine import settings_store
 
     settings_store.gravar(banco, {"youtube_visibility": "public"})
-    pid = _publicacao_sem_derivado(banco, tmp_path, AGORA + timedelta(hours=1))
+    agora = datetime.now(UTC)  # o handler lê o relógio real (RN-07 no nativo, FC3-T11)
+    pid = _publicacao_sem_derivado(banco, tmp_path, agora + timedelta(hours=1))
     item_id = _item_da_publicacao(banco, pid)
     preparar_derivado_de_teste(banco, item_id)
     fila = JobQueue(banco)
     tipos = handlers_do_pipeline(_settings(tmp_path), banco, fila)
 
-    enfileiradas = enfileira_vencidas(banco, fila, AGORA)
+    enfileiradas = enfileira_vencidas(banco, fila, agora)
     assert enfileiradas == [pid]
     with Session(banco) as session:
         assert session.get(Publication, pid).state == ENFILEIRADA  # type: ignore[union-attr]
