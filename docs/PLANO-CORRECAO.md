@@ -149,7 +149,7 @@ Decisões da caixa (2026-12-21):
 
 | ID | Auditor | Local | Gravidade | Status |
 |---|---|---|---|---|
-| R2-B1 = R2-A2 | execução + lógica | dispatch.py (token ausente esgotado) | alta | confirmado — FC2-T01 |
+| R2-B1 = R2-A2 | execução + lógica | dispatch.py (token ausente esgotado) | alta | corrigido — FC2-T01 |
 | R2-A1 | lógica | review.py `descarta` (publicações de item descartado) | alta | confirmado — FC2-T02 |
 | R2-A3 | lógica | publicações `falhou` sem reagendar, cancelar ou repetir | média | confirmado — FC2-T03 |
 | R2-A4 | lógica | publicacoes.py `cancelar` não dispara limpeza | média | confirmado — FC2-T04 |
@@ -178,6 +178,9 @@ Decisões da caixa (2026-12-21):
 ### Informativos (R2)
 - Se o app fecha durante um reinício do motor, o processo novo depende do EOF do stdin para encerrar.
 - `entregarTokensAgora` não entrega nada se já houver um ciclo em curso; atraso máximo de cerca de 20 s.
+
+### Corrigidos (R2)
+- R2-B1 = R2-A2 (alta): o handler `publicar` agora trata o token ausente como o upload temporário: na última tentativa (`ctx.attempts + 1 > MAX_RETRIES`) a publicação vai a `falhou` (aviso RF-16 pela transição), e só antes disso volta a `enfileirada`; antes ficava `enfileirada` sem job vivo. Regressão: `test_fc2_t01_sem_token_na_ultima_tentativa_a_publicacao_falha` (o `test_rn06_*` antigo foi ajustado para "fora da última tentativa"). FC2-T01.
 
 ## Rodadas
 - R1: em andamento (registro em `docs/FC1-registro-r1`).
