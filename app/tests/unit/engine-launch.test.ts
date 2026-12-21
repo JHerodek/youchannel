@@ -38,4 +38,26 @@ describe('RP-03: o main escolhe o motor certo para dev e para o instalador', () 
     })
     expect(spec.args.join(' ')).not.toContain('segredo')
   })
+
+  it('FC3-T05: no app instalado aponta o motor para o FFmpeg dos recursos', () => {
+    const spec = engineLaunchSpec(PACOTE, 8765, 'tok', {}, 'win32')
+
+    expect(spec.env.YOUCHANNEL_FFMPEG).toBe(join('/app/resources', 'ffmpeg', 'ffmpeg.exe'))
+    expect(spec.env.YOUCHANNEL_FFPROBE).toBe(join('/app/resources', 'ffmpeg', 'ffprobe.exe'))
+  })
+
+  it('FC3-T05: respeita FFmpeg definido pelo usuário e não define nada em dev', () => {
+    const user = engineLaunchSpec(
+      PACOTE,
+      1,
+      't',
+      { YOUCHANNEL_FFMPEG: 'C:/meu/ffmpeg.exe' },
+      'win32',
+    )
+    expect(user.env.YOUCHANNEL_FFMPEG).toBe('C:/meu/ffmpeg.exe')
+    expect(user.env.YOUCHANNEL_FFPROBE).toBe(join('/app/resources', 'ffmpeg', 'ffprobe.exe'))
+
+    const dev = engineLaunchSpec(DEV, 1, 't', {}, 'linux')
+    expect(dev.env.YOUCHANNEL_FFMPEG).toBeUndefined()
+  })
 })
