@@ -247,6 +247,7 @@ Decisões da caixa (2026-12-21):
 | R3-A4 | lógica | ReviewPage `sugerirPico` usa `metadata[0]` (ordem alfabética) | média | corrigido — FC3-T03 |
 | R3-B3 | execução | `jobs/metricas.py` monta tokens de todas as contas antes do laço | média | corrigido — FC3-T06 |
 | R3-A5 | execução | `scheduler/dispatch.py` handler `publicar` com edição de etapas em andamento | média | corrigido — FC3-T08 |
+| R3-B4 | execução | `scheduler/dispatch.py` handler `publicar` com envio antecipado e visibilidade não-pública | média | corrigido — FC3-T09 |
 
 ### Tarefas
 
@@ -256,6 +257,7 @@ Decisões da caixa (2026-12-21):
 - [x] FC3-T06 — Coleta de métricas busca o token por conta dentro do laço e pula a conta sem token (desconectada), sem derrubar o job (R3-B3, regressão da FC2-T10). Grav.: média. Arquivos: `engine/src/youchannel_engine/jobs/metricas.py`. Depende de: FC2-T10. — concluída (PR #146, merge em 2026-12-21)
 - [x] FC3-T04 — Transcrição usa o ffmpeg configurado (`settings.ffmpeg`) na checagem de trilha de áudio. Grav.: alta. Arquivos: `engine/src/youchannel_engine/main.py`, `pipeline/transcribe/whisper.py`. Depende de: FC2-T09 (concluída). — concluída (PR #147, merge em 2026-12-21)
 - [x] FC3-T08 — Etapas alteradas antes do horário não deixam a publicação enviar derivado parcial: o handler `publicar` espera a edição do item terminar. Grav.: média. Arquivos: `engine/src/youchannel_engine/scheduler/dispatch.py`. Depende de: FC1-T17. — concluída (PR #151, merge em 2026-12-21)
+- [x] FC3-T09 — Com visibilidade não-pública do YouTube e envio antecipado já enfileirado, o handler `publicar` devolve a publicação a `agendado` e encerra o job sem publicar antes do horário (R3-B4). Grav.: média. Arquivos: `engine/src/youchannel_engine/scheduler/dispatch.py`. Depende de: FC3-T01. — concluída (PR #152, merge em 2026-12-21)
 
 ### Corrigidos (R3)
 - R3-A2 (média): `POST /jobs/{id}/cancelar` cancelava só o job; a publicação ficava `enfileirada` (ou `aguardando_quota`) sem job, presa e sem como sair. Agora, ao cancelar um job `publicar`, a rota marca a publicação como `cancelado` (como `POST /publications/{id}/cancelar`) e roda a limpeza do item (RF-21). Regressão: `test_fc3_t07_cancelar_o_job_publicar_cancela_a_publicacao` (falhava antes). FC3-T07.
@@ -264,6 +266,7 @@ Decisões da caixa (2026-12-21):
 - R3-B3 (média): `coletar_metricas` montava os tokens de todas as contas antes do laço; uma publicação de conta desconectada fazia `token_de` levantar `TemporaryJobError` e o job inteiro falhava, sem métricas de nenhuma conta. Agora o token é buscado por conta dentro do laço; conta sem token é pulada com aviso no log (`sem_token` no resultado do job). Regressão: `test_fc3_t06_metricas_pula_conta_desconectada_e_coleta_as_outras` (falhava antes). FC3-T06.
 - R3-B1 (alta): a checagem de áudio da FC2-T09 chamava `le_cabecalho(video)` com o nome nu `ffmpeg`, então sem ffmpeg no `PATH` toda transcrição falhava com `FileNotFoundError`, mesmo com `YOUCHANNEL_FFMPEG` definido. `main.py` agora passa `settings.ffmpeg` a `make_whisper_transcriber(..., ffmpeg=...)`, que o repassa a `le_cabecalho(video, ffmpeg)`. Regressão: `test_fc3_t04_transcricao_usa_o_ffmpeg_configurado` (falhava antes). FC3-T04.
 - R3-A5 (média): o `PUT /videos/{id}/etapas` só recusa com publicação `enfileirada`/`publicando`; com a publicação `agendado`, a edição era refeita e, se o horário chegasse no meio da cadeia, o handler `publicar` enviava `derivado_final` com derivados antigos ou só parte da cadeia. Agora o handler, antes de marcar `publicando`, confere se há job de edição do item pendente e, se houver, adia o job (`QuotaExceededError`, 1 min, sem gastar tentativa; a publicação segue `enfileirada`), enviando só depois da edição concluída. Nenhum estado novo. Regressão: `test_fc3_t08_edicao_em_andamento_adia_o_envio_sem_enviar_derivado_parcial`. FC3-T08.
+- R3-B4 (média): com o envio antecipado (nativo, `public`) já enfileirado, se a visibilidade do YouTube mudava para `unlisted`/`private`, o handler `publicar` relia `_agendamento_nativo`, caía em `upload` e enviava antes do horário. Agora, com a publicação `enfileirada`, horário futuro e sem agendamento nativo, o handler a devolve a `agendado` e encerra o job sem publicar (decisão da caixa, 2026-12-21); o despacho normal publica no horário, com `upload` e sem `publishAt`. Nenhum estado novo (usa o mesmo mecanismo da R3-A1). Os testes `test_fc2_t11_...` e `test_fc2_t12_fora_de_public_...` tiveram só o setup ajustado (horário já chegado), sem mudar asserções. Regressão: `test_fc3_t09_visibilidade_nao_publica_devolve_envio_antecipado_a_agendado`. FC3-T09.
 
 ## Rodadas
 - R1: em andamento (registro em `docs/FC1-registro-r1`).

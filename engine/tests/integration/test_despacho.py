@@ -590,7 +590,7 @@ def test_fc2_t11_visibilidade_configurada_vale_no_agendado_e_no_imediato(
 
     settings_store.gravar(banco, {"youtube_visibility": "unlisted"})
     imediata = _publicacao(banco, tmp_path, rede="youtube", estado=ENFILEIRADA)
-    futura = datetime.now(UTC) + timedelta(hours=3)
+    futura = datetime.now(UTC) - timedelta(minutes=1)  # horário já chegado (FC3-T09)
     agendada = _publicacao(banco, tmp_path, rede="youtube", agendada=futura, estado=ENFILEIRADA)
     adaptador = PublisherFalso()
     handler = criar_handler_publicacao(banco, {"youtube": adaptador}, lambda rede: "t")
@@ -613,16 +613,33 @@ def test_fc2_t12_fora_de_public_o_youtube_publica_no_horario_sem_publish_at(
     assert _estado(banco, perto)[0] == AGENDADO
     # No horário: enfileira.
     assert enfileira_vencidas(banco, JobQueue(banco), AGORA + timedelta(hours=10)) == [perto]
-    # O handler envia na hora (upload, sem `publishAt`) com a visibilidade configurada,
-    # mesmo que o job rode antes do horário.
+    # O handler envia na hora (upload, sem `publishAt`) com a visibilidade configurada; o job
+    # roda com o horário já chegado (antes dele o handler devolve a `agendado`, FC3-T09).
     with Session(banco) as session:
         pub = session.get(Publication, perto)
         assert pub is not None
-        pub.scheduled_for = datetime.now(UTC) + timedelta(hours=3)
+        pub.scheduled_for = datetime.now(UTC) - timedelta(minutes=1)
         session.commit()
     adaptador = PublisherFalso()
     criar_handler_publicacao(banco, {"youtube": adaptador}, lambda rede: "t")(_ctx(banco, perto))
     assert adaptador.chamadas == [("upload", "t", visibilidade)]
+
+
+@pytest.mark.parametrize("visibilidade", ["unlisted", "private"])
+def test_fc3_t09_visibilidade_nao_publica_devolve_envio_antecipado_a_agendado(
+    banco: Engine, tmp_path: Path, visibilidade: str
+) -> None:
+    from youchannel_engine import settings_store
+
+    settings_store.gravar(banco, {"youtube_visibility": "public"})
+    futura = datetime.now(UTC) + timedelta(hours=3)
+    pub_id = _publicacao(banco, tmp_path, rede="youtube", agendada=futura, estado=ENFILEIRADA)
+    # A visibilidade muda depois de o envio antecipado (nativo) ser enfileirado.
+    settings_store.gravar(banco, {"youtube_visibility": visibilidade})
+    adaptador = PublisherFalso()
+    criar_handler_publicacao(banco, {"youtube": adaptador}, lambda rede: "t")(_ctx(banco, pub_id))
+    assert adaptador.chamadas == []  # nada sai antes do horário
+    assert _estado(banco, pub_id)[0] == AGENDADO
 
 
 def test_fc2_t12_public_mantem_o_agendamento_nativo(banco: Engine, tmp_path: Path) -> None:
