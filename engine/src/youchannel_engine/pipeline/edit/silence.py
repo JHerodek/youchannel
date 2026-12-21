@@ -7,9 +7,12 @@ O vídeo nunca sai da máquina; este módulo não faz chamada de rede.
 from __future__ import annotations
 
 import contextlib
+import os
 import re
 import subprocess
 import tempfile
+import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -28,6 +31,22 @@ _STREAM_AUDIO = re.compile(r"Stream #\d+:\d+.*?: Audio:")
 
 class SilenceError(Exception):
     """FFmpeg falhou ao detectar ou cortar; o job decide entre retentativa e falha."""
+
+
+@contextlib.contextmanager
+def saida_atomica(destino: Path) -> Iterator[Path]:
+    """Caminho temporário ao lado de `destino`, que só o substitui se o bloco terminar sem erro.
+
+    O FFmpeg grava nele: uma falha não deixa `destino` truncado (R7-2). A extensão é mantida
+    porque o FFmpeg escolhe o formato por ela.
+    """
+    parcial = destino.with_name(f"{destino.stem}.{uuid.uuid4().hex[:8]}.parcial{destino.suffix}")
+    try:
+        yield parcial
+        if parcial.exists():  # sem saída não há o que trocar
+            os.replace(parcial, destino)
+    finally:
+        parcial.unlink(missing_ok=True)
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,21 +209,22 @@ def cortar_silencios(
     ) as arquivo:
         arquivo.write(";".join(partes))
         script = Path(arquivo.name)
-    comando = [
-        ffmpeg, "-y", "-v", "error", "-i", str(video),
-        "-filter_complex_script", str(script), *mapas,
-        "-c:a", "aac", "-movflags", "+faststart", str(destino),
-    ]  # fmt: skip
     try:
-        subprocess.run(
-            comando,
-            check=True,
-            timeout=CUT_TIMEOUT_S,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
+        with saida_atomica(destino) as parcial:
+            comando = [
+                ffmpeg, "-y", "-v", "error", "-i", str(video),
+                "-filter_complex_script", str(script), *mapas,
+                "-c:a", "aac", "-movflags", "+faststart", str(parcial),
+            ]  # fmt: skip
+            subprocess.run(
+                comando,
+                check=True,
+                timeout=CUT_TIMEOUT_S,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
     except subprocess.CalledProcessError as erro:
         raise SilenceError(f"ffmpeg falhou ao cortar: {erro.stderr[-300:]}") from erro
     finally:

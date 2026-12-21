@@ -79,6 +79,8 @@ JANELA_AGENDAMENTO_NATIVO = timedelta(hours=24)
 TOLERANCIA_ATRASO = timedelta(hours=2)
 ESPERA_DA_EDICAO = timedelta(minutes=1)
 _KINDS_DE_EDICAO = (KIND_CORTAR_SILENCIOS, KIND_REENQUADRAR, KIND_LEGENDAR, KIND_QUADROS)
+# Jobs que geram o vídeo enviado (quadros e capa não o alteram).
+_KINDS_DO_VIDEO = (KIND_CORTAR_SILENCIOS, KIND_REENQUADRAR, KIND_LEGENDAR)
 _ESTADOS_DE_EDICAO_PENDENTE = (
     JobState.NA_FILA,
     JobState.EM_EXECUCAO,
@@ -358,6 +360,21 @@ def _edicao_pendente(engine: Engine, item_id: int) -> bool:
         )
 
 
+def _edicao_incompleta(engine: Engine, item_id: int) -> bool:
+    """O último job de edição do vídeo falhou ou foi cancelado (R7-2).
+
+    Os derivados que restam são de uma cadeia anterior e não correspondem às etapas atuais.
+    """
+    with Session(engine) as session:
+        ultimo = session.scalars(
+            select(Job.state)
+            .where(Job.item_id == item_id, Job.kind.in_(_KINDS_DO_VIDEO))
+            .order_by(Job.id.desc())
+            .limit(1)
+        ).first()
+    return ultimo in (JobState.FALHOU, JobState.CANCELADO)
+
+
 def _marca(engine: Engine, publicacao_id: int, de: tuple[str, ...], para: str) -> int:
     """Transição condicional: só muda se o estado atual estiver em `de`. Devolve linhas afetadas."""
     with Session(engine) as session:
@@ -498,6 +515,22 @@ def criar_handler_publicacao(
             raise QuotaExceededError(
                 "edição do vídeo em andamento", retry_at=datetime.now(UTC) + ESPERA_DA_EDICAO
             )
+        if item_da_publicacao is not None and _edicao_incompleta(engine, item_da_publicacao):
+            de = _ESTADOS_PUBLICAVEIS
+            if _retomavel_apos_queda(engine, publicacao_id, ctx):
+                de = (*de, PUBLICANDO)
+            if not _marca(engine, publicacao_id, de, FALHOU):
+                return  # já publicada ou em andamento (RN-11)
+            mensagem = "a edição do vídeo não terminou; repita a edição na Fila antes de publicar"
+            _registra_tentativa(
+                engine,
+                publicacao_id,
+                datetime.now(UTC),
+                TENTATIVA_ERRO,
+                "edicao_incompleta",
+                mensagem,
+            )
+            raise ValueError(mensagem)
         if not _inicia_envio(engine, publicacao_id) and not (
             _retomavel_apos_queda(engine, publicacao_id, ctx)
         ):
