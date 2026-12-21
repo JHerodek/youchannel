@@ -297,6 +297,8 @@ Decisões da caixa (2026-12-21):
 - [ ] FC4-T12 — Verificar na doc da Meta o estado PUBLISHED do contêiner e corrigir só se confirmado (R4-B6). Grav.: média.
 
 ### Corrigidos (R4)
+- R4-A8 (média): o sync gravava a data de evento de dia inteiro do Google como 00:00 UTC e enviava `_utc(inicio).date()`, enquanto o app agrupa pelo dia no fuso do usuário; o compromisso aparecia no dia anterior em fuso negativo e ia ao Google no dia anterior em fuso positivo. Agora o dia inteiro é data civil no fuso do usuário (configuração `timezone`), na leitura (início do dia local convertido a UTC) e no envio (data local). Teste: `test_fc4_t07_dia_inteiro_*`.
+- R4-A9 (média): `ESTADOS_REAGENDAVEIS` do sync não incluía `falhou`, que a rota de reagendar aceita; mover no Google o evento de uma publicação `falhou` era desfeito com a mensagem falsa "já foi enviada ou está em envio". Agora `falhou` é reagendável pelo sync (volta a `agendado`) e a mensagem só diz "já foi enviada" em `publicando`/`publicado`. Teste: `test_fc4_t07_mover_evento_de_publicacao_falhou_reagenda`.
 
 
 ## Rodadas

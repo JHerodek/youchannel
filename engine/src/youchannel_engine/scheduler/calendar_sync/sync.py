@@ -21,17 +21,22 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from typing import Any, Protocol, cast
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from youchannel_engine import settings_store
 from youchannel_engine.db.models import Appointment, CalendarLink, Item, Publication, Setting
 from youchannel_engine.publishers.google_calendar import ErroDaAgenda, ErroHttpDaAgenda
 from youchannel_engine.scheduler.calendar_sync.api import SyncTokenExpirada
 from youchannel_engine.scheduler.dispatch import JobEmExecucaoError, cancela_jobs_pendentes
 
 CHAVE_SYNC_TOKEN = "google_calendar_sync_token"
-ESTADOS_REAGENDAVEIS = frozenset({"agendado", "atrasado", "aguardando_quota"})
+# Mesma regra da rota de reagendar (api/v1/publicacoes.py): `falhou` também pode ser reagendada.
+ESTADOS_REAGENDAVEIS = frozenset({"agendado", "atrasado", "aguardando_quota", "falhou"})
+ESTADOS_JA_ENVIADOS = frozenset({"publicando", "publicado"})
+FUSO_PADRAO = settings_store.DEFAULTS["timezone"]
 ESTADO_AGENDADO = "agendado"
 ESTADO_CANCELADO_COMPROMISSO = "cancelado"
 ESTADO_CANCELADO_PUBLICACAO = "cancelado"
@@ -174,7 +179,7 @@ def _criar_compromisso_do_remoto(
     resultado: Resultado,
     marcar: set[int],
 ) -> None:
-    inicio, fim, dia_inteiro = _intervalo(evento)
+    inicio, fim, dia_inteiro = _intervalo(evento, _fuso_do_usuario(session))
     instante = _instante(evento.get("updated")) or agora
     compromisso = Appointment(
         kind="outro",
@@ -228,7 +233,7 @@ def _remoto_do_compromisso(
     instante_remoto = _instante(evento.get("updated"))
     if instante_remoto is None or instante_remoto <= _utc(compromisso.updated_at):
         return  # a edição local é mais recente: o envio do ciclo vence (RN-19)
-    inicio, fim, dia_inteiro = _intervalo(evento)
+    inicio, fim, dia_inteiro = _intervalo(evento, _fuso_do_usuario(session))
     compromisso.title = str(evento.get("summary") or compromisso.title)[:200]
     compromisso.all_day = dia_inteiro
     compromisso.starts_at = inicio
@@ -316,9 +321,11 @@ def _remoto_da_publicacao(
     # Já enviada ou em envio: o horário volta e a pessoa é avisada (RN-19).
     if link is not None:
         link.synced_at = None
-    resultado.avisos.append(
-        f"O horário da publicação {ident} não mudou: ela já foi enviada ou está em envio."
-    )
+    if publicacao.state in ESTADOS_JA_ENVIADOS:
+        motivo = "ela já foi enviada ou está em envio"
+    else:
+        motivo = f"ela não pode ser reagendada no estado {publicacao.state}"
+    resultado.avisos.append(f"O horário da publicação {ident} não mudou: {motivo}.")
 
 
 # --- Envio ao Google -----------------------------------------------------------------------
@@ -339,6 +346,7 @@ class _Envio:
 
 def _planejar_envios(session: Session, escopo: frozenset[str], marcar: set[int]) -> list[_Envio]:
     envios: list[_Envio] = []
+    fuso = _fuso_do_usuario(session)
     for compromisso in (
         session.scalars(select(Appointment)).all() if "compromisso" in escopo else []
     ):
@@ -349,7 +357,7 @@ def _planejar_envios(session: Session, escopo: frozenset[str], marcar: set[int])
                     _Envio("apagar", compromisso.id, None, link.id, link.google_event_id, {}, True)
                 )
             continue
-        corpo = _corpo_compromisso(compromisso)
+        corpo = _corpo_compromisso(compromisso, fuso)
         conta = compromisso.id not in marcar
         if link is None:
             envios.append(_Envio("inserir", compromisso.id, None, None, None, corpo, conta))
@@ -441,12 +449,12 @@ def _apagar(remoto: ClienteRemoto, evento_id: str) -> None:
             raise
 
 
-def _corpo_compromisso(compromisso: Appointment) -> dict[str, Any]:
+def _corpo_compromisso(compromisso: Appointment, fuso: str = FUSO_PADRAO) -> dict[str, Any]:
     return {
         "summary": compromisso.title,
         "location": compromisso.location or "",
         "description": compromisso.notes or "",
-        **_datas(compromisso.starts_at, compromisso.ends_at, compromisso.all_day),
+        **_datas(compromisso.starts_at, compromisso.ends_at, compromisso.all_day, fuso),
         "extendedProperties": {
             "private": {"youchannel_id": f"compromisso:{compromisso.id}"},
         },
@@ -472,11 +480,20 @@ def _corpo_publicacao(session: Session, publicacao: Publication) -> dict[str, An
 # --- Datas ---------------------------------------------------------------------------------
 
 
-def _datas(inicio: datetime, fim: datetime, dia_inteiro: bool) -> dict[str, Any]:
+def _fuso_do_usuario(session: Session) -> str:
+    registro = session.get(Setting, "timezone")
+    return registro.value if registro is not None and registro.value else FUSO_PADRAO
+
+
+def _datas(
+    inicio: datetime, fim: datetime, dia_inteiro: bool, fuso: str = FUSO_PADRAO
+) -> dict[str, Any]:
     if dia_inteiro:
+        # Dia inteiro é data civil no fuso do usuário (RN-09), sem deslocamento.
+        zona = ZoneInfo(fuso)
         return {
-            "start": {"date": _utc(inicio).date().isoformat()},
-            "end": {"date": _utc(fim).date().isoformat()},
+            "start": {"date": _utc(inicio).astimezone(zona).date().isoformat()},
+            "end": {"date": _utc(fim).astimezone(zona).date().isoformat()},
         }
     return {
         "start": {"dateTime": _utc(inicio).isoformat(), "timeZone": "UTC"},
@@ -484,13 +501,18 @@ def _datas(inicio: datetime, fim: datetime, dia_inteiro: bool) -> dict[str, Any]
     }
 
 
-def _intervalo(evento: dict[str, Any]) -> tuple[datetime, datetime, bool]:
+def _intervalo(evento: dict[str, Any], fuso: str = FUSO_PADRAO) -> tuple[datetime, datetime, bool]:
     inicio_bruto = evento.get("start") or {}
     fim_bruto = evento.get("end") or {}
     if "date" in inicio_bruto:
-        inicio = datetime.combine(datetime.fromisoformat(inicio_bruto["date"]).date(), time(0), UTC)
-        fim = datetime.combine(datetime.fromisoformat(fim_bruto["date"]).date(), time(0), UTC)
-        return inicio, fim, True
+        zona = ZoneInfo(fuso)
+        inicio_local = datetime.combine(
+            datetime.fromisoformat(inicio_bruto["date"]).date(), time(0), zona
+        )
+        fim_local = datetime.combine(
+            datetime.fromisoformat(fim_bruto["date"]).date(), time(0), zona
+        )
+        return inicio_local.astimezone(UTC), fim_local.astimezone(UTC), True
     inicio_com_hora = _instante(inicio_bruto.get("dateTime"))
     fim_com_hora = _instante(fim_bruto.get("dateTime"))
     if inicio_com_hora is None or fim_com_hora is None or fim_com_hora <= inicio_com_hora:
