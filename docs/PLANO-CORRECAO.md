@@ -82,7 +82,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - [x] FC1-T07 — Limites de metadados por rede (Instagram, TikTok, hashtags do YouTube) e medição de descrição + hashtags. Grav.: alta. Arquivos: `pipeline/metadata/limits.py`, `scheduler/dispatch.py`. Depende de: nada. — concluída (PR #108, merge em 2026-12-21)
 - [x] FC1-T08 — Ligar coleta diária de comentários, análise semanal e coleta de métricas fora do modo de teste. Grav.: alta. Arquivos: `main.py`, `comments/coleta.py`. Depende de: FC1-T01. — concluída (PR #109, merge em 2026-12-21)
 - [x] FC1-T09 — Monitor de avisos não engole o primeiro estado `atrasado`. Grav.: média. Arquivos: `app/src/main/notifications/avisos.ts`, `monitor.ts`. Depende de: nada. — concluída (PR #110, merge em 2026-12-21)
-- [ ] FC1-T10 — "Publicar agora" e "Remarcar para o próximo pico" com rota e tela. Grav.: média. Arquivos: `dispatch.py`, rotas de publicações, Calendário. Depende de: FC1-T01.
+- [x] FC1-T10 — "Publicar agora" e "Remarcar para o próximo pico" com rota e tela. Grav.: média. Arquivos: `dispatch.py`, rotas de publicações, Calendário. Depende de: FC1-T01. — concluída (PR #111, merge em 2026-12-21)
 - [ ] FC1-T11 — Modo automático agenda no próximo pico da tabela, não na hora cheia. Grav.: média. Arquivos: `pipeline/automatico.py`. Depende de: nada.
 - [ ] FC1-T12 — Mover no Google uma publicação `atrasado` ou `aguardando_quota` volta a `agendado`; conflito resolvido pela edição mais recente (RN-19). Grav.: média. Arquivos: `scheduler/calendar_sync/sync.py`. Depende de: nada.
 - [ ] FC1-T13 — Aprovação na Revisão usa o fuso das Configurações (ida e volta). Grav.: média. Arquivos: `app/src/renderer/src/features/review/revisaoLogica.ts`, `ReviewPage.tsx`. Depende de: nada.
