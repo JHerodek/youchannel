@@ -6,13 +6,15 @@ A aprovação só grava a decisão e o horário escolhido; quem chama cria as pu
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from typing import cast
 
-from sqlalchemy import select
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from youchannel_engine.db.models import Item, ItemMetadata, Publication
+from youchannel_engine.jobs.cleanup import limpar_se_concluido
 from youchannel_engine.pipeline.metadata.limits import adjust_to_limits
 from youchannel_engine.pipeline.metadata.types import NETWORKS, Network, NetworkMetadata
 from youchannel_engine.scheduler.dispatch import JobEmExecucaoError, cancela_jobs_pendentes
@@ -20,6 +22,8 @@ from youchannel_engine.scheduler.dispatch import JobEmExecucaoError, cancela_job
 ITEM_PARA_REVISAR = "transcrito"
 ITEM_APROVADO = "aprovado"
 ITEM_DESCARTADO = "descartado"
+
+_log = logging.getLogger(__name__)
 
 
 class AcaoInvalidaError(Exception):
@@ -121,4 +125,11 @@ def descarta(session: Session, item_id: int) -> Item:
     item.approved_at = None
     item.scheduled_for = None
     session.commit()
+    # RF-21: descartar pode deixar só redes já publicadas; a limpeza roda aqui também, e o
+    # item continua `descartado` (a EF não define outro estado final para o descarte).
+    try:
+        limpar_se_concluido(cast(Engine, session.get_bind()), item_id, manter_estado=True)
+    except Exception:
+        _log.exception("limpeza do item %s falhou depois do descarte", item_id)
+    session.refresh(item)
     return item

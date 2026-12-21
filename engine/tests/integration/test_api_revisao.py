@@ -14,7 +14,15 @@ from sqlalchemy.orm import Session
 
 from youchannel_engine.core.config import Settings
 from youchannel_engine.db.migrate import migrate_database
-from youchannel_engine.db.models import Account, Item, ItemMetadata, Job, Publication, Transcript
+from youchannel_engine.db.models import (
+    Account,
+    Derivative,
+    Item,
+    ItemMetadata,
+    Job,
+    Publication,
+    Transcript,
+)
 from youchannel_engine.main import create_app
 from youchannel_engine.scheduler.dispatch import enfileira_vencidas
 
@@ -383,3 +391,29 @@ def test_fc2_t02_descartar_com_envio_em_andamento_responde_409(
     assert _estado_publicacao(app, agendada) == "agendado"
     with Session(app.state.engine) as session:
         assert session.get(Item, video).state == "aprovado"  # type: ignore[union-attr]
+
+
+def test_fc3_t02_descartar_com_rede_publicada_limpa_os_derivados(
+    client: TestClient, app: FastAPI, tmp_path: Path
+) -> None:
+    """R3-A3, RF-21: descartar cancela a rede pendente e apaga os derivados do item."""
+    video = _item_em_revisao(app)
+    client.post(
+        f"/api/v1/videos/{video}/aprovar", json={"scheduled_for": _em_uma_hora()}, headers=AUTH
+    )
+    youtube = _publicacao(app, video, "publicado")
+    tiktok = _publicacao(app, video, "agendado")
+    derivado = tmp_path / "legendado.mp4"
+    derivado.write_bytes(b"legendado")
+    with Session(app.state.engine) as session:
+        session.add(Derivative(item_id=video, kind="legendado", path=str(derivado)))
+        session.commit()
+
+    resposta = client.post(f"/api/v1/videos/{video}/descartar", headers=AUTH)
+
+    assert resposta.status_code == 200
+    assert _estado_publicacao(app, tiktok) == "cancelado"
+    assert _estado_publicacao(app, youtube) == "publicado"
+    assert not derivado.exists()
+    with Session(app.state.engine) as session:
+        assert session.scalars(select(Derivative).where(Derivative.item_id == video)).all() == []
