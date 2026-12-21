@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import subprocess
 import sys
@@ -253,16 +254,22 @@ def _publicadores_reais() -> dict[str, Publisher]:
     }
 
 
+logger = logging.getLogger(__name__)
+
 INTERVALO_DO_AGENDADOR_S = 1.0
 
 
 async def _tique_do_agendador(engine: Engine, fila: JobQueue, rotinas: bool = False) -> None:
     """Enfileira as publicações vencidas a cada segundo (RN-07) e as rotinas devidas (RF-32/33)."""
     while True:
-        agora = datetime.now(UTC)
-        await asyncio.to_thread(enfileira_vencidas, engine, fila, agora)
-        if rotinas:
-            await asyncio.to_thread(enfileira_rotinas, engine, fila, agora)
+        try:
+            agora = datetime.now(UTC)
+            await asyncio.to_thread(enfileira_vencidas, engine, fila, agora)
+            if rotinas:
+                await asyncio.to_thread(enfileira_rotinas, engine, fila, agora)
+        except Exception:
+            # Uma iteração com erro (ex.: banco travado) não pode matar o tique para sempre.
+            logger.exception("scheduler tick failed; retrying in %s s", INTERVALO_DO_AGENDADOR_S)
         await asyncio.sleep(INTERVALO_DO_AGENDADOR_S)
 
 
