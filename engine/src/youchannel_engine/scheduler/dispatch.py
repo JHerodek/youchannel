@@ -99,27 +99,45 @@ def enfileira_vencidas(engine: Engine, queue: JobQueue, agora: datetime) -> list
                 if horario > agora:
                     continue
                 if esta_atrasada(horario, agora):
-                    publicacao.state = ATRASADO
-                    publicacao.updated_at = agora
+                    _transita_se_igual(session, publicacao, horario, ATRASADO, agora)
+                    session.commit()
                     continue
                 atraso_s = int((agora - horario).total_seconds())
-            enfileiradas.append(_enfileira(queue, publicacao, atraso_s, agora))
-        session.commit()
+            # Enfileira antes de marcar: se o processo cair entre os dois passos, o handler
+            # aceita o job duplicado sem publicar de novo (a transição é condicional).
+            job_id = queue.enqueue(
+                publicacao.item_id,
+                KIND_PUBLICAR,
+                {"publication_id": publicacao.id, "atraso_s": atraso_s},
+                now=agora,
+            )
+            gravou = _transita_se_igual(session, publicacao, horario, ENFILEIRADA, agora)
+            session.commit()  # solta o bloqueio de escrita antes do próximo enqueue/cancel
+            if gravou:
+                enfileiradas.append(publicacao.id)
+            else:
+                # O usuário reagendou entre a leitura e a gravação: o reagendamento prevalece.
+                queue.cancel(job_id, now=agora)
     return enfileiradas
 
 
-def _enfileira(queue: JobQueue, publicacao: Publication, atraso_s: int, agora: datetime) -> int:
-    # Enfileira antes de marcar: se o processo cair entre os dois passos, o handler aceita
-    # o job duplicado sem publicar de novo (a transição é condicional).
-    queue.enqueue(
-        publicacao.item_id,
-        KIND_PUBLICAR,
-        {"publication_id": publicacao.id, "atraso_s": atraso_s},
-        now=agora,
+def _transita_se_igual(
+    session: Session, publicacao: Publication, horario: datetime, para: str, agora: datetime
+) -> bool:
+    """UPDATE condicional (FC2-T08): só grava se estado e horário lidos continuam os mesmos.
+
+    Devolve False quando o usuário reagendou ou cancelou no meio do tique.
+    """
+    resultado = session.execute(
+        update(Publication)
+        .where(
+            Publication.id == publicacao.id,
+            Publication.state == AGENDADO,
+            Publication.scheduled_for == horario,
+        )
+        .values(state=para, updated_at=agora)
     )
-    publicacao.state = ENFILEIRADA
-    publicacao.updated_at = agora
-    return publicacao.id
+    return int(cast(Any, resultado).rowcount) == 1
 
 
 def publicar_agora(engine: Engine, publicacao_id: int, agora: datetime) -> None:

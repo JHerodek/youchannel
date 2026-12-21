@@ -158,7 +158,7 @@ Decisões da caixa (2026-12-21):
 | R2-A5 | lógica | ReviewPage sem sugestão de pico (RF-11) | média | confirmado — FC2-T05 |
 | R2-A6 | lógica | etapas.py troca com publicação ativa | média | confirmado — FC2-T06 |
 | R2-A7 | lógica | contador de metadados do renderer ≠ motor (hashtags) | média | confirmado — FC2-T07 |
-| R2-B3 | execução | reagendar × tique do agendador (publica no horário antigo) | média | reproduzido — FC2-T08 |
+| R2-B3 | execução | reagendar × tique do agendador (publica no horário antigo) | média | corrigido — FC2-T08 |
 | R2-B4 | execução | vídeo sem áudio falha com IndexError | média | corrigido — FC2-T09 |
 | R2-B2 | execução | token por rede, não por conta | alta | decidido (token por conta) — FC2-T10 |
 | R2-A8 | lógica | visibilidade do YouTube | alta | decidido (configurável) — FC2-T11 |
@@ -174,12 +174,13 @@ Decisões da caixa (2026-12-21):
 - [ ] FC2-T05 — Revisão sugere o próximo pico da primeira rede da regra no horário inicial, via IPC para `/peaks/{rede}/proximo` (RF-11). Grav.: média. Arquivos: `app/src/renderer/src/features/review/ReviewPage.tsx`, `app/src/main/`, `app/src/shared/ipc.ts`. Depende de: nada.
 - [x] FC2-T06 — `PUT /etapas` responde 409 se o item tem publicação `enfileirada` ou `publicando` (RF-22, RN-11). Grav.: média. Arquivos: `engine/src/youchannel_engine/api/v1/etapas.py`. Depende de: FC1-T18 (concluída). — concluída (PR #136, merge em 2026-12-21)
 - [ ] FC2-T07 — Contador de metadados do renderer mede descrição + hashtags e mostra o motivo do 422 (RN-04). Grav.: média. Arquivos: `api/v1/revisao.py` (`LimitesOut.hashtags_max`), `app/src/renderer/src/features/review/revisaoLogica.ts`, `ReviewPage.tsx`. Depende de: FC1-T07 (concluída).
-- [ ] FC2-T08 — Reagendar não é sobrescrito pelo tique do agendador no instante do vencimento (UPDATE condicionado ao estado; 409 se nada for afetado). Grav.: média. Arquivos: `api/v1/publicacoes.py`, `scheduler/dispatch.py`, `scheduler/calendar_sync/sync.py`. Depende de: nada.
+- [x] FC2-T08 — Reagendar não é sobrescrito pelo tique do agendador no instante do vencimento (UPDATE condicionado ao estado; 409 se nada for afetado). Grav.: média. Arquivos: `api/v1/publicacoes.py`, `scheduler/dispatch.py`, `scheduler/calendar_sync/sync.py`. Depende de: nada. — concluída (PR #138, merge em 2026-12-21)
 - [x] FC2-T09 — Vídeo sem trilha de áudio falha com a mensagem "vídeo sem fala detectável" (FC1-T20), e não com IndexError. Grav.: média. Arquivos: `pipeline/transcribe/handler.py`, `whisper.py`. Depende de: FC1-T20 (concluída). — concluída (PR #135, merge em 2026-12-21)
 - [ ] FC2-T10 — Token por conta: cada publicação usa o token da sua conta (motor por `account_id`; cofre do app por conta). Grav.: alta. Arquivos: `engine/src/youchannel_engine/api/v1/accounts.py`, `core/segredos.py`, `scheduler/dispatch.py`, `app/src/main/conta/`. Depende de: FC1-T01 (concluída). Decisão: token por conta (Recomendado, escolha do usuário).
 - [ ] FC2-T11 — Visibilidade do YouTube configurável nas Configurações, a mesma no agendamento e no envio imediato. Grav.: alta. Arquivos: `engine/src/youchannel_engine/publishers/youtube.py`, `scheduler/dispatch.py`, `api/v1/settings.py`, `settings_store.py`. Depende de: FC1-T06 (concluída). Decisão: configurável, a mesma nos dois caminhos (Recomendado, escolha do usuário).
 
 ### Corrigidos (R2)
+- R2-B3 (média): o tique do agendador (`enfileira_vencidas`) lia a publicação e gravava o estado depois, sem checar se o usuário reagendou no meio, e o job saía no horário antigo. Agora a gravação é um UPDATE condicionado ao estado e ao horário lidos; se não casar, o tique cancela o job recém-criado e o reagendamento prevalece. A rota de reagendar também grava com UPDATE condicionado ao estado e responde 409 se nada for afetado (envio em andamento já respondia 409). Regressão: `test_fc2_t08_reagendar_no_meio_do_tique_nao_e_sobrescrito`. FC2-T08.
 - R2-A4 (média): `POST /publications/{id}/cancelar` agora chama `limpar_se_concluido` depois do cancelamento (falha na limpeza só é registrada em log); cancelar a última publicação pendente apaga os derivados e conclui o item (RF-21, RN-05). Regressão: `test_fc2_t04_cancelar_a_ultima_pendente_limpa_e_conclui_o_item`. FC2-T04.
 
 ### Informativos (R2)
