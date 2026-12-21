@@ -414,7 +414,11 @@ def criar_handler_publicacao(
             return  # job antigo reenfileirado ("Repetir") após reagendar: não antecipa (R3-A1)
         if _conta_desconectada(engine, publicacao_id):
             # Conta desconectada: não publica com token que ficou em memória (D4-1).
-            _marca(engine, publicacao_id, _ESTADOS_PUBLICAVEIS, REQUER_ACAO)
+            # `publicando` entra só se for resto de queda (sem outro job vivo) (R5-B1).
+            de: tuple[str, ...] = _ESTADOS_PUBLICAVEIS
+            if _retomavel_apos_queda(engine, publicacao_id, ctx):
+                de = (*de, PUBLICANDO)
+            _marca(engine, publicacao_id, de, REQUER_ACAO)
             _log.info("publication %s: account disconnected; action required", publicacao_id)
             return
         if _atrasada_alem_da_tolerancia(engine, publicacao_id):
