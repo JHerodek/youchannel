@@ -199,6 +199,7 @@ export interface ReviewHandlers {
     edicao: ReturnType<typeof validaEdicaoDeMetadados>['edicao'],
   ) => Promise<RevisaoDoVideo>
   aprovar: (videoId: number, agendadoPara: string) => Promise<RevisaoDoVideo>
+  agendarRedesFaltantes: (videoId: number, agendadoPara: string) => Promise<RevisaoDoVideo>
   descartar: (videoId: number) => Promise<RevisaoDoVideo>
   listarMiniaturas: (videoId: number) => Promise<ListaDeMiniaturas>
   escolherMiniatura: (videoId: number, derivadoId: number) => Promise<ListaDeMiniaturas>
@@ -220,6 +221,10 @@ export function registerReviewHandlers(ipc: IpcMainLike, handlers: ReviewHandler
   ipc.handle(IPC_CHANNELS.aprovarRevisao, (_event, ...args) => {
     const { videoId, agendadoPara } = validaAprovacao(args)
     return handlers.aprovar(videoId, agendadoPara)
+  })
+  ipc.handle(IPC_CHANNELS.agendarRedesFaltantes, (_event, ...args) => {
+    const { videoId, agendadoPara } = validaAprovacao(args)
+    return handlers.agendarRedesFaltantes(videoId, agendadoPara)
   })
   ipc.handle(IPC_CHANNELS.descartarRevisao, (_event, ...args) =>
     handlers.descartar(validaVideoDaRevisao(args, IPC_CHANNELS.descartarRevisao)),

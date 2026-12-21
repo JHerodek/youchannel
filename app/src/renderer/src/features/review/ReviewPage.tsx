@@ -225,6 +225,19 @@ export function ReviewPage() {
     }
   }
 
+  async function agendarFaltantes(): Promise<void> {
+    const utc = horarioParaUtc(horarioLocal, fuso)
+    if (!revisao || utc === null) return
+    try {
+      const agendada = await window.youchannel.agendarRedesFaltantes(revisao.item.id, utc)
+      setRevisao(agendada)
+      setSemConta(agendada.redesSemConta ?? [])
+      setErro(null)
+    } catch (falha) {
+      setErro(mensagemDaFalha(falha))
+    }
+  }
+
   async function descartar(): Promise<void> {
     if (!revisao) return
     try {
@@ -399,6 +412,21 @@ export function ReviewPage() {
               <p className="text-sm">{textos.agendamentoAjuda}</p>
               {sugestaoDePico && <p className="text-sm">{sugestaoDePico}</p>}
             </div>
+            {revisao.item.state === 'aprovado' && (revisao.redesAAgendar ?? []).length > 0 && (
+              <div className="space-y-1">
+                <p className="text-sm">
+                  {textos.faltantesAjuda((revisao.redesAAgendar ?? []).map(rotuloDaRede))}
+                </p>
+                <button
+                  type="button"
+                  className="rounded border border-neutral-400 px-3 py-1 disabled:opacity-50"
+                  disabled={horarioParaUtc(horarioLocal, fuso) === null}
+                  onClick={() => void agendarFaltantes()}
+                >
+                  {textos.agendarFaltantes}
+                </button>
+              </div>
+            )}
             <div className="flex gap-3">
               <button
                 type="button"

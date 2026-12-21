@@ -112,6 +112,17 @@ describe('RF-05: cliente do main para as rotas de revisão', () => {
     expect(fetch.mock.calls[1]?.[0]).toBe('http://127.0.0.1:9/api/v1/videos/7/descartar')
   })
 
+  it('fc4_t06_agenda_as_redes_que_faltam_por_post', async () => {
+    const { cliente, fetch } = http()
+    await cliente.agendarRedesFaltantes(7, '2026-12-20T10:30:00Z')
+    expect(fetch.mock.calls[0]?.[0]).toBe(
+      'http://127.0.0.1:9/api/v1/videos/7/agendar-redes-faltantes',
+    )
+    expect(JSON.parse(String((fetch.mock.calls[0]?.[1] as RequestInit).body))).toEqual({
+      scheduled_for: '2026-12-20T10:30:00Z',
+    })
+  })
+
   it('lista vídeos da biblioteca para a tela escolher', async () => {
     const { cliente } = http({ items: [itemJson], total: 1, limit: 200, offset: 0 })
     const lista = await cliente.listarVideos()

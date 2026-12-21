@@ -18,6 +18,7 @@ const motorVazio = () => ({
   lerRevisao: vi.fn().mockResolvedValue({}),
   editarMetadados: vi.fn().mockResolvedValue({}),
   aprovar: vi.fn().mockResolvedValue({}),
+  agendarRedesFaltantes: vi.fn().mockResolvedValue({}),
   descartar: vi.fn().mockResolvedValue({}),
   listarMiniaturas: vi.fn().mockResolvedValue({ items: [] }),
   escolherMiniatura: vi.fn().mockResolvedValue({ items: [] }),

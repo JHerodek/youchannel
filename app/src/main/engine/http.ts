@@ -481,6 +481,13 @@ export class EngineHttp {
     return paraRevisao(dados as RevisaoJson)
   }
 
+  async agendarRedesFaltantes(videoId: number, agendadoPara: string): Promise<RevisaoDoVideo> {
+    const dados = await this.pedir('POST', `/api/v1/videos/${videoId}/agendar-redes-faltantes`, {
+      scheduled_for: agendadoPara,
+    })
+    return paraRevisao(dados as RevisaoJson)
+  }
+
   async descartarRevisao(videoId: number): Promise<RevisaoDoVideo> {
     const dados = await this.pedir('POST', `/api/v1/videos/${videoId}/descartar`)
     return paraRevisao(dados as RevisaoJson)
@@ -703,6 +710,7 @@ interface RevisaoJson {
   transcript: { language: string; text: string } | null
   networks_without_account?: string[]
   rule_networks?: string[]
+  networks_to_schedule?: string[]
   metadata: Array<{
     network: string
     title: string
@@ -745,6 +753,7 @@ function paraRevisao(dados: RevisaoJson): RevisaoDoVideo {
     transcript: dados.transcript,
     redesSemConta: dados.networks_without_account ?? [],
     redesDaRegra: dados.rule_networks ?? [],
+    redesAAgendar: dados.networks_to_schedule ?? [],
     metadata: dados.metadata.map((linha) => ({
       network: linha.network,
       title: linha.title,
