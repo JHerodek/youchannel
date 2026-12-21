@@ -77,6 +77,7 @@ from youchannel_engine.publishers.falso import (
     ColetorFalsoDeMetricas,
     PublicadorFalso,
     preparar_derivado_de_teste,
+    semear_picos_de_teste,
     semear_publicacao_de_teste,
     semear_regra_de_teste,
 )
@@ -280,6 +281,7 @@ def create_app(
         if settings.fake_pipeline:
             # Publicação de teste para o e2e do Calendário (F3-3-T03); fora do modo de teste não há.
             semear_regra_de_teste(engine)
+            semear_picos_de_teste(engine)
             semear_publicacao_de_teste(engine, datetime.now(UTC))
         if settings.fake_pipeline and settings.fake_thumbnails:
             # Modo de teste do e2e de quadros e capa: liga a etapa no padrão das Configurações.
