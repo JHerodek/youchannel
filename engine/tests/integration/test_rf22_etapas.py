@@ -81,6 +81,32 @@ def _rodar(app: FastAPI, kind: str, handler, item_id: int, tmp_path: Path) -> No
     Worker(fila, {kind: handler}).process_next()
 
 
+def _concluir_jobs(app: FastAPI) -> None:
+    fila = JobQueue(app.state.engine)
+    while (job := fila.claim_next()) is not None:
+        fila.complete(job.id)
+
+
+def test_fc1_t18_uma_cadeia_de_edicao_por_item(app: FastAPI, tmp_path: Path) -> None:
+    item_id = _item_transcrito(app, tmp_path)
+    client = TestClient(app)
+    caminho = f"/api/v1/videos/{item_id}/etapas"
+    assert client.put(caminho, json={"etapas": {"legendas": True}}, headers=AUTH).status_code == 200
+
+    # Já há job de edição pendente: 409, sem gravar a escolha nem enfileirar outro job.
+    resposta = client.put(caminho, json={"etapas": {"legendas": False}}, headers=AUTH)
+    assert resposta.status_code == 409
+    assert client.get(caminho, headers=AUTH).json()["etapas"]["legendas"]["ativa"] is True
+    with Session(app.state.engine) as session:
+        assert len(session.scalars(select(Job).where(Job.item_id == item_id)).all()) == 1
+
+    # Terminada a cadeia, a próxima troca é aceita.
+    _concluir_jobs(app)
+    assert (
+        client.put(caminho, json={"etapas": {"legendas": False}}, headers=AUTH).status_code == 200
+    )
+
+
 def test_rf22_etapas_configuraveis(app: FastAPI, tmp_path: Path) -> None:
     item_id = _item_transcrito(app, tmp_path)
     engine = app.state.engine
@@ -104,6 +130,9 @@ def test_rf22_etapas_configuraveis(app: FastAPI, tmp_path: Path) -> None:
     assert etapas["reenquadramento"] == {"ativa": False, "personalizada": True}
     assert etapas["legendas"] == {"ativa": True, "personalizada": True}
 
+    # A cadeia anterior termina antes da próxima troca (FC1-T18: uma cadeia por vez).
+    _concluir_jobs(app)
+
     # `null` devolve a etapa ao padrão.
     etapas = client.put(caminho, json={"etapas": {"reenquadramento": None}}, headers=AUTH).json()[
         "etapas"
@@ -111,6 +140,7 @@ def test_rf22_etapas_configuraveis(app: FastAPI, tmp_path: Path) -> None:
     assert etapas["reenquadramento"] == {"ativa": True, "personalizada": False}
 
     # Etapa desconhecida não é aceita.
+    _concluir_jobs(app)
     assert (
         client.put(caminho, json={"etapas": {"inventada": True}}, headers=AUTH).status_code == 422
     )
