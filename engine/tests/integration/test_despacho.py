@@ -23,6 +23,7 @@ from youchannel_engine.db.models import (
 from youchannel_engine.db.session import create_sqlite_engine
 from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
 from youchannel_engine.jobs.queue import JobQueue
+from youchannel_engine.jobs.retry import MAX_RETRIES
 from youchannel_engine.jobs.worker import JobContext
 from youchannel_engine.publishers.base import (
     EstadoPublicacao,
@@ -181,7 +182,7 @@ def _jobs(engine: Engine) -> list[Job]:
         return list(session.scalars(select(Job)).all())
 
 
-def _ctx(engine: Engine, publicacao_id: int) -> JobContext:
+def _ctx(engine: Engine, publicacao_id: int, tentativas: int = 1) -> JobContext:
     item_id = None
     with Session(engine) as session:
         pub = session.get(Publication, publicacao_id)
@@ -191,7 +192,7 @@ def _ctx(engine: Engine, publicacao_id: int) -> JobContext:
         job_id=1,
         item_id=item_id,
         kind="publicar",
-        attempts=1,
+        attempts=tentativas,
         payload={"publication_id": publicacao_id, "atraso_s": 0},
         _queue=_FilaFalsa(),  # type: ignore[arg-type]
     )
@@ -313,3 +314,68 @@ def test_rf14_historico_tentativas(banco: Engine, tmp_path: Path) -> None:
     ]
     assert tentativas[0].error_message == "cota diária da rede"
     assert all(t.finished_at is not None and t.finished_at >= t.started_at for t in tentativas)
+
+
+def test_rn06_erro_generico_do_adaptador_deixa_a_publicacao_falhou(
+    banco: Engine, tmp_path: Path
+) -> None:
+    """R1-B7: OSError (rede, arquivo) não pode deixar a publicação presa em `publicando`."""
+    pid = _publicacao(banco, tmp_path, estado=ENFILEIRADA)
+    adaptador = PublisherFalso(erro=OSError("conexão reiniciada"))
+    with pytest.raises(OSError):
+        criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")(_ctx(banco, pid))
+    assert _estado(banco, pid)[0] == FALHOU
+
+
+def test_rn06_erro_ao_obter_o_token_deixa_a_publicacao_falhou(
+    banco: Engine, tmp_path: Path
+) -> None:
+    pid = _publicacao(banco, tmp_path, estado=ENFILEIRADA)
+
+    def token_quebrado(rede: str) -> str:
+        raise RuntimeError("cofre indisponível")
+
+    with pytest.raises(RuntimeError):
+        criar_handler_publicacao(banco, {"tiktok": PublisherFalso()}, token_quebrado)(
+            _ctx(banco, pid)
+        )
+    assert _estado(banco, pid)[0] == FALHOU
+
+
+def test_rn06_tentativas_esgotadas_deixam_a_publicacao_falhou(
+    banco: Engine, tmp_path: Path
+) -> None:
+    """R1-L3: após a última retentativa o job falha e a publicação também (RF-16 avisa)."""
+    pid = _publicacao(banco, tmp_path, estado=ENFILEIRADA)
+    adaptador = PublisherFalso(erro=TemporaryJobError("rede caiu"))
+    with pytest.raises(TemporaryJobError):
+        criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")(
+            _ctx(banco, pid, tentativas=MAX_RETRIES)
+        )
+    assert _estado(banco, pid)[0] == FALHOU
+
+
+def test_rn06_antes_do_limite_a_publicacao_segue_enfileirada(banco: Engine, tmp_path: Path) -> None:
+    pid = _publicacao(banco, tmp_path, estado=ENFILEIRADA)
+    adaptador = PublisherFalso(erro=TemporaryJobError("rede caiu"))
+    with pytest.raises(TemporaryJobError):
+        criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")(
+            _ctx(banco, pid, tentativas=MAX_RETRIES - 1)
+        )
+    assert _estado(banco, pid)[0] == ENFILEIRADA
+
+
+def test_rn06_sem_token_a_publicacao_volta_a_enfileirada_mesmo_na_ultima_tentativa(
+    banco: Engine, tmp_path: Path
+) -> None:
+    """Contrato do FC1-T01: token ausente espera o reenvio; não é falha definitiva."""
+    pid = _publicacao(banco, tmp_path, estado=ENFILEIRADA)
+
+    def sem_token(rede: str) -> str:
+        raise TemporaryJobError("sem token")
+
+    with pytest.raises(TemporaryJobError):
+        criar_handler_publicacao(banco, {"tiktok": PublisherFalso()}, sem_token)(
+            _ctx(banco, pid, tentativas=MAX_RETRIES)
+        )
+    assert _estado(banco, pid)[0] == ENFILEIRADA

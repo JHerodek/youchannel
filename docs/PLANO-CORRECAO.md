@@ -100,6 +100,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 ## Corrigidos
 - R1-L1 = R1-B1 (crítica): handler `publicar` e tique do agendador agora também fora do modo de teste, com YouTube, Instagram e TikTok reais; o token chega por `PUT /accounts/{id}/token` (memória do motor, RN-08) e o main o entrega ao iniciar o motor, ao conectar e a cada 20 s. Sem token, o job volta à fila. FC1-T01.
 - R1-L2 (crítica): aprovar na Revisão agora cria uma `Publication` agendada por conta conectada nas redes da regra, ligada aos metadados editados e com o horário escolhido; a criação é a mesma do modo automático (`pipeline/automatico.py`). Sem conta conectada, aprova sem agendar, como antes. FC1-T02.
+- R1-L3 (alta) e R1-B7 (parte: exceção genérica e token fora do `try`): o handler `publicar` agora marca a publicação `falhou` em exceção genérica (inclusive erro de `token_de()`) e quando a tentativa esgota `MAX_RETRIES`; o aviso do app (RF-16) sai da transição da publicação para `falhou`. Token ausente continua `enfileirada` (contrato do FC1-T01). Regressão: `test_rn06_*` em `engine/tests/integration/test_despacho.py`.
 
 ## Descartados
 - (nenhum)
