@@ -276,6 +276,7 @@ def _remoto_da_publicacao(
         estado_lido = publicacao.state
         horario_lido = publicacao.scheduled_for
         atualizado_lido = publicacao.updated_at
+        sessao_lida = publicacao.upload_url
         # UPDATE condicional (FC3-T10): o tique do agendador pode ter marcado `enfileirada` (e
         # criado o job) depois da leitura acima; nesse caso o estado dele vale e nada muda aqui.
         # Gravar antes de cancelar os jobs também impede que o tique enfileire de novo: a
@@ -287,7 +288,12 @@ def _remoto_da_publicacao(
                 Publication.state == estado_lido,
                 Publication.scheduled_for == horario_lido,
             )
-            .values(state=ESTADO_AGENDADO, scheduled_for=inicio, updated_at=instante_remoto)
+            .values(
+                state=ESTADO_AGENDADO,
+                scheduled_for=inicio,
+                upload_url=None,  # a sessão de upload antiga leva o horário velho (R4-B4)
+                updated_at=instante_remoto,
+            )
         )
         session.expire(publicacao)
         if int(cast(Any, gravou).rowcount) != 1:
@@ -304,7 +310,12 @@ def _remoto_da_publicacao(
             session.execute(
                 update(Publication)
                 .where(Publication.id == ident)
-                .values(state=estado_lido, scheduled_for=horario_lido, updated_at=atualizado_lido)
+                .values(
+                    state=estado_lido,
+                    scheduled_for=horario_lido,
+                    upload_url=sessao_lida,
+                    updated_at=atualizado_lido,
+                )
             )
             session.expire(publicacao)
             if link is not None:

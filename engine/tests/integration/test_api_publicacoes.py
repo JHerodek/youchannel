@@ -640,3 +640,25 @@ def test_fc3_t07_cancelar_o_job_publicar_cancela_a_publicacao(app: FastAPI, esta
         publicacao = session.get(Publication, publicacao_id)
         assert publicacao is not None
         assert publicacao.state == "cancelado"
+
+
+def test_fc4_t04_reagendar_descarta_a_sessao_de_upload_antiga(app: FastAPI) -> None:
+    """R4-B4: a sessão retomável do YouTube carrega o `publishAt` antigo; reagendar a descarta."""
+    (pid,) = _semeia(app, [("youtube", "falhou")])
+    with Session(app.state.engine) as session:
+        publicacao = session.get(Publication, pid)
+        assert publicacao is not None
+        publicacao.upload_url = "https://upload.example/sessao-antiga"
+        session.commit()
+
+    resposta = TestClient(app).post(
+        f"/api/v1/publications/{pid}/reagendar",
+        json={"scheduled_for": datetime(2026, 12, 20, 10, 0, tzinfo=UTC).isoformat()},
+        headers=AUTH,
+    )
+
+    assert resposta.status_code == 200
+    with Session(app.state.engine) as session:
+        publicacao = session.get(Publication, pid)
+        assert publicacao is not None
+        assert publicacao.upload_url is None
