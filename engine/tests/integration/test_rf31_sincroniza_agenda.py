@@ -30,11 +30,14 @@ from youchannel_engine.db.models import (
     Publication,
     Setting,
 )
+from youchannel_engine.jobs.queue import JobQueue
 from youchannel_engine.main import create_app
 from youchannel_engine.publishers.google_calendar import ErroDaAgenda, ErroHttpDaAgenda
+from youchannel_engine.scheduler.calendar_sync import sync as modulo_sync
 from youchannel_engine.scheduler.calendar_sync.api import ClienteDaAgenda
 from youchannel_engine.scheduler.calendar_sync.fake import AgendaFalsaDoGoogle
 from youchannel_engine.scheduler.calendar_sync.sync import CHAVE_SYNC_TOKEN, sincronizar
+from youchannel_engine.scheduler.dispatch import enfileira_vencidas
 
 TOKEN = "token-de-teste-da-sessao"
 TOKEN_DO_GOOGLE = "ya29.token-do-google-nao-pode-ser-gravado"
@@ -550,3 +553,48 @@ def test_fc1_t23_falha_ao_marcar_evento_do_google_nao_duplica_na_listagem_comple
         assert link is not None and link.synced_at is not None
     marcado = google.evento("evento1")["extendedProperties"]["private"]["youchannel_id"]
     assert marcado.startswith("compromisso:")
+
+
+def test_fc3_t10_tique_no_meio_do_sync_nao_deixa_enfileirada_sem_job(
+    app: FastAPI, google: AgendaFalsaDoGoogle, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R3-B5: o tique marca `enfileirada` entre a leitura do sync e a gravação dele."""
+    publicacao_id = _publicacao(app, datetime(2026, 12, 20, 10, 0, tzinfo=UTC), "agendado")
+    _ciclo(app, google, datetime(2026, 12, 17, 11, 0, tzinfo=UTC))
+    evento = _evento_de_publicacao(google, publicacao_id)
+    google.editar_no_google(
+        evento["id"],
+        start=_horario("2026-12-21T18:00:00Z"),
+        end=_horario("2026-12-21T18:30:00Z"),
+    )
+    original = modulo_sync._intervalo
+    tiques: list[list[int]] = []
+
+    def com_tique_no_meio(evento: dict[str, Any]) -> Any:
+        if not tiques:
+            tiques.append(
+                enfileira_vencidas(
+                    app.state.engine,
+                    JobQueue(app.state.engine),
+                    datetime(2026, 12, 20, 10, 0, tzinfo=UTC),
+                )
+            )
+        return original(evento)
+
+    monkeypatch.setattr(modulo_sync, "_intervalo", com_tique_no_meio)
+
+    _ciclo(app, google, datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
+
+    with _sessao(app) as session:
+        publicacao = session.get(Publication, publicacao_id)
+        assert publicacao is not None
+        jobs_vivos = [
+            job
+            for job in session.scalars(select(Job).where(Job.kind == "publicar")).all()
+            if job.state == "na_fila" and (job.payload or {}).get("publication_id") == publicacao_id
+        ]
+        if publicacao.state == "enfileirada":
+            assert jobs_vivos, "publicação enfileirada sem job"
+        else:
+            assert publicacao.state == "agendado"
+            assert not jobs_vivos
