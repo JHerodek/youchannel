@@ -34,6 +34,12 @@ export function engineLaunchSpec(
   if (location.isPackaged) {
     const pasta = join(location.resourcesPath, 'engine')
     const executavel = platform === 'win32' ? 'youchannel_engine.exe' : 'youchannel_engine'
+    // FFmpeg empacotado em <resources>/ffmpeg (electron-builder.yml); sem isso o motor
+    // cai no PATH e falha num Windows sem FFmpeg instalado. Valor do usuário prevalece.
+    const sufixo = platform === 'win32' ? '.exe' : ''
+    // Só caminhos (nada é executado aqui); `join` normaliza o separador.
+    env.YOUCHANNEL_FFMPEG ||= join(location.resourcesPath, `ffmpeg/ffmpeg${sufixo}`)
+    env.YOUCHANNEL_FFPROBE ||= join(location.resourcesPath, `ffmpeg/ffprobe${sufixo}`)
     return { command: join(pasta, executavel), args: [], cwd: pasta, env }
   }
 
