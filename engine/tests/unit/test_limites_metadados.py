@@ -22,7 +22,7 @@ def test_rn04_ajuste_de_limites_youtube_valores_da_doc() -> None:
     limites = limits_for("youtube")
     assert limites is not None
     assert (limites.title_max, limites.description_max, limites.tags_total_max) == (100, 5000, 500)
-    assert limites.hashtags_max is None  # sem fonte: não inventar (decisão F2-2-T05)
+    assert limites.hashtags_max == 60  # EF-Q38 (docs/INTEGRACOES.md)
 
 
 def test_rn04_dentro_do_limite_nao_ajusta() -> None:
@@ -32,7 +32,7 @@ def test_rn04_dentro_do_limite_nao_ajusta() -> None:
 
 def test_rn04_ajuste_de_limites_titulo_e_descricao() -> None:
     r = adjust_to_limits("youtube", _meta(title="a" * 150, description="b" * 6000))
-    assert len(r.metadata.title) == 100 and len(r.metadata.description) == 5000
+    assert len(r.metadata.title) == 100 and len(_texto_envio(r.metadata)) <= 5000
     assert r.adjusted and len(r.adjustments) == 2
 
 
@@ -61,8 +61,35 @@ def test_rn04_tag_com_espaco_conta_aspas() -> None:
     assert len(r.metadata.tags) == 4
 
 
-def test_rn04_rede_sem_limites_confirmados_nao_e_alterada() -> None:
-    meta = _meta(title="a" * 500)
-    assert limits_for("instagram") is None and limits_for("tiktok") is None
-    assert adjust_to_limits("instagram", meta).metadata == meta
-    assert adjust_to_limits("tiktok", meta).metadata == meta
+def test_rn04_tiktok_sem_limite_de_hashtags_nao_corta_quantidade() -> None:
+    r = adjust_to_limits("tiktok", _meta(hashtags=["#a"] * 100))
+    assert len(r.metadata.hashtags) == 100  # EF-Q38: TikTok sem fonte, sem ajuste de quantidade
+
+
+def _texto_envio(m: NetworkMetadata) -> str:
+    # Mesma composição de scheduler/dispatch.py: descrição + hashtags.
+    return " ".join([m.description, *m.hashtags]).strip()
+
+
+def test_rn04_instagram_descricao_mais_hashtags_cabe_no_limite() -> None:
+    r = adjust_to_limits("instagram", _meta(description="x" * 2300, hashtags=["#a"] * 40))
+    assert r.adjusted
+    assert len(r.metadata.hashtags) == 30
+    assert len(_texto_envio(r.metadata)) <= 2200
+
+
+def test_rn04_youtube_descricao_4990_mais_hashtags_cabe_em_5000() -> None:
+    r = adjust_to_limits("youtube", _meta(description="x" * 4990, hashtags=["#video"] * 5))
+    assert r.adjusted
+    assert len(_texto_envio(r.metadata)) <= 5000
+
+
+def test_rn04_tiktok_mede_utf16_com_hashtags() -> None:
+    r = adjust_to_limits("tiktok", _meta(description="😀" * 1100, hashtags=["#a"] * 10))
+    assert r.adjusted
+    assert len(_texto_envio(r.metadata).encode("utf-16-le")) // 2 <= 2200
+
+
+def test_rn04_youtube_corta_hashtags_acima_de_60() -> None:
+    r = adjust_to_limits("youtube", _meta(hashtags=["#a"] * 70))
+    assert len(r.metadata.hashtags) == 60
