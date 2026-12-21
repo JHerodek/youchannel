@@ -82,3 +82,74 @@ def test_rf07_conta_tiktok_conecta_com_open_id_e_reconecta_sem_duplicar(app: Fas
     assert criada.json()["state"] == "conectada"
     segunda = cliente.post("/api/v1/accounts", json=corpo, headers=AUTH).json()["id"]
     assert segunda == criada.json()["id"]
+
+
+def test_fc4_t05_desconectar_descarta_o_token_e_pede_acao_nas_publicacoes(app: FastAPI) -> None:
+    """R4-A4 (D4-1): desconectar apaga o token da memória e move as publicações pendentes."""
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy.orm import Session
+
+    from youchannel_engine.db.models import Item, Job, Publication
+    from youchannel_engine.jobs.errors import TemporaryJobError
+
+    cliente = TestClient(app)
+    conta_id = cliente.post(
+        "/api/v1/accounts",
+        json={"network": "youtube", "display_name": "Canal", "external_id": "UC1"},
+        headers=AUTH,
+    ).json()["id"]
+    expira = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
+    cliente.put(
+        f"/api/v1/accounts/{conta_id}/token",
+        json={"access_token": "segredo", "expira_em": expira},
+        headers=AUTH,
+    )
+    assert app.state.segredos.token_de(conta_id) == "segredo"
+
+    agora = datetime.now(UTC)
+    with Session(app.state.engine) as session:
+        item = Item(source_path="a.mp4", file_hash="h", state="importado", created_at=agora)
+        session.add(item)
+        session.flush()
+        ids = {}
+        for estado in ("agendado", "enfileirada", "aguardando_quota", "atrasado", "publicado"):
+            pub = Publication(
+                item_id=item.id,
+                account_id=conta_id,
+                network="youtube",
+                state=estado,
+                scheduled_for=agora + timedelta(days=1),
+                created_at=agora,
+                updated_at=agora,
+            )
+            session.add(pub)
+            session.flush()
+            ids[estado] = pub.id
+        session.add(
+            Job(
+                item_id=item.id,
+                kind="publicar",
+                state="na_fila",
+                payload={"publication_id": ids["enfileirada"]},
+                created_at=agora,
+                updated_at=agora,
+            )
+        )
+        session.commit()
+
+    assert cliente.delete(f"/api/v1/accounts/{conta_id}", headers=AUTH).status_code == 204
+
+    with pytest.raises(TemporaryJobError):
+        app.state.segredos.token_de(conta_id)
+    with Session(app.state.engine) as session:
+        estados = {k: session.get(Publication, v).state for k, v in ids.items()}  # type: ignore[union-attr]
+        job = session.query(Job).filter(Job.kind == "publicar").one()
+        assert job.state == "cancelado"
+    assert estados == {
+        "agendado": "requer_acao",
+        "enfileirada": "requer_acao",
+        "aguardando_quota": "requer_acao",
+        "atrasado": "requer_acao",
+        "publicado": "publicado",
+    }

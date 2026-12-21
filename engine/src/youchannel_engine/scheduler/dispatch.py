@@ -11,7 +11,7 @@
   à espera de "Publicar agora" ou "Remarcar" (RN-07).
 
 Estados da publicação usados aqui: agendado, enfileirada, publicando, publicado, atrasado,
-aguardando_quota, falhou. A EF só fixa `publicado` (RF-08).
+aguardando_quota, falhou, requer_acao (conta desconectada, D4-1). A EF só fixa `publicado` (RF-08).
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from youchannel_engine import settings_store
 from youchannel_engine.db.models import (
+    Account,
     Derivative,
     Item,
     ItemMetadata,
@@ -63,6 +64,7 @@ PUBLICADO = "publicado"
 ATRASADO = "atrasado"
 AGUARDANDO_QUOTA = "aguardando_quota"
 FALHOU = "falhou"
+REQUER_ACAO = "requer_acao"
 
 KIND_PUBLICAR = "publicar"
 # Resultado de cada tentativa de envio (RF-14). Mensagens de erro passam por limite de tamanho.
@@ -283,6 +285,37 @@ def _devolve_envio_antecipado(engine: Engine, publicacao_id: int) -> bool:
     return _marca(engine, publicacao_id, (ENFILEIRADA,), AGENDADO) > 0
 
 
+def _conta_desconectada(engine: Engine, publicacao_id: int) -> bool:
+    with Session(engine) as session:
+        publicacao = session.get(Publication, publicacao_id)
+        conta = session.get(Account, publicacao.account_id) if publicacao is not None else None
+        return conta is not None and conta.state == "desconectada"
+
+
+def marca_requer_acao_da_conta(session: Session, conta_id: int) -> list[int]:
+    """Conta desconectada: publicações ainda não enviadas vão a `requer_acao` (D4-1, EF RF-16).
+
+    Cancela os jobs pendentes de cada uma (job em execução fica: o handler confere a conta).
+    Devolve os IDs marcados. Quem chama confirma a transação.
+    """
+    marcadas: list[int] = []
+    publicacoes = session.scalars(
+        select(Publication).where(
+            Publication.account_id == conta_id,
+            Publication.state.in_((AGENDADO, ENFILEIRADA, AGUARDANDO_QUOTA, ATRASADO)),
+        )
+    ).all()
+    for publicacao in publicacoes:
+        try:
+            cancela_jobs_pendentes(session, publicacao.id)
+        except JobEmExecucaoError:
+            continue
+        publicacao.state = REQUER_ACAO
+        publicacao.updated_at = datetime.now(UTC)
+        marcadas.append(publicacao.id)
+    return marcadas
+
+
 def _item_da_publicacao(engine: Engine, publicacao_id: int) -> int | None:
     with Session(engine) as session:
         return session.scalar(select(Publication.item_id).where(Publication.id == publicacao_id))
@@ -378,6 +411,11 @@ def criar_handler_publicacao(
         if _antes_do_horario(engine, publicacao_id):
             _log.info("publication %s still scheduled for later; job skipped", publicacao_id)
             return  # job antigo reenfileirado ("Repetir") após reagendar: não antecipa (R3-A1)
+        if _conta_desconectada(engine, publicacao_id):
+            # Conta desconectada: não publica com token que ficou em memória (D4-1).
+            _marca(engine, publicacao_id, _ESTADOS_PUBLICAVEIS, REQUER_ACAO)
+            _log.info("publication %s: account disconnected; action required", publicacao_id)
+            return
         if _atrasada_alem_da_tolerancia(engine, publicacao_id):
             _log.info("publication %s is late beyond tolerance; marked late (RN-07)", publicacao_id)
             return

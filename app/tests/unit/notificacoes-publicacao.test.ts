@@ -117,3 +117,19 @@ describe('rf16_notifica_falha: avisos de publicação', () => {
     expect(listar).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('fc4_t05_requer_acao: conta desconectada (R4-A4, D4-1)', () => {
+  it('fc4_t05_requer_acao: a transição para requer_acao avisa para reconectar a conta', () => {
+    const { avisos } = avisosDasMudancas(new Map([[4, 'agendado']]), [
+      publicacao(4, 'requer_acao', 'tiktok'),
+    ])
+
+    expect(avisos).toEqual([
+      { tipo: 'requer_acao', publicacaoId: 4, itemName: 'palestra.mp4', network: 'tiktok' },
+    ])
+    expect(mensagemDoAviso(avisos[0]!)).toEqual({
+      title: 'Publicação precisa da sua ação',
+      body: 'palestra.mp4 não foi publicado no TikTok porque a conta foi desconectada. Reconecte a conta em Contas e remarque a publicação.',
+    })
+  })
+})

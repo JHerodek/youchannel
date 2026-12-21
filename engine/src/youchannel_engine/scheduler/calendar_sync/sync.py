@@ -34,7 +34,9 @@ from youchannel_engine.scheduler.dispatch import JobEmExecucaoError, cancela_job
 
 CHAVE_SYNC_TOKEN = "google_calendar_sync_token"
 # Mesma regra da rota de reagendar (api/v1/publicacoes.py): `falhou` também pode ser reagendada.
-ESTADOS_REAGENDAVEIS = frozenset({"agendado", "atrasado", "aguardando_quota", "falhou"})
+ESTADOS_REAGENDAVEIS = frozenset(
+    {"agendado", "atrasado", "aguardando_quota", "falhou", "requer_acao"}
+)
 ESTADOS_JA_ENVIADOS = frozenset({"publicando", "publicado"})
 FUSO_PADRAO = settings_store.DEFAULTS["timezone"]
 ESTADO_AGENDADO = "agendado"
