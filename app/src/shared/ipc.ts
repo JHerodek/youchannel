@@ -682,6 +682,7 @@ export const CHAVES_DE_CONFIGURACAO = [
   'reframe_enabled',
   'captions_enabled',
   'thumbnails_enabled',
+  'youtube_visibility',
 ] as const
 export type ChaveDeConfiguracao = (typeof CHAVES_DE_CONFIGURACAO)[number]
 

@@ -39,6 +39,7 @@ class ConfiguracoesIn(BaseModel):
     thumbnails_enabled: bool | None = None
     cleanup_enabled: bool | None = None
     cleanup_raw_to_trash: bool | None = None
+    youtube_visibility: str | None = None
 
 
 class ConfiguracoesOut(BaseModel):
