@@ -223,7 +223,7 @@ Decisões da caixa (2026-12-21):
 
 ### Tarefas
 
-- [x] FC3-T02 — Descartar um item com alguma rede já publicada também roda `limpar_se_concluido` (RF-21, RN-05). Grav.: média. Arquivos: `engine/src/youchannel_engine/review.py`, `jobs/cleanup.py`. Depende de: FC2-T04. — concluída (PR #<n>, merge em <data>)
+- [x] FC3-T02 — Descartar um item com alguma rede já publicada também roda `limpar_se_concluido` (RF-21, RN-05). Grav.: média. Arquivos: `engine/src/youchannel_engine/review.py`, `jobs/cleanup.py`. Depende de: FC2-T04. — concluída (PR #149, merge em 2026-12-21)
 
 ### Corrigidos (R3)
 - R3-A3 (média): `descarta` cancelava as publicações não enviadas mas não chamava `limpar_se_concluido`; com YouTube `publicado` e TikTok `agendado`, descartar deixava o derivado `legendado` no disco para sempre (mesma causa do R2-A4, pelo caminho do descarte). Agora `descarta` roda a limpeza depois do commit (falha só é registrada em log). A EF (RF-21) só define `concluido` para a limpeza após publicação; para item descartado não define estado final, então o item continua `descartado` (`limpar_se_concluido(..., manter_estado=True)`). Regressão: `test_fc3_t02_descartar_com_rede_publicada_limpa_os_derivados`. FC3-T02.
