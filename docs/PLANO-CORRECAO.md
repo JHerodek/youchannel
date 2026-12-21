@@ -160,7 +160,7 @@ Decisões da caixa (2026-12-21):
 | R2-A7 | lógica | contador de metadados do renderer ≠ motor (hashtags) | média | confirmado — FC2-T07 |
 | R2-B3 | execução | reagendar × tique do agendador (publica no horário antigo) | média | corrigido — FC2-T08 |
 | R2-B4 | execução | vídeo sem áudio falha com IndexError | média | corrigido — FC2-T09 |
-| R2-B2 | execução | token por rede, não por conta | alta | decidido (token por conta) — FC2-T10 |
+| R2-B2 | execução | token por rede, não por conta | alta | corrigido — FC2-T10 |
 | R2-A8 | lógica | visibilidade do YouTube | alta | decidido (configurável) — FC2-T11 |
 
 ### Tarefas
@@ -176,7 +176,7 @@ Decisões da caixa (2026-12-21):
 - [ ] FC2-T07 — Contador de metadados do renderer mede descrição + hashtags e mostra o motivo do 422 (RN-04). Grav.: média. Arquivos: `api/v1/revisao.py` (`LimitesOut.hashtags_max`), `app/src/renderer/src/features/review/revisaoLogica.ts`, `ReviewPage.tsx`. Depende de: FC1-T07 (concluída).
 - [x] FC2-T08 — Reagendar não é sobrescrito pelo tique do agendador no instante do vencimento (UPDATE condicionado ao estado; 409 se nada for afetado). Grav.: média. Arquivos: `api/v1/publicacoes.py`, `scheduler/dispatch.py`, `scheduler/calendar_sync/sync.py`. Depende de: nada. — concluída (PR #138, merge em 2026-12-21)
 - [x] FC2-T09 — Vídeo sem trilha de áudio falha com a mensagem "vídeo sem fala detectável" (FC1-T20), e não com IndexError. Grav.: média. Arquivos: `pipeline/transcribe/handler.py`, `whisper.py`. Depende de: FC1-T20 (concluída). — concluída (PR #135, merge em 2026-12-21)
-- [ ] FC2-T10 — Token por conta: cada publicação usa o token da sua conta (motor por `account_id`; cofre do app por conta). Grav.: alta. Arquivos: `engine/src/youchannel_engine/api/v1/accounts.py`, `core/segredos.py`, `scheduler/dispatch.py`, `app/src/main/conta/`. Depende de: FC1-T01 (concluída). Decisão: token por conta (Recomendado, escolha do usuário).
+- [x] FC2-T10 — Token por conta: cada publicação usa o token da sua conta (motor por `account_id`; cofre do app por conta). Grav.: alta. Arquivos: `engine/src/youchannel_engine/api/v1/accounts.py`, `core/segredos.py`, `scheduler/dispatch.py`, `app/src/main/conta/`. Depende de: FC1-T01 (concluída). Decisão: token por conta (Recomendado, escolha do usuário). — concluída (PR #142, merge em 2026-12-21)
 - [ ] FC2-T11 — Visibilidade do YouTube configurável nas Configurações, a mesma no agendamento e no envio imediato. Grav.: alta. Arquivos: `engine/src/youchannel_engine/publishers/youtube.py`, `scheduler/dispatch.py`, `api/v1/settings.py`, `settings_store.py`. Depende de: FC1-T06 (concluída). Decisão: configurável, a mesma nos dois caminhos (Recomendado, escolha do usuário).
 
 ### Corrigidos (R2)
@@ -194,6 +194,7 @@ Decisões da caixa (2026-12-21):
 - R2-A6 (média): `PUT /videos/{id}/etapas` agora devolve 409, sem gravar a escolha nem enfileirar a cadeia `so_edicao`, quando o item tem publicação `enfileirada` ou `publicando`; antes a cadeia podia regravar o derivado que o adaptador lia ou publicar um derivado diferente das etapas escolhidas (RF-22, RN-11). Regressão: `test_fc2_t06_etapas_com_publicacao_ativa_responde_409`. FC2-T06.
 - R2-B4 (média): o transcritor Whisper agora lê o cabeçalho do vídeo antes de carregar o modelo e, sem trilha de áudio, levanta a mesma mensagem "vídeo sem fala detectável" do FC1-T20 (antes o `decode_audio` do faster-whisper quebrava com `IndexError`). Regressão: `test_fc2_t09_video_sem_trilha_de_audio_falha_com_mensagem_de_sem_fala`. FC2-T09.
 - R2-A3 (média): `falhou` deixou de ser estado final. `reagendar`, `publicar-agora` e `cancelar` aceitam publicação `falhou` (motor e `podeReagendar`/`podeCancelar` do Calendário), e o handler `publicar` aceita `falhou` como origem, de modo que "Repetir" na Fila (job volta a `na_fila`) publica de novo; antes o handler ignorava a publicação e o job concluía sem enviar. `filaLogica.ts` já oferecia `repetir` para job `falhou`. Regressão: `test_fc2_t03_publicacao_falhou_pode_ser_reagendada`, `test_fc2_t03_publicacao_falhou_pode_ser_cancelada`, `test_fc2_t03_repetir_o_job_falho_publica_a_publicacao_falhou` e `fc2_t03_publicacao_falhou_pode_ser_reagendada_e_cancelada` (Vitest). FC2-T03.
+- R2-B2 (alta): o token OAuth agora é por conta, não por rede. O motor guarda o token por `account_id` (`PUT /accounts/{id}/token`), o `publicar` usa o da conta da publicação, e as coletas de métricas e comentários usam o token da conta delas. No app, `conta/tokensPorConta.ts` guarda a sessão OAuth de cada conta no cofre (`conta.<id>.<chave>`) e entrega ao motor o token da conta; desconectar atua só na conta. Contas conectadas antes precisam ser reconectadas. Regressão: `test_fc2_t10_duas_contas_da_mesma_rede_cada_publicacao_usa_o_token_da_sua_conta` e `fc2_t10_*` em `app/tests/unit/tokens-por-conta.test.ts`. FC2-T10.
 
 ## Rodadas
 - R1: em andamento (registro em `docs/FC1-registro-r1`).
