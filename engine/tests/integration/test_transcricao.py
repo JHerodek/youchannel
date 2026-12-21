@@ -114,6 +114,29 @@ def test_rf03_retentativa_substitui_a_transcricao(engine: Engine) -> None:
         assert len(session.scalars(select(Transcript)).all()) == 1
 
 
+def test_fc1_t20_video_sem_audio_falha_e_nao_segue_a_cadeia(engine: Engine) -> None:
+    from youchannel_engine.jobs.chain import depois_da_transcricao
+
+    item_id = _item(engine)
+    fila = JobQueue(engine)
+    job_id = fila.enqueue(item_id, "transcrever", now=T0)
+    vazia = TranscriptResult(language="en", segments=[])
+    handler = depois_da_transcricao(fila, criar_handler_transcrever(engine, lambda _v, _i: vazia))
+
+    Worker(fila, {"transcrever": handler}).process_next(T0)
+
+    with Session(engine) as session:
+        job = session.get(Job, job_id)
+        assert job is not None
+        assert job.state == JobState.FALHOU
+        assert "sem fala" in (job.error or "")
+        assert session.scalars(select(Transcript)).all() == []
+        item = session.get(Item, item_id)
+        assert item is not None
+        assert item.state == "importado"
+        assert session.scalars(select(Job).where(Job.id != job_id)).all() == []
+
+
 def test_rn01_sem_rede_na_transcricao(engine: Engine, monkeypatch: pytest.MonkeyPatch) -> None:
     def sem_rede(*_a: Any, **_k: Any) -> None:
         raise AssertionError("acesso à rede durante a transcrição (RN-01)")

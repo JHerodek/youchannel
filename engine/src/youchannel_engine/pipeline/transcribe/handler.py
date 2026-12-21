@@ -40,6 +40,11 @@ def criar_handler_transcrever(engine: Engine, transcriber: Transcriber) -> Handl
         resultado = transcriber(video, _language(engine))
         segmentos = [asdict(segmento) for segmento in resultado.segments]
         texto = " ".join(s.text for s in resultado.segments if s.text)
+        if not texto:
+            # Sem áudio ou sem fala: não há o que gerar de metadados; a cadeia não segue.
+            raise ValueError(
+                "vídeo sem fala detectável (sem áudio ou silencioso): nada a transcrever"
+            )
         with Session(engine) as session:
             # Idempotente: uma retentativa substitui a transcrição anterior.
             session.execute(delete(Transcript).where(Transcript.item_id == ctx.item_id))
