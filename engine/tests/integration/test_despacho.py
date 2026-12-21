@@ -778,3 +778,29 @@ def test_fc4_t03_recusa_no_processamento_apaga_o_id_e_a_repeticao_reenvia(
     handler(_ctx(banco, pid))
     assert adaptador.video_recebido is None
     assert _estado(banco, pid)[0] == PUBLICADO
+
+
+@pytest.mark.parametrize("estado", [ENFILEIRADA, AGENDADO, AGUARDANDO_QUOTA])
+def test_fc4_t05_handler_com_conta_desconectada_vai_a_requer_acao_sem_publicar(
+    banco: Engine, tmp_path: Path, estado: str
+) -> None:
+    """R4-A4 (D4-1): conta desconectada não publica; a publicação vai a `requer_acao`."""
+    pid = _publicacao(
+        banco, tmp_path, agendada=datetime.now(UTC) - timedelta(minutes=1), estado=estado
+    )
+    with Session(banco) as session:
+        conta = session.scalars(select(Account)).one()
+        conta.state = "desconectada"
+        session.commit()
+    adaptador = PublisherFalso()
+    tokens: list[int] = []
+
+    def token_de(conta_id: int) -> str:
+        tokens.append(conta_id)
+        return "token-em-memoria"
+
+    criar_handler_publicacao(banco, {"tiktok": adaptador}, token_de)(_ctx(banco, pid))
+
+    assert adaptador.chamadas == []
+    assert tokens == []
+    assert _estado(banco, pid)[0] == "requer_acao"

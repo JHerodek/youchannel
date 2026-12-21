@@ -35,7 +35,7 @@ class DadosInvalidosError(ValueError):
 
 
 _PUBLICACAO_CANCELAVEL = frozenset(
-    {"agendado", "enfileirada", "aguardando_quota", "atrasado", "falhou"}
+    {"agendado", "enfileirada", "aguardando_quota", "atrasado", "falhou", "requer_acao"}
 )
 
 

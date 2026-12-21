@@ -2,7 +2,7 @@ import type { PublicacaoResumo } from '../../shared/ipc'
 import { TEXTOS_MAIN } from '../textos'
 
 /** Eventos de publicação que geram aviso do sistema (RF-16). */
-export type TipoDeAviso = 'concluida' | 'falha' | 'atrasada'
+export type TipoDeAviso = 'concluida' | 'falha' | 'atrasada' | 'requer_acao'
 
 export interface AvisoDePublicacao {
   tipo: TipoDeAviso
@@ -16,12 +16,13 @@ const AVISO_POR_ESTADO: Readonly<Record<string, TipoDeAviso>> = {
   publicado: 'concluida',
   falhou: 'falha',
   atrasado: 'atrasada',
+  requer_acao: 'requer_acao',
 }
 
 /**
  * Compara a lista atual com os estados já vistos. Publicação vista pela primeira vez só entra
- * na referência, sem aviso: abrir o app não repete avisos antigos. Exceção: `atrasado` avisa
- * mesmo na primeira leitura, pois o motor o marca logo que sobe (RN-07, PC desligado).
+ * na referência, sem aviso: abrir o app não repete avisos antigos. Exceção: `atrasado` e `requer_acao` avisam
+ * mesmo na primeira leitura, pois o motor o marca logo que sobe (RN-07, PC desligado; `requer_acao`, conta desconectada, D4-1).
  */
 export function avisosDasMudancas(
   vistos: ReadonlyMap<number, string>,
@@ -33,7 +34,12 @@ export function avisosDasMudancas(
     estados.set(publicacao.id, publicacao.state)
     const anterior = vistos.get(publicacao.id)
     if (anterior === publicacao.state) continue
-    if (anterior === undefined && publicacao.state !== 'atrasado') continue
+    if (
+      anterior === undefined &&
+      publicacao.state !== 'atrasado' &&
+      publicacao.state !== 'requer_acao'
+    )
+      continue
     const tipo = AVISO_POR_ESTADO[publicacao.state]
     if (tipo === undefined) continue
     avisos.push({

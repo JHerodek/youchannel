@@ -34,6 +34,11 @@ class SegredosEmMemoria:
         with self._trava:
             self._tokens[conta_id] = (token, expira_em)
 
+    def descartar_token(self, conta_id: int) -> None:
+        """Apaga o token da conta (desconexão): a memória do motor não o guarda mais (D4-1)."""
+        with self._trava:
+            self._tokens.pop(conta_id, None)
+
     def token_de(self, conta_id: int) -> str:
         """Token válido da conta; sem ele o job tenta de novo depois, quando o main reenviar."""
         with self._trava:

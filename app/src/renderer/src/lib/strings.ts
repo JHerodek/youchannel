@@ -292,6 +292,7 @@ export const TEXTOS = {
       atrasado: 'Atrasado',
       aguardando_quota: 'Aguardando quota',
       falhou: 'Falhou',
+      requer_acao: 'Requer ação',
       cancelado: 'Cancelado',
     } as Record<string, string>,
   },

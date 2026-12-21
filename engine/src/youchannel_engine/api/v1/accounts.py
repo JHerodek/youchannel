@@ -14,6 +14,7 @@ from sqlalchemy import select
 
 from youchannel_engine.api.v1.deps import SessionDep
 from youchannel_engine.db.models import Account
+from youchannel_engine.scheduler.dispatch import marca_requer_acao_da_conta
 
 router = APIRouter(prefix="/accounts", tags=["contas"])
 
@@ -93,11 +94,14 @@ def definir_token(conta_id: int, corpo: TokenIn, session: SessionDep, request: R
 
 
 @router.delete("/{conta_id}", status_code=status.HTTP_204_NO_CONTENT)
-def desconectar(conta_id: int, session: SessionDep) -> Response:
+def desconectar(conta_id: int, session: SessionDep, request: Request) -> Response:
     conta = session.get(Account, conta_id)
     if conta is None:
         raise HTTPException(status_code=404, detail="Account not found")
     # Mantém a linha: publicações antigas continuam apontando para a conta.
     conta.state = "desconectada"
+    # D4-1: o token some da memória e as publicações pendentes pedem ação do usuário.
+    request.app.state.segredos.descartar_token(conta.id)
+    marca_requer_acao_da_conta(session, conta.id)
     session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

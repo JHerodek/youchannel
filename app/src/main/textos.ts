@@ -38,6 +38,11 @@ export const TEXTOS_MAIN = {
       mensagem: (item: string, rede: string): string =>
         `${item} passou do horário previsto para o ${rede} e ainda não foi publicado. Abra a Lista para publicar agora ou remarcar.`,
     },
+    requer_acao: {
+      titulo: 'Publicação precisa da sua ação',
+      mensagem: (item: string, rede: string): string =>
+        `${item} não foi publicado no ${rede} porque a conta foi desconectada. Reconecte a conta em Contas e remarque a publicação.`,
+    },
   },
   agendaGoogle: {
     tituloPergunta: 'Google Agenda: confirmação necessária',
