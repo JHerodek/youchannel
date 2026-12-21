@@ -51,7 +51,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 | R1-L6 = R1-B3 | lógico + execução | settings.py (ConfiguracoesIn sem as etapas) | alta | corrigido — FC1-T06 |
 | R1-L14 | lógico | settings_store.py / cleanup.py (cleanup_enabled recusado) | média | corrigido — FC1-T06 |
 | R1-L7 | lógico | metadata/limits.py (só YouTube; hashtags) | alta | corrigido — FC1-T07 |
-| R1-L8 | lógico | main.py (comentários e métricas sem ligação) | alta | confirmado — FC1-T08 |
+| R1-L8 | lógico | main.py (comentários e métricas sem ligação) | alta | corrigido — FC1-T08 |
 | R1-L9 | lógico | avisos.ts / monitor.ts (linha de base do monitor) | média | confirmado — FC1-T09 |
 | R1-L10 | lógico | dispatch.py (publicar agora / remarcar sem rota) | média | confirmado — FC1-T10 |
 | R1-L11 | lógico | automatico.py (agenda ignora picos) | média | confirmado — FC1-T11 |
@@ -105,6 +105,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - R1-L5 (alta) e R1-B7 (parte: reagendamento): reagendar uma publicação em `aguardando_quota` agora cancela os jobs `publicar` pendentes dela (fila, quota, pausa) na mesma transação, antes de voltar a `agendado`; o envio só sai pelo job criado no novo horário. Job em execução não é cancelado: a rota devolve 409. Regressão: `test_rf13_reagendar_em_quota_cancela_o_job_antigo` (YouTube, Instagram, TikTok). FC1-T05.
 - R1-L6 = R1-B3 (alta): `ConfiguracoesIn` agora declara `silence_cut_enabled`, `reframe_enabled`, `captions_enabled` e `thumbnails_enabled`; o PUT de Configurações não devolve mais 422 para as etapas. Regressão: `test_rf22_put_aceita_etapas_de_edicao`. FC1-T06.
 - R1-L7 (alta): `LIMITS` ganha Instagram (legenda 2.200, 30 hashtags) e TikTok (2.200 unidades UTF-16), com fonte em `docs/INTEGRACOES.md`, e o YouTube passa a `hashtags_max=60` (EF-Q38). O ajuste mede descrição + hashtags juntas, como o envio de `dispatch.py`: corta hashtags acima do máximo e, se preciso, o fim da descrição; o ajuste aparece na revisão (RN-04). Regressão: `test_rn04_instagram_descricao_mais_hashtags_cabe_no_limite`, `test_rn04_youtube_descricao_4990_mais_hashtags_cabe_em_5000`, `test_rn04_tiktok_mede_utf16_com_hashtags`. FC1-T07.
+- R1-L8 (alta): fora do modo de teste, o motor agora registra `coletar_metricas` (YouTube real), `coletar_comentarios` (YouTube e Instagram reais) e `analisar_comentarios_semanal`; o token vem da memória (`token_de`, erro temporário sem ele). O tique do agendador chama `jobs/rotinas.py`, que enfileira a coleta a cada 24 h e a análise a cada 7 dias, sem duplicar (conta o último job do tipo; a EF não fixa hora nem dia). Regressão: `engine/tests/integration/test_fc1_t08_comentarios_metricas_producao.py`. FC1-T08.
 - R1-L14 (média): `cleanup_enabled` (padrão `1`) e `cleanup_raw_to_trash` (padrão `0`) entram em `DEFAULTS`, em `valida()` (aceita `1/0/true/false`, grava `1/0`, formato que `jobs/cleanup.py` lê) e em `ConfiguracoesIn`. Regressão: `test_rf21_rn05_settings_store_aceita_chaves_de_limpeza`. FC1-T06.
 
 ## Descartados

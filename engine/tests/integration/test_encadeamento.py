@@ -115,6 +115,9 @@ def test_sem_modo_de_teste_a_cadeia_segue_ate_os_metadados(engine: Engine, tmp_p
         "baixar_modelo",
         "analisar_comentarios",
         "publicar",  # FC1-T01: publicação real também fora do modo de teste
+        "coletar_metricas",  # FC1-T08: métricas, comentários e análise semanal em produção
+        "coletar_comentarios",
+        "analisar_comentarios_semanal",
     }
 
 
