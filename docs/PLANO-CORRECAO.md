@@ -155,7 +155,7 @@ Decisões da caixa (2026-12-21):
 | R2-A1 | lógica | review.py `descarta` (publicações de item descartado) | alta | corrigido — FC2-T02 |
 | R2-A3 | lógica | publicações `falhou` sem reagendar, cancelar ou repetir | média | confirmado — FC2-T03 |
 | R2-A4 | lógica | publicacoes.py `cancelar` não dispara limpeza | média | corrigido — FC2-T04 |
-| R2-A5 | lógica | ReviewPage sem sugestão de pico (RF-11) | média | confirmado — FC2-T05 |
+| R2-A5 | lógica | ReviewPage sem sugestão de pico (RF-11) | média | corrigido — FC2-T05 |
 | R2-A6 | lógica | etapas.py troca com publicação ativa | média | confirmado — FC2-T06 |
 | R2-A7 | lógica | contador de metadados do renderer ≠ motor (hashtags) | média | confirmado — FC2-T07 |
 | R2-B3 | execução | reagendar × tique do agendador (publica no horário antigo) | média | reproduzido — FC2-T08 |
@@ -171,7 +171,7 @@ Decisões da caixa (2026-12-21):
 - [x] FC2-T02 — Descartar um item na Revisão cancela as publicações dele que ainda não saíram; 409 se houver envio em andamento (RN-03, RF-05). Grav.: alta. Arquivos: `engine/src/youchannel_engine/review.py`, `api/v1/revisao.py`. Depende de: nada. — concluída (PR #133, merge em 2026-12-21)
 - [ ] FC2-T03 — Publicação `falhou` pode ser reagendada, cancelada e repetida pela Fila (o job volta a `enfileirada`). Grav.: média. Arquivos: `api/v1/publicacoes.py`, `dispatch.py`, `app/src/renderer/src/features/calendar/calendarioLogica.ts`, `features/queue/filaLogica.ts`. Depende de: FC2-T01.
 - [x] FC2-T04 — Cancelar a última publicação pendente de um item dispara `limpar_se_concluido` (RF-21, RN-05). Grav.: média. Arquivos: `api/v1/publicacoes.py`. Depende de: nada. — concluída (PR #132, merge em 2026-12-21)
-- [ ] FC2-T05 — Revisão sugere o próximo pico da primeira rede da regra no horário inicial, via IPC para `/peaks/{rede}/proximo` (RF-11). Grav.: média. Arquivos: `app/src/renderer/src/features/review/ReviewPage.tsx`, `app/src/main/`, `app/src/shared/ipc.ts`. Depende de: nada.
+- [x] FC2-T05 — Revisão sugere o próximo pico da primeira rede da regra no horário inicial, via IPC para `/peaks/{rede}/proximo` (RF-11). Grav.: média. Arquivos: `app/src/renderer/src/features/review/ReviewPage.tsx`, `app/src/main/`, `app/src/shared/ipc.ts`. Depende de: nada. — concluída (PR #139, merge em 2026-12-21)
 - [x] FC2-T06 — `PUT /etapas` responde 409 se o item tem publicação `enfileirada` ou `publicando` (RF-22, RN-11). Grav.: média. Arquivos: `engine/src/youchannel_engine/api/v1/etapas.py`. Depende de: FC1-T18 (concluída). — concluída (PR #136, merge em 2026-12-21)
 - [ ] FC2-T07 — Contador de metadados do renderer mede descrição + hashtags e mostra o motivo do 422 (RN-04). Grav.: média. Arquivos: `api/v1/revisao.py` (`LimitesOut.hashtags_max`), `app/src/renderer/src/features/review/revisaoLogica.ts`, `ReviewPage.tsx`. Depende de: FC1-T07 (concluída).
 - [ ] FC2-T08 — Reagendar não é sobrescrito pelo tique do agendador no instante do vencimento (UPDATE condicionado ao estado; 409 se nada for afetado). Grav.: média. Arquivos: `api/v1/publicacoes.py`, `scheduler/dispatch.py`, `scheduler/calendar_sync/sync.py`. Depende de: nada.
