@@ -42,6 +42,7 @@ def make_whisper_transcriber(
     models_dir: Path,
     model_name: str = DEFAULT_MODEL,
     model_factory: ModelFactory = _load_faster_whisper,
+    ffmpeg: str = "ffmpeg",
 ) -> Transcriber:
     lock = threading.Lock()
     cache: dict[str, Any] = {}
@@ -61,7 +62,7 @@ def make_whisper_transcriber(
     def transcribe(video: Path, language: str | None) -> TranscriptResult:
         # O decode_audio do faster-whisper quebra com IndexError sem trilha de áudio:
         # checa o cabeçalho antes do modelo e falha com a mensagem de "sem fala".
-        if video.is_file() and not le_cabecalho(video).tem_audio:
+        if video.is_file() and not le_cabecalho(video, ffmpeg).tem_audio:
             raise ValueError(SEM_FALA_MSG)
         model = load()
         segments, info = model.transcribe(str(video), language=language, word_timestamps=True)

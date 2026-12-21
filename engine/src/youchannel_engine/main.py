@@ -107,14 +107,16 @@ from youchannel_engine.scheduler.dispatch import (
 REDES_DOS_METADADOS = ["youtube", "instagram", "tiktok"]
 
 
-def _transcritor_da_configuracao(engine: Engine, models_dir: Path) -> Transcriber:
+def _transcritor_da_configuracao(
+    engine: Engine, models_dir: Path, ffmpeg: str = "ffmpeg"
+) -> Transcriber:
     """Lê o modelo escolhido nas Configurações a cada job; cada modelo é carregado uma vez."""
     carregados: dict[str, Transcriber] = {}
 
     def transcreve(video: Path, idioma: str | None) -> TranscriptResult:
         nome = settings_store.valor(engine, "transcription_model")
         if nome not in carregados:
-            carregados[nome] = make_whisper_transcriber(models_dir, nome)
+            carregados[nome] = make_whisper_transcriber(models_dir, nome, ffmpeg=ffmpeg)
         return carregados[nome](video, idioma)
 
     return transcreve
@@ -153,7 +155,7 @@ def handlers_do_pipeline(
         transcritor = transcritor_falso
         fabrica = LLMFalso
     else:
-        transcritor = _transcritor_da_configuracao(engine, models_dir)
+        transcritor = _transcritor_da_configuracao(engine, models_dir, settings.ffmpeg)
         fabrica = _cliente_do_llm(engine, segredos)
     metadados = criar_handler_metadados(engine, fabrica)
     analise_de_comentarios = criar_handler_analisar_comentarios(
