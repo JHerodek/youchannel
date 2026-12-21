@@ -31,7 +31,12 @@ Sem segredos neste arquivo. Valores desconhecidos ficam `[PREENCHER]`.
 - Release pública, não rascunho, com `.exe` e `latest.yml`.
 - Job de smoke no `release.yml`: baixa o instalador publicado, instala em silêncio (`/S`), abre o app, espera `GET http://127.0.0.1:<porta>/api/v1/health` responder 200 e fecha. Comando exato: `[PREENCHER]` (criado na Fase 1).
 - Atualização a partir da versão anterior: `[PREENCHER]` (como testar no runner).
-- Tempo de observação após publicar (issues, relatos de erro): `[PREENCHER]`, sugerido 24 h.
+- Tempo de observação após publicar (issues, relatos de erro, falhas do workflow): `[PREENCHER]`, sugerido 24 h. A EF não define a janela; o número entra por `/especificar mudanca` (requisito de produção `RP-*`).
+
+## Rollout (decisão de 2026-12-21)
+- **v1.0.0:** tudo de uma vez (primeira versão pública, sem base instalada a proteger).
+- **A partir da v1.0.1:** gradual pelo `stagingPercentage` do `latest.yml` do electron-updater. Etapas sugeridas: 10% → 50% → 100%, observando entre elas e só avançando com tudo verde. Como o `release.yml` grava e atualiza o `stagingPercentage` no asset da release: `[PREENCHER]` (vira tarefa `FP` do ciclo da v1.0.1).
+- Reverter numa etapa gradual: voltar a release para rascunho (`gh release edit vX.Y.Z --draft=true`), como no plano de volta.
 
 ## Plano de volta
 1. `gh release edit vX.Y.Z --draft=true` (o auto-update para de oferecer a versão).

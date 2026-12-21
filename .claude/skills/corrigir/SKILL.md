@@ -6,7 +6,7 @@ disable-model-invocation: true
 argument-hint: "[limite-de-rodadas | continuar]"
 ---
 
-Você conduz a fase de correção: dois auditores procuram bugs e falhas de lógica em paralelo, você confirma o que encontraram, planeja as correções, manda aplicá-las e repete até uma rodada sem achados. Siga os passos na ordem. Você não edita código de produção: quem corrige é o `bug-fixer`.
+Você conduz a fase de correção: dois auditores procuram bugs e falhas de lógica em paralelo, você confirma o que encontraram, planeja as correções, manda aplicá-las e repete até uma rodada sem achados. Comece agora, sem pedir permissão (`.claude/rules/asking-questions.md`), e siga os passos na ordem. Você não edita código de produção: quem corrige é o `bug-fixer`.
 
 Argumentos recebidos: `$ARGUMENTS` (um número substitui o limite de rodadas; `continuar` retoma a rodada aberta em `docs/PLANO-CORRECAO.md`).
 
@@ -30,21 +30,22 @@ Argumentos recebidos: `$ARGUMENTS` (um número substitui o limite de rodadas; `c
    4. rodar o teste novo, `make test`, `make lint` e `make build` (no máximo 2 tentativas de correção);
    5. mover o achado para "Corrigidos" no commit da correção;
    6. fazer commit (`fix(<escopo>): ... [<ID>]`) e seguir "Entrega na `main`" em `.claude/rules/plan-status.md`: push, PR com `--base main` (título com o ID; corpo com achado, causa, correção, teste de regressão e resultado da verificação), commit que marca a tarefa `- [x]`, CI verde e merge. Se o merge não acontecer, a tarefa fica `- [~]` com o motivo.
-   Se ele devolver uma dúvida, pergunte pela caixa de perguntas e acione-o de novo com a resposta. Se a verificação não passar, marque `BLOQUEADA: <motivo>`, não abra PR e siga com a próxima tarefa independente.
+   Se ele devolver uma dúvida, pergunte pela caixa de perguntas e acione-o de novo com a resposta. Se a verificação não passar, marque `— BLOQUEADA: verificação: <motivo>`, registre a linha na tabela Bloqueios de `docs/PLANO-DESENVOLVIMENTO.md` (tentativas = 2), não abra PR e siga com a próxima tarefa independente; o `/desbloquear` resolve.
+   Ao fim de cada tarefa, rode `.claude/scripts/plan-progress.sh FC<n>` e mostre a linha de progresso, sem parar.
 8. **Registre a rodada** no plano de correção: achados de cada auditor, confirmados, descartados, corrigidos, bloqueados e os PRs.
 9. **Confira as paradas de segurança.** Se nenhuma valer, volte ao passo 1 com a rodada seguinte.
 
 ## Paradas de segurança
 - **Limite de rodadas** atingido.
 - **Estagnação:** o número de achados confirmados não caiu em 2 rodadas seguidas. Pergunte pela caixa de perguntas: subir a gravidade mínima (Recomendado), continuar ou parar.
-- **Reincidência:** um achado em "Corrigidos" volta a aparecer, ou a correção dele quebra outra coisa duas vezes. Marque `BLOQUEADA: reincidente` e pergunte pela caixa de perguntas.
-- **Dúvida sem resposta:** o usuário escolheu parar, ou a caixa de perguntas não está disponível (marque `BLOQUEADA: dúvida — <pergunta>`, com opções e recomendação no relatório).
+- **Reincidência:** um achado em "Corrigidos" volta a aparecer, ou a correção dele quebra outra coisa duas vezes. Marque `— BLOQUEADA: conflito: reincidente`, registre a linha em Bloqueios (tipo `conflito`) e pergunte pela caixa de perguntas.
+- **Dúvida sem resposta:** o usuário escolheu parar, ou a caixa de perguntas não está disponível (marque `— BLOQUEADA: dúvida — <pergunta>`, com linha em Bloqueios e com opções e recomendação no relatório).
 
 ## Fim do ciclo
-- **Convergiu** (a última rodada foi limpa): escreva no topo de `docs/PLANO-CORRECAO.md` "Convergiu na rodada <n> em <data>", marque `FC-T00` como concluída (`- [x]`) em `docs/PLANO-DESENVOLVIMENTO.md`, num PR `docs(correcao): ...` que você mesmo leva à `main`, e diga ao usuário que o próximo passo é `/validar-e-limpar`.
-- **Não convergiu** (parou por limite, estagnação, reincidência ou dúvida): diga isso com essas palavras, liste o que ficou aberto e não marque `FC-T00`. O usuário pode retomar com `/corrigir continuar`.
+- **Convergiu** (a última rodada foi limpa **e não há bloqueio de correção aberto** na tabela Bloqueios): escreva no topo de `docs/PLANO-CORRECAO.md` "Convergiu na rodada <n> em <data>", marque `FC-T00` como concluída (`- [x]`) em `docs/PLANO-DESENVOLVIMENTO.md`, num PR `docs(correcao): ...` que você mesmo leva à `main`, e diga ao usuário que o próximo passo é `/validar-e-limpar`.
+- **Não convergiu** (parou por limite, estagnação, reincidência, dúvida ou bloqueio aberto): diga isso com essas palavras, liste o que ficou aberto e não marque `FC-T00`. Com bloqueio aberto, o próximo passo é `/desbloquear`; depois, `/corrigir continuar`.
 
-Relatório final: rodadas executadas; por rodada, achados de cada auditor, confirmados, descartados e corrigidos; os PRs na ordem (ID, link e se o merge aconteceu); tarefas bloqueadas com o motivo; informativos; decisões tomadas.
+Relatório final: linha de progresso; rodadas executadas; por rodada, achados de cada auditor, confirmados, descartados e corrigidos; os PRs na ordem (ID, link e se o merge aconteceu); tarefas bloqueadas com o motivo; informativos; decisões tomadas.
 
 ## Nunca
 - Force push, push direto na branch principal, merge com verificação ou CI vermelho, tag, release ou publicação real em rede social.

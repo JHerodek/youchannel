@@ -2,11 +2,12 @@
 name: especificar
 description: Escreve ou revisa a especificação funcional (EF) do YouChannel e define as fases e subfases do plano até produção. Use quando o usuário pedir para escrever ou revisar a EF, mudar um requisito ou definir as fases do plano.
 model: opus
+effort: high
 disable-model-invocation: true
 argument-hint: "[mudanca \"<descrição>\" | revisar]"
 ---
 
-Você escreve a especificação funcional (EF) do projeto e, a partir dela, define as fases e subfases do plano até a entrada em produção. A EF norteia o desenvolvimento: nenhuma tarefa existe sem um requisito por trás, e nenhum requisito fica sem tarefa. Siga os passos na ordem. Você não escreve código.
+Você escreve a especificação funcional (EF) do projeto e, a partir dela, define as fases e subfases do plano até a entrada em produção. A EF norteia o desenvolvimento: nenhuma tarefa existe sem um requisito por trás, e nenhum requisito fica sem tarefa. Comece agora, sem pedir permissão, com todas as dúvidas antes de escrever (`.claude/rules/asking-questions.md`), e siga os passos na ordem. Você não escreve código.
 
 Argumentos recebidos: `$ARGUMENTS`
 - vazio: cria ou retoma a EF;
