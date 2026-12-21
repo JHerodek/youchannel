@@ -3,6 +3,7 @@
 
 export const ENGINE_START_TIMEOUT_MS = 15_000
 export const HEALTH_POLL_INTERVAL_MS = 250
+export const MAX_ENGINE_RESTARTS = 3
 
 export interface EngineProcess {
   kill: () => void
@@ -22,6 +23,8 @@ export interface EngineHandle {
   port: number
   token: string
   stop: () => void
+  /** Avisa quando o processo encerra (queda depois de pronto). */
+  onExit: (listener: (code: number | null) => void) => void
 }
 
 export class EngineStartError extends Error {
@@ -50,12 +53,69 @@ export async function startEngine(
       throw new EngineStartError(`engine exited before becoming healthy (code ${exit.code})`)
     }
     if (await deps.checkHealth(port, token)) {
-      return { port, token, stop: () => proc.kill() }
+      return { port, token, stop: () => proc.kill(), onExit: (listener) => proc.onExit(listener) }
     }
     if (deps.now() >= deadline) {
       proc.kill()
       throw new EngineStartError(`engine did not respond within ${timeoutMs} ms`)
     }
     await deps.sleep(HEALTH_POLL_INTERVAL_MS)
+  }
+}
+
+export interface SupervisorHooks {
+  onReady: (handle: EngineHandle) => void | Promise<void>
+  onRestarting: (attempt: number) => void
+  onFailed: (reason: string) => void
+}
+
+export interface EngineSupervisor {
+  stop: () => void
+}
+
+// Sobe o motor e, se ele cair depois de pronto, reinicia até `maxRestarts` vezes; depois disso
+// avisa `onFailed`. Falha na primeira subida é lançada (EngineStartError), como em `startEngine`.
+export async function superviseEngine(
+  deps: EngineDeps,
+  hooks: SupervisorHooks,
+  maxRestarts: number = MAX_ENGINE_RESTARTS,
+): Promise<EngineSupervisor> {
+  let stopped = false
+  let restarts = 0
+  let current: EngineHandle | undefined
+
+  const watch = (handle: EngineHandle): void => {
+    handle.onExit((code) => {
+      if (stopped) return
+      if (restarts >= maxRestarts) {
+        hooks.onFailed(`engine exited unexpectedly (code ${code}); restart limit reached`)
+        return
+      }
+      restarts += 1
+      hooks.onRestarting(restarts)
+      void restart()
+    })
+  }
+
+  const restart = async (): Promise<void> => {
+    try {
+      current = await startEngine(deps)
+    } catch (error) {
+      if (!stopped) hooks.onFailed(String(error))
+      return
+    }
+    watch(current)
+    await hooks.onReady(current)
+  }
+
+  current = await startEngine(deps)
+  watch(current)
+  await hooks.onReady(current)
+
+  return {
+    stop: () => {
+      stopped = true
+      current?.stop()
+    },
   }
 }
