@@ -11,6 +11,7 @@ import pytest
 from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
+from youchannel_engine import settings_store
 from youchannel_engine.db.models import (
     Account,
     Base,
@@ -33,6 +34,7 @@ from youchannel_engine.publishers.base import (
     Retomada,
 )
 from youchannel_engine.publishers.youtube import PublisherRejectedError
+from youchannel_engine.scheduler import dispatch
 from youchannel_engine.scheduler.dispatch import (
     AGENDADO,
     AGUARDANDO_QUOTA,
@@ -838,3 +840,52 @@ def test_r5_b5_handler_com_conta_requer_acao_nao_publica_e_vai_a_requer_acao(
 
     assert adaptador.chamadas == []
     assert _estado(banco, pid)[0] == "requer_acao"
+
+
+@pytest.mark.parametrize(
+    ("rede", "estado", "estado_apos_mudanca"),
+    [
+        ("tiktok", ENFILEIRADA, AGENDADO),
+        ("tiktok", AGUARDANDO_QUOTA, AGENDADO),
+        ("tiktok", ENFILEIRADA, ENFILEIRADA),
+        ("youtube", ENFILEIRADA, AGENDADO),
+    ],
+)
+def test_r6_2_reagendar_durante_o_handler_nao_envia_no_horario_antigo(
+    banco: Engine,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    rede: str,
+    estado: str,
+    estado_apos_mudanca: str,
+) -> None:
+    """R6-2: horário mudado entre a checagem e a transição para `publicando` não envia."""
+    settings_store.gravar(banco, {"youtube_visibility": "public"})
+    pid = _publicacao(
+        banco,
+        tmp_path,
+        rede=rede,
+        agendada=datetime.now(UTC) - timedelta(minutes=1),
+        estado=estado,
+    )
+    novo_horario = datetime.now(UTC) + timedelta(days=3)
+
+    def reagenda_no_meio(engine: Engine, item_id: int) -> bool:
+        with Session(engine) as session:
+            session.execute(
+                update(Publication)
+                .where(Publication.id == pid)
+                .values(state=estado_apos_mudanca, scheduled_for=novo_horario)
+            )
+            session.commit()
+        return False
+
+    monkeypatch.setattr(dispatch, "_edicao_pendente", reagenda_no_meio)
+    adaptador = PublisherFalso()
+
+    criar_handler_publicacao(banco, {rede: adaptador}, lambda _c: "tok")(_ctx(banco, pid))
+
+    assert adaptador.chamadas == []
+    assert _estado(banco, pid)[0] == AGENDADO
+    with Session(banco) as session:
+        assert session.scalars(select(PublicationAttempt)).all() == []

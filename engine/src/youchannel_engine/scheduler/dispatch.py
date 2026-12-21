@@ -22,7 +22,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
-from sqlalchemy import Engine, select, update
+from sqlalchemy import Engine, or_, select, update
 from sqlalchemy.orm import Session
 
 from youchannel_engine import settings_store
@@ -349,6 +349,44 @@ def _marca(engine: Engine, publicacao_id: int, de: tuple[str, ...], para: str) -
     return int(cast(Any, resultado).rowcount)
 
 
+def _inicia_envio(engine: Engine, publicacao_id: int) -> bool:
+    """Marca `publicando` só se o horário ainda vale, no mesmo UPDATE condicional (R6-2).
+
+    Um reagendamento pode cair entre as checagens do handler e esta transição. Com o horário
+    novo no futuro (além da janela nativa), não envia: a publicação volta a `agendado` e o
+    despacho a enfileira na hora certa, sem gastar tentativa.
+    """
+    with Session(engine) as session:
+        rede = session.scalar(select(Publication.network).where(Publication.id == publicacao_id))
+        if rede is None:
+            return False
+        limite = datetime.now(UTC)
+        if _agendamento_nativo(engine, rede):
+            limite += JANELA_AGENDAMENTO_NATIVO
+        resultado = session.execute(
+            update(Publication)
+            .where(
+                Publication.id == publicacao_id,
+                Publication.state.in_(_ESTADOS_PUBLICAVEIS),
+                or_(Publication.scheduled_for.is_(None), Publication.scheduled_for <= limite),
+            )
+            .values(state=PUBLICANDO)
+        )
+        iniciou = int(cast(Any, resultado).rowcount) == 1
+        if not iniciou:
+            session.execute(
+                update(Publication)
+                .where(
+                    Publication.id == publicacao_id,
+                    Publication.state.in_((ENFILEIRADA, AGUARDANDO_QUOTA)),
+                    Publication.scheduled_for > limite,
+                )
+                .values(state=AGENDADO)
+            )
+        session.commit()
+    return iniciou
+
+
 def _registra_tentativa(
     engine: Engine,
     publicacao_id: int,
@@ -439,10 +477,10 @@ def criar_handler_publicacao(
             raise QuotaExceededError(
                 "edição do vídeo em andamento", retry_at=datetime.now(UTC) + ESPERA_DA_EDICAO
             )
-        if _marca(engine, publicacao_id, _ESTADOS_PUBLICAVEIS, PUBLICANDO) == 0 and not (
+        if not _inicia_envio(engine, publicacao_id) and not (
             _retomavel_apos_queda(engine, publicacao_id, ctx)
         ):
-            return  # já publicada, em andamento ou atrasada: nada a fazer (RN-11)
+            return  # já publicada, em andamento, atrasada ou reagendada: nada a fazer (RN-11)
         with Session(engine) as session:
             publicacao = session.get(Publication, publicacao_id)
             if publicacao is None:
