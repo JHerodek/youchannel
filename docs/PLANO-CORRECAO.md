@@ -30,6 +30,27 @@ Medida em `origin/main` (45fe388) em 2026-12-21.
 ## Informativos
 - `miniaturas.spec.ts > rf20_escolhe_capa`: falha intermitente no CI (ver acima).
 
+## Rodada 3
+
+Auditoria R3 sobre `origin/main`. Os achados R3-A2 a R3-A5 são registrados pelas respectivas tarefas (FC3-T02 em diante); esta seção traz R3-A1, as decisões e as tarefas já conhecidas.
+
+Decisões tomadas (2026-12-21):
+- R3-D1: publicação no YouTube nativo (`public`) quando o computador ficou desligado além do horário. Aplicar a RN-07 também ao nativo (Recomendado, escolha do usuário): o envio antecipado não aconteceu, então o atraso maior que 2 h exige decisão.
+- R3-D2: vídeo sem fala (só música ou B-roll) falha na transcrição (FC1-T20, FC2-T09) e o item fica `importado`. Manter e registrar a decisão (Recomendado, escolha do usuário); a EF não exige fala.
+
+### Tabela de achados
+
+| ID | Auditor | Local | Gravidade | Status |
+|---|---|---|---|---|
+| R3-A1 | lógica | dispatch.py (`publicar` aceita `agendado` sem conferir o horário; "Repetir" antecipa) | alta | corrigido — FC3-T01 |
+
+### Tarefas
+
+- [x] FC3-T01 — O handler `publicar` não envia publicação `agendado` cujo horário ainda não chegou (job antigo reenfileirado por "Repetir" após reagendar). Grav.: alta. Arquivos: `engine/src/youchannel_engine/scheduler/dispatch.py`. Depende de: FC2-T03. — concluída (PR #<n>, merge em <data>)
+
+### Corrigidos (R3)
+- R3-A1 (alta): o handler `publicar` aceitava `agendado` como origem sem conferir `scheduled_for`; reagendar uma publicação `falhou` para 7 dias e usar "Repetir" no job antigo enviava na hora. Agora, antes de marcar `publicando`, o handler (`_antes_do_horario`) ignora o job se a publicação segue `agendado` com horário futuro (ou, na rede nativa, além da janela de 24 h); o despacho normal marca `enfileirada` antes do job rodar, e `falhou`/`enfileirada`/`aguardando_quota` não mudam. A publicação continua `agendado` e é enfileirada no horário. Regressão: `test_fc3_t01_repetir_job_antigo_nao_publica_antes_do_horario`. FC3-T01.
+
 ## Rodadas
 - Linha de base (LB-1): PR #100 (correção de teste; a branch usou o rótulo `FC1-T01`, que colide com a tarefa real) — ver acima.
 
