@@ -152,10 +152,12 @@ Decisões da caixa (2026-12-21):
 
 | ID | Auditor | Local | Gravidade | Status |
 |---|---|---|---|---|
-| R2-B1 = R2-A2 | execução + lógica | dispatch.py (token ausente esgotado) | alta | confirmado — FC2-T01 |
+| R2-B1 = R2-A2 | execução + lógica | dispatch.py (token ausente esgotado) | alta | corrigido — FC2-T01 |
 | R2-A1 | lógica | review.py `descarta` (publicações de item descartado) | alta | confirmado — FC2-T02 |
+| R2-B1 = R2-A2 | execução + lógica | dispatch.py (token ausente esgotado) | alta | confirmado — FC2-T01 |
+| R2-A1 | lógica | review.py `descarta` (publicações de item descartado) | alta | corrigido — FC2-T02 |
 | R2-A3 | lógica | publicações `falhou` sem reagendar, cancelar ou repetir | média | confirmado — FC2-T03 |
-| R2-A4 | lógica | publicacoes.py `cancelar` não dispara limpeza | média | confirmado — FC2-T04 |
+| R2-A4 | lógica | publicacoes.py `cancelar` não dispara limpeza | média | corrigido — FC2-T04 |
 | R2-A5 | lógica | ReviewPage sem sugestão de pico (RF-11) | média | confirmado — FC2-T05 |
 | R2-A6 | lógica | etapas.py troca com publicação ativa | média | confirmado — FC2-T06 |
 | R2-A7 | lógica | contador de metadados do renderer ≠ motor (hashtags) | média | confirmado — FC2-T07 |
@@ -166,10 +168,12 @@ Decisões da caixa (2026-12-21):
 
 ### Tarefas
 
-- [ ] FC2-T01 — Token ausente em todas as tentativas: a publicação vai a `falhou` com aviso (RF-16), e não fica `enfileirada` sem job. Grav.: alta. Arquivos: `engine/src/youchannel_engine/scheduler/dispatch.py`. Teste: ajustar `test_rn06_sem_token_a_publicacao_volta_a_enfileirada_mesmo_na_ultima_tentativa` ao contrato correto. Depende de: nada.
+- [x] FC2-T01 — Token ausente em todas as tentativas: a publicação vai a `falhou` com aviso (RF-16), e não fica `enfileirada` sem job. Grav.: alta. Arquivos: `engine/src/youchannel_engine/scheduler/dispatch.py`. Teste: ajustar `test_rn06_sem_token_a_publicacao_volta_a_enfileirada_mesmo_na_ultima_tentativa` ao contrato correto. Depende de: nada. — concluída (PR #134, merge em 2026-12-21)
 - [ ] FC2-T02 — Descartar um item na Revisão cancela as publicações dele que ainda não saíram; 409 se houver envio em andamento (RN-03, RF-05). Grav.: alta. Arquivos: `engine/src/youchannel_engine/review.py`, `api/v1/revisao.py`. Depende de: nada.
+- [ ] FC2-T01 — Token ausente em todas as tentativas: a publicação vai a `falhou` com aviso (RF-16), e não fica `enfileirada` sem job. Grav.: alta. Arquivos: `engine/src/youchannel_engine/scheduler/dispatch.py`. Teste: ajustar `test_rn06_sem_token_a_publicacao_volta_a_enfileirada_mesmo_na_ultima_tentativa` ao contrato correto. Depende de: nada.
+- [x] FC2-T02 — Descartar um item na Revisão cancela as publicações dele que ainda não saíram; 409 se houver envio em andamento (RN-03, RF-05). Grav.: alta. Arquivos: `engine/src/youchannel_engine/review.py`, `api/v1/revisao.py`. Depende de: nada. — concluída (PR #133, merge em 2026-12-21)
 - [ ] FC2-T03 — Publicação `falhou` pode ser reagendada, cancelada e repetida pela Fila (o job volta a `enfileirada`). Grav.: média. Arquivos: `api/v1/publicacoes.py`, `dispatch.py`, `app/src/renderer/src/features/calendar/calendarioLogica.ts`, `features/queue/filaLogica.ts`. Depende de: FC2-T01.
-- [ ] FC2-T04 — Cancelar a última publicação pendente de um item dispara `limpar_se_concluido` (RF-21, RN-05). Grav.: média. Arquivos: `api/v1/publicacoes.py`. Depende de: nada.
+- [x] FC2-T04 — Cancelar a última publicação pendente de um item dispara `limpar_se_concluido` (RF-21, RN-05). Grav.: média. Arquivos: `api/v1/publicacoes.py`. Depende de: nada. — concluída (PR #132, merge em 2026-12-21)
 - [ ] FC2-T05 — Revisão sugere o próximo pico da primeira rede da regra no horário inicial, via IPC para `/peaks/{rede}/proximo` (RF-11). Grav.: média. Arquivos: `app/src/renderer/src/features/review/ReviewPage.tsx`, `app/src/main/`, `app/src/shared/ipc.ts`. Depende de: nada.
 - [x] FC2-T06 — `PUT /etapas` responde 409 se o item tem publicação `enfileirada` ou `publicando` (RF-22, RN-11). Grav.: média. Arquivos: `engine/src/youchannel_engine/api/v1/etapas.py`. Depende de: FC1-T18 (concluída). — concluída (PR #136, merge em 2026-12-21)
 - [ ] FC2-T07 — Contador de metadados do renderer mede descrição + hashtags e mostra o motivo do 422 (RN-04). Grav.: média. Arquivos: `api/v1/revisao.py` (`LimitesOut.hashtags_max`), `app/src/renderer/src/features/review/revisaoLogica.ts`, `ReviewPage.tsx`. Depende de: FC1-T07 (concluída).
@@ -178,9 +182,16 @@ Decisões da caixa (2026-12-21):
 - [ ] FC2-T10 — Token por conta: cada publicação usa o token da sua conta (motor por `account_id`; cofre do app por conta). Grav.: alta. Arquivos: `engine/src/youchannel_engine/api/v1/accounts.py`, `core/segredos.py`, `scheduler/dispatch.py`, `app/src/main/conta/`. Depende de: FC1-T01 (concluída). Decisão: token por conta (Recomendado, escolha do usuário).
 - [ ] FC2-T11 — Visibilidade do YouTube configurável nas Configurações, a mesma no agendamento e no envio imediato. Grav.: alta. Arquivos: `engine/src/youchannel_engine/publishers/youtube.py`, `scheduler/dispatch.py`, `api/v1/settings.py`, `settings_store.py`. Depende de: FC1-T06 (concluída). Decisão: configurável, a mesma nos dois caminhos (Recomendado, escolha do usuário).
 
+### Corrigidos (R2)
+- R2-A4 (média): `POST /publications/{id}/cancelar` agora chama `limpar_se_concluido` depois do cancelamento (falha na limpeza só é registrada em log); cancelar a última publicação pendente apaga os derivados e conclui o item (RF-21, RN-05). Regressão: `test_fc2_t04_cancelar_a_ultima_pendente_limpa_e_conclui_o_item`. FC2-T04.
+
 ### Informativos (R2)
 - Se o app fecha durante um reinício do motor, o processo novo depende do EOF do stdin para encerrar.
 - `entregarTokensAgora` não entrega nada se já houver um ciclo em curso; atraso máximo de cerca de 20 s.
+
+### Corrigidos (R2)
+- R2-B1 = R2-A2 (alta): o handler `publicar` agora trata o token ausente como o upload temporário: na última tentativa (`ctx.attempts + 1 > MAX_RETRIES`) a publicação vai a `falhou` (aviso RF-16 pela transição), e só antes disso volta a `enfileirada`; antes ficava `enfileirada` sem job vivo. Regressão: `test_fc2_t01_sem_token_na_ultima_tentativa_a_publicacao_falha` (o `test_rn06_*` antigo foi ajustado para "fora da última tentativa"). FC2-T01.
+- R2-A1 (alta): descartar um item na Revisão agora cancela as publicações dele que ainda não saíram (agendado, enfileirada, aguardando_quota, atrasado, falhou) e os jobs `publicar` pendentes, pelo mesmo `cancela_jobs_pendentes` do reagendamento; com publicação `publicando` ou job em execução responde 409 e não muda nada. O estado `requer_acao` citado na tarefa não existe na máquina de estados de publicação. Regressão: `test_fc2_t02_descartar_cancela_publicacoes_nao_enviadas` e `test_fc2_t02_descartar_com_envio_em_andamento_responde_409`. FC2-T02.
 
 ## Rodadas
 - R1: em andamento (registro em `docs/FC1-registro-r1`).
