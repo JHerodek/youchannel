@@ -157,7 +157,7 @@ Decisões da caixa (2026-12-21):
 | R2-A6 | lógica | etapas.py troca com publicação ativa | média | confirmado — FC2-T06 |
 | R2-A7 | lógica | contador de metadados do renderer ≠ motor (hashtags) | média | confirmado — FC2-T07 |
 | R2-B3 | execução | reagendar × tique do agendador (publica no horário antigo) | média | reproduzido — FC2-T08 |
-| R2-B4 | execução | vídeo sem áudio falha com IndexError | média | reproduzido — FC2-T09 |
+| R2-B4 | execução | vídeo sem áudio falha com IndexError | média | corrigido — FC2-T09 |
 | R2-B2 | execução | token por rede, não por conta | alta | decidido (token por conta) — FC2-T10 |
 | R2-A8 | lógica | visibilidade do YouTube | alta | decidido (configurável) — FC2-T11 |
 
@@ -178,6 +178,10 @@ Decisões da caixa (2026-12-21):
 ### Informativos (R2)
 - Se o app fecha durante um reinício do motor, o processo novo depende do EOF do stdin para encerrar.
 - `entregarTokensAgora` não entrega nada se já houver um ciclo em curso; atraso máximo de cerca de 20 s.
+
+### Corrigidos (R2)
+- R2-B1 = R2-A2 (alta): o handler `publicar` agora trata o token ausente como o upload temporário: na última tentativa (`ctx.attempts + 1 > MAX_RETRIES`) a publicação vai a `falhou` (aviso RF-16 pela transição), e só antes disso volta a `enfileirada`; antes ficava `enfileirada` sem job vivo. Regressão: `test_fc2_t01_sem_token_na_ultima_tentativa_a_publicacao_falha` (o `test_rn06_*` antigo foi ajustado para "fora da última tentativa"). FC2-T01.
+- R2-B4 (média): o transcritor Whisper agora lê o cabeçalho do vídeo antes de carregar o modelo e, sem trilha de áudio, levanta a mesma mensagem "vídeo sem fala detectável" do FC1-T20 (antes o `decode_audio` do faster-whisper quebrava com `IndexError`). Regressão: `test_fc2_t09_video_sem_trilha_de_audio_falha_com_mensagem_de_sem_fala`. FC2-T09.
 
 ## Rodadas
 - R1: em andamento (registro em `docs/FC1-registro-r1`).
