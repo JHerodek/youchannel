@@ -241,3 +241,40 @@ def test_rf20_capa_fora_do_formato_nao_chega_a_rede(tmp_path: Path) -> None:
     with pytest.raises(PublisherRejectedError):
         YouTubePublisher(transporte).definir_capa(TOKEN, VIDEO_ID, imagem)
     assert transporte.pedidos == []
+
+
+@pytest.mark.parametrize("antiga", [_progresso(0), _progresso(BLOCO), (404, {}, b"")])
+def test_r7_1_sessao_antiga_sem_video_cria_outra(tmp_path: Path, antiga: Resposta) -> None:
+    nova = "https://upload.example/sessao-2"
+    transporte = TransporteGravado([antiga, _sessao(nova), _progresso(0), _final()])
+    arquivo = tmp_path / "video.mp4"
+    arquivo.write_bytes(b"x" * TAMANHO)
+
+    YouTubePublisher(transporte).upload(
+        TOKEN,
+        PedidoPublicacao("t", "d"),
+        arquivo,
+        Retomada(sessao_anterior="https://upload.example/sessao-1"),
+    )
+
+    assert [p[0] for p in transporte.pedidos] == ["PUT", "POST", "PUT", "PUT"]
+    assert transporte.pedidos[-1][1] == nova
+
+
+@pytest.mark.parametrize("antiga", [(503, {}, b""), _progresso(TAMANHO)])
+def test_r7_1_sessao_antiga_sem_resposta_clara_nao_cria_outra(
+    tmp_path: Path, antiga: Resposta
+) -> None:
+    transporte = TransporteGravado([antiga])
+    arquivo = tmp_path / "video.mp4"
+    arquivo.write_bytes(b"x" * TAMANHO)
+
+    with pytest.raises(TemporaryJobError):
+        YouTubePublisher(transporte).upload(
+            TOKEN,
+            PedidoPublicacao("t", "d"),
+            arquivo,
+            Retomada(sessao_anterior="https://upload.example/sessao-1"),
+        )
+
+    assert len(transporte.pedidos) == 1

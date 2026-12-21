@@ -58,6 +58,8 @@ class Retomada:
     ao_receber_video: Callable[[str], None] = field(default=_ignora)
     # A rede recusou o envio já guardado: o chamador apaga o ID para a próxima tentativa reenviar.
     ao_descartar_video: Callable[[], None] = field(default=_nada)
+    # Sessão deixada por um reagendamento: conferir se já virou vídeo antes de criar outra.
+    sessao_anterior: str | None = None
 
 
 class Publisher(Protocol):

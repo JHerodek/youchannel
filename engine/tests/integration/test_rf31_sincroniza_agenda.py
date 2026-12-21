@@ -649,6 +649,33 @@ def test_fc4_t04_mover_evento_descarta_a_sessao_de_upload_antiga(
         assert publicacao.upload_url is None
 
 
+def test_r7_1_mover_evento_preserva_o_conteiner_do_instagram(
+    app: FastAPI, google: AgendaFalsaDoGoogle
+) -> None:
+    publicacao_id = _publicacao(app, datetime(2026, 12, 20, 10, 0, tzinfo=UTC), "falhou")
+    with _sessao(app) as session:
+        publicacao = session.get(Publication, publicacao_id)
+        assert publicacao is not None
+        publicacao.upload_url = "100"
+        publicacao.network = "instagram"
+        session.commit()
+    _ciclo(app, google, datetime(2026, 12, 17, 11, 0, tzinfo=UTC))
+    evento = _evento_de_publicacao(google, publicacao_id)
+
+    google.editar_no_google(
+        evento["id"],
+        start=_horario("2026-12-21T18:00:00Z"),
+        end=_horario("2026-12-21T18:30:00Z"),
+    )
+    _ciclo(app, google, datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
+
+    with _sessao(app) as session:
+        publicacao = session.get(Publication, publicacao_id)
+        assert publicacao is not None
+        assert publicacao.scheduled_for == datetime(2026, 12, 21, 18, 0, tzinfo=UTC)
+        assert publicacao.upload_url == "100"
+
+
 def _definir_fuso(app: FastAPI, fuso: str) -> None:
     with _sessao(app) as session:
         session.merge(Setting(key="timezone", value=fuso))

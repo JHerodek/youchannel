@@ -284,9 +284,28 @@ class YouTubePublisher:
                 return self._envia(token, retomada.sessao, origem, tamanho)
             except SessaoExpiradaError:
                 pass  # nada foi criado na rede a partir dela: começa outra sessão
+        elif retomada.sessao_anterior is not None:
+            recurso = self._recurso_da_sessao(token, retomada.sessao_anterior, tamanho)
+            if recurso is not None:
+                return recurso
         sessao = self._inicia_sessao(token, pedido, publicar_em, tamanho)
         retomada.ao_criar_sessao(sessao)
         return self._envia(token, sessao, origem, tamanho)
+
+    def _recurso_da_sessao(self, token: str, sessao: str, tamanho: int) -> dict[str, Any] | None:
+        """O vídeo que uma sessão antiga já criou, ou None se ela não criou nenhum (R7-1).
+
+        Sem resposta da rede (falha temporária) o erro sobe: não se abre sessão no escuro.
+        """
+        try:
+            atual = self._progresso(token, sessao, tamanho)
+        except SessaoExpiradaError:
+            return None
+        if not isinstance(atual, int):
+            return atual
+        if atual >= tamanho:
+            raise TemporaryJobError("sessão de upload sem confirmação final do YouTube")
+        return None  # envio incompleto: a sessão é abandonada
 
     def _inicia_sessao(
         self,

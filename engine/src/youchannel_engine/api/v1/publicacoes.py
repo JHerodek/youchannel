@@ -26,6 +26,7 @@ from youchannel_engine.scheduler.dispatch import (
     KIND_PUBLICAR,
     JobEmExecucaoError,
     cancela_jobs_pendentes,
+    valores_da_sessao_ao_reagendar,
 )
 
 _log = logging.getLogger(__name__)
@@ -173,15 +174,14 @@ def _reagenda(session: Session, publicacao: Publication, horario: datetime) -> P
             status_code=409, detail="publicação com envio em andamento; tente de novo em instantes"
         ) from None
     # UPDATE condicionado ao estado lido: se o tique mudou a publicação no meio, não sobrescreve.
-    # A sessão de upload retomável do YouTube leva o `publishAt` antigo: o novo horário exige outra.
     resultado = session.execute(
         update(Publication)
         .where(Publication.id == publicacao.id, Publication.state == publicacao.state)
         .values(
             scheduled_for=horario.astimezone(UTC),
             state=AGENDADO,
-            upload_url=None,
             updated_at=datetime.now(UTC),
+            **valores_da_sessao_ao_reagendar(publicacao.network),
         )
     )
     if int(cast(Any, resultado).rowcount) == 0:

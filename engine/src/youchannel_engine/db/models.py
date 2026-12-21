@@ -162,6 +162,7 @@ class Publication(Base):
     external_id: Mapped[str | None] = mapped_column(String(255))
     url: Mapped[str | None] = mapped_column(Text)
     upload_url: Mapped[str | None] = mapped_column(Text)
+    previous_upload_url: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
 
