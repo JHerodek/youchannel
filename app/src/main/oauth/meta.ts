@@ -4,7 +4,7 @@
 // de curta duração; a troca por longa duração fica para F3-2.
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
-import type { Vault } from '../vault/vault'
+import type { VaultLike } from '../vault/vault'
 import {
   type CodigoDeRetorno,
   ErroDeRetorno,
@@ -28,7 +28,7 @@ export interface MetaOAuthDeps {
   appId: string
   /** URL pública do serviço de callback, sem barra final (ex.: https://…workers.dev). */
   callbackUrl: string
-  vault: Vault
+  vault: VaultLike
   openExternal: (url: string) => Promise<void> | void
   timeoutMs?: number
   pausaFinalMs?: number

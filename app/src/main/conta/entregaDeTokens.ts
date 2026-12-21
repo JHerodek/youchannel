@@ -1,5 +1,5 @@
 // Entrega dos tokens das redes ao motor (RN-08): o main lê o cofre, renova se preciso e empurra o
-// access token para a memória do motor, que publica em segundo plano. Nunca vai ao SQLite, a log
+// access token de cada conta para a memória do motor, que publica em segundo plano. Nunca vai ao SQLite, a log
 // ou a arquivo.
 import type { ContaDaRede } from '../../shared/ipc'
 
@@ -8,7 +8,8 @@ export const VALIDADE_DO_TOKEN_MS = 50_000
 export const INTERVALO_DA_ENTREGA_MS = 20_000
 
 export interface FonteDeToken {
-  getAccessToken(): Promise<string>
+  /** Token da conta indicada (não o da rede): cada conta tem o seu (FC2-T10). */
+  getAccessToken(conta: ContaDaRede): Promise<string>
 }
 
 export interface MotorDaEntrega {
@@ -43,7 +44,7 @@ export class EntregadorDeTokens {
         const fonte = this.opcoes.fontes[conta.network]
         if (!fonte || conta.state !== 'conectada') continue
         try {
-          const token = await fonte.getAccessToken()
+          const token = await fonte.getAccessToken(conta)
           const expiraEm = new Date(agora + VALIDADE_DO_TOKEN_MS).toISOString()
           await motor.definirTokenDaConta(conta.id, token, expiraEm)
           entregues += 1

@@ -80,7 +80,7 @@ def _handler(engine: Engine, coletor: ColetorFalso) -> Handler:
     return criar_handler_coletar_comentarios(
         engine,
         coletor,
-        token_de=lambda rede: TOKEN,
+        token_de=lambda conta: TOKEN,
         canal_de=lambda: "UC-canal-de-teste",
         agora=lambda: AGORA,
     )

@@ -38,6 +38,7 @@ import { ContaInstagram } from './conta/contaInstagram'
 import { ContaTikTok } from './conta/contaTikTok'
 import { ContaAgenda } from './conta/contaAgenda'
 import { EntregadorDeTokens } from './conta/entregaDeTokens'
+import { TokensPorConta } from './conta/tokensPorConta'
 import { SincronizadorDaAgenda } from './conta/sincronizacaoAgenda'
 import {
   ativoModoDeTesteOAuth,
@@ -47,9 +48,9 @@ import {
   oauthTikTokFalso,
 } from './conta/fakes'
 import { entregarChaveSalva, salvarChaveLlm } from './configuracao/chaveLlm'
-import { MetaOAuth } from './oauth/meta'
-import { TikTokOAuth, type FetchLikeTikTok } from './oauth/tiktok'
-import { GoogleOAuth, type FetchLike } from './oauth/google'
+import { MetaOAuth, VAULT_KEY_META } from './oauth/meta'
+import { TikTokOAuth, VAULT_KEY_TIKTOK, type FetchLikeTikTok } from './oauth/tiktok'
+import { GoogleOAuth, VAULT_KEY_GOOGLE, type FetchLike } from './oauth/google'
 import { Vault } from './vault/vault'
 import { TEXTOS_MAIN } from './textos'
 import { mensagemDoAviso, type AvisoDePublicacao } from './notifications/avisos'
@@ -81,11 +82,66 @@ let contaAgendaServico: ContaAgenda | undefined
 let oauthAgendaServico: ReturnType<typeof oauthFalso> | GoogleOAuth | undefined
 let contaInstagramServico: ContaInstagram | undefined
 let contaTikTokServico: ContaTikTok | undefined
+let tokensPorContaServico: TokensPorConta | undefined
 
 /** Cofre do sistema (RN-08): criado depois que o app está pronto, ao primeiro uso. */
 function cofreDoApp(): Vault {
   cofre ??= new Vault(safeStorage, join(app.getPath('userData'), 'segredos.bin'))
   return cofre
+}
+
+/** Tokens por conta (FC2-T10): cada conta tem a sua sessão OAuth no cofre; no modo de teste, sem cofre. */
+function tokensPorConta(): TokensPorConta {
+  if (!tokensPorContaServico) {
+    const modoDeTeste = ativoModoDeTesteOAuth(process.env)
+    const clienteGoogle = process.env['YOUCHANNEL_GOOGLE_CLIENT_ID'] ?? ''
+    const callbackUrl = process.env['YOUCHANNEL_OAUTH_CALLBACK_URL'] ?? ''
+    tokensPorContaServico = new TokensPorConta({
+      cofre: () => (modoDeTeste ? undefined : cofreDoApp()),
+      redes: {
+        youtube: {
+          chaveDoCofre: VAULT_KEY_GOOGLE,
+          // O Google da agenda lê a mesma chave da rede: ela fica após adotar.
+          manterChaveDaRede: true,
+          criar: (vault) =>
+            modoDeTeste || !vault
+              ? oauthFalso()
+              : new GoogleOAuth({
+                  clientId: clienteGoogle,
+                  vault,
+                  openExternal: (url) => shell.openExternal(url),
+                  fetch: globalThis.fetch as unknown as FetchLike,
+                }),
+        },
+        instagram: {
+          chaveDoCofre: VAULT_KEY_META,
+          criar: (vault) =>
+            modoDeTeste || !vault
+              ? oauthFalso()
+              : new MetaOAuth({
+                  appId: process.env['YOUCHANNEL_META_APP_ID'] ?? '',
+                  callbackUrl,
+                  vault,
+                  openExternal: (url) => shell.openExternal(url),
+                }),
+        },
+        tiktok: {
+          chaveDoCofre: VAULT_KEY_TIKTOK,
+          criar: (vault) =>
+            modoDeTeste || !vault
+              ? oauthTikTokFalso()
+              : new TikTokOAuth({
+                  clientKey: process.env['YOUCHANNEL_TIKTOK_CLIENT_KEY'] ?? '',
+                  callbackUrl,
+                  vault,
+                  openExternal: (url) => shell.openExternal(url),
+                  fetch: globalThis.fetch as unknown as FetchLikeTikTok,
+                }),
+        },
+      },
+    })
+  }
+  return tokensPorContaServico
 }
 
 /** Conta YouTube: OAuth real pelo navegador, ou o modo de teste (e2e) sem rede. */
@@ -103,6 +159,7 @@ function contaYoutube(): ContaYoutube {
           }),
       fetch: modoDeTeste ? fetchCanalFalso : (globalThis.fetch as unknown as FetchLike),
       motor: motorPronto,
+      porConta: tokensPorConta(),
     })
   }
   return contaYoutubeServico
@@ -146,6 +203,7 @@ function contaInstagram(): ContaInstagram {
           }),
       fetch: modoDeTeste ? fetchPerfilMetaFalso : (globalThis.fetch as unknown as FetchLike),
       motor: motorPronto,
+      porConta: tokensPorConta(),
     })
   }
   return contaInstagramServico
@@ -164,7 +222,7 @@ function contaTikTok(): ContaTikTok {
           openExternal: (url) => shell.openExternal(url),
           fetch: globalThis.fetch as unknown as FetchLikeTikTok,
         })
-    contaTikTokServico = new ContaTikTok({ oauth, motor: motorPronto })
+    contaTikTokServico = new ContaTikTok({ oauth, motor: motorPronto, porConta: tokensPorConta() })
   }
   return contaTikTokServico
 }
@@ -179,12 +237,13 @@ async function entregarTokensAgora<T>(resultado: T): Promise<T> {
 
 /** Tokens das redes para a publicação em segundo plano: no início, ao conectar e a cada renovação. */
 function iniciarEntregaDeTokens(logs: AppLog): void {
+  const porConta = tokensPorConta()
   entregador = new EntregadorDeTokens({
     motor: motorPronto,
     fontes: {
-      youtube: { getAccessToken: () => contaYoutube().getAccessToken() },
-      instagram: { getAccessToken: () => contaInstagram().getAccessToken() },
-      tiktok: { getAccessToken: () => contaTikTok().getAccessToken() },
+      youtube: porConta,
+      instagram: porConta,
+      tiktok: porConta,
     },
     registrar: (mensagem) => logs.escrever('erro', mensagem),
   })

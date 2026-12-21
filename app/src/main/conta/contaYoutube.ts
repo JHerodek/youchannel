@@ -2,6 +2,7 @@
 // O token fica no cofre do main; o motor recebe só a conta (RN-08).
 import type { ContaDaRede } from '../../shared/ipc'
 import type { FetchLike } from '../oauth/google'
+import type { TokensPorConta } from './tokensPorConta'
 
 export const URL_CANAL_YOUTUBE =
   'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true'
@@ -56,14 +57,23 @@ export async function buscarCanal(fetch: FetchLike, token: string): Promise<Cana
 
 export class ContaYoutube {
   constructor(
-    private readonly deps: { oauth: OAuthDaConta; fetch: FetchLike; motor: () => MotorDaConta },
+    private readonly deps: {
+      oauth: OAuthDaConta
+      fetch: FetchLike
+      motor: () => MotorDaConta
+      porConta?: TokensPorConta
+    },
   ) {}
 
   async conectar(): Promise<ContaDaRede> {
     await this.deps.oauth.connect()
     const token = await this.deps.oauth.getAccessToken()
     const canal = await buscarCanal(this.deps.fetch, token)
-    return this.deps.motor().conectarConta({ display_name: canal.titulo, external_id: canal.id })
+    const conta = await this.deps
+      .motor()
+      .conectarConta({ display_name: canal.titulo, external_id: canal.id })
+    this.deps.porConta?.adotar(conta)
+    return conta
   }
 
   /** Access token válido para o motor publicar (RN-08); renova se preciso. */
@@ -75,7 +85,11 @@ export class ContaYoutube {
     const motor = this.deps.motor()
     const conta = (await motor.listarContas()).find((c) => c.id === id)
     if (!conta) throw new Error('conta não encontrada')
-    if (conta.network === 'youtube') await this.deps.oauth.disconnect()
+    if (conta.network === 'youtube') {
+      await (this.deps.porConta
+        ? this.deps.porConta.desconectar(conta)
+        : this.deps.oauth.disconnect())
+    }
     await motor.desconectarConta(id)
   }
 }

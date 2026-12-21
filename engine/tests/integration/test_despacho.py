@@ -351,7 +351,7 @@ def test_rn06_erro_ao_obter_o_token_deixa_a_publicacao_falhou(
 ) -> None:
     pid = _publicacao(banco, tmp_path, estado=ENFILEIRADA)
 
-    def token_quebrado(rede: str) -> str:
+    def token_quebrado(conta: int) -> str:
         raise RuntimeError("cofre indisponível")
 
     with pytest.raises(RuntimeError):
@@ -390,7 +390,7 @@ def test_rn06_sem_token_a_publicacao_volta_a_enfileirada_fora_da_ultima_tentativ
     """Token ausente espera o reenvio enquanto o job ainda tem tentativas (FC1-T01)."""
     pid = _publicacao(banco, tmp_path, estado=ENFILEIRADA)
 
-    def sem_token(rede: str) -> str:
+    def sem_token(conta: int) -> str:
         raise TemporaryJobError("sem token")
 
     with pytest.raises(TemporaryJobError):
@@ -407,7 +407,7 @@ def test_fc2_t01_sem_token_na_ultima_tentativa_a_publicacao_falha(
     (RN-06, RF-16), e não fica `enfileirada` sem job vivo."""
     pid = _publicacao(banco, tmp_path, estado=ENFILEIRADA)
 
-    def sem_token(rede: str) -> str:
+    def sem_token(conta: int) -> str:
         raise TemporaryJobError("sem token")
 
     with pytest.raises(TemporaryJobError):

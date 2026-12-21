@@ -3,7 +3,7 @@
 // O refresh token rotaciona a cada renovação, então só uma renovação roda por vez (ver `renovacao`).
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
-import type { Vault } from '../vault/vault'
+import type { VaultLike } from '../vault/vault'
 import { ErroDeRetorno, esperarRetornoDoWorker, ouvir } from './callbackWorker'
 
 export const TIKTOK_AUTH_URL = 'https://www.tiktok.com/v2/auth/authorize/'
@@ -24,7 +24,7 @@ export interface TikTokOAuthDeps {
   clientKey: string
   /** URL pública do serviço de callback, sem barra final. */
   callbackUrl: string
-  vault: Vault
+  vault: VaultLike
   openExternal: (url: string) => Promise<void> | void
   fetch: FetchLikeTikTok
   timeoutMs?: number

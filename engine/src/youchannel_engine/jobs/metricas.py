@@ -49,7 +49,7 @@ def enfileira_coleta(fila: JobQueue, agora: datetime) -> int:
 def criar_handler_coletar_metricas(
     engine: Engine,
     coletor: ColetorDeMetricas,
-    token_de: Callable[[str], str],
+    token_de: Callable[[int], str],
     agora: Callable[[], datetime] = _agora_utc,
 ) -> Handler:
     def coletar(ctx: JobContext) -> None:
@@ -58,7 +58,7 @@ def criar_handler_coletar_metricas(
         inicio = fim - timedelta(days=JANELA_DIAS - 1)
         with Session(engine) as session:
             alvos = [
-                (publicacao.id, publicacao.external_id)
+                (publicacao.id, publicacao.external_id, publicacao.account_id)
                 for publicacao in session.scalars(
                     select(Publication).where(
                         Publication.network == REDE_DAS_METRICAS,
@@ -68,10 +68,12 @@ def criar_handler_coletar_metricas(
                 )
                 if publicacao.external_id is not None
             ]
-        token = token_de(REDE_DAS_METRICAS)
+        # Um token por conta (FC2-T10): cada vídeo é lido com o token da conta que o publicou.
+        tokens = {conta_id: token_de(conta_id) for _, _, conta_id in alvos}
         coletadas = 0
         recusadas = 0
-        for posicao, (publicacao_id, video_id) in enumerate(alvos, start=1):
+        for posicao, (publicacao_id, video_id, conta_id) in enumerate(alvos, start=1):
+            token = tokens[conta_id]
             try:
                 resultado = coletor.metricas(token, video_id, inicio, fim, coletado_em=momento)
             except (PublisherRejectedError, ValueError):

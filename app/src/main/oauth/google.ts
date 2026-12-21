@@ -3,7 +3,7 @@
 // token a cada chamada (`getAccessToken`) e o refresh_token nunca sai do main.
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import type { Vault } from '../vault/vault'
+import type { VaultLike } from '../vault/vault'
 import { criarPkce, criarState } from './pkce'
 
 export const GOOGLE_ENDPOINTS = {
@@ -26,7 +26,7 @@ export type FetchLike = (
 
 export interface GoogleOAuthDeps {
   clientId: string
-  vault: Vault
+  vault: VaultLike
   openExternal: (url: string) => Promise<void> | void
   fetch: FetchLike
   endpoints?: typeof GOOGLE_ENDPOINTS

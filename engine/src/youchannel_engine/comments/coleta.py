@@ -64,6 +64,15 @@ def conta_conectada(engine: Engine, rede: str) -> str | None:
         return conta.external_id if conta is not None else None
 
 
+def _id_da_conta_conectada(engine: Engine, rede: str) -> int | None:
+    """ID da mesma conta que `conta_conectada` escolhe, para buscar o token dela (FC2-T10)."""
+    with Session(engine) as session:
+        conta = session.scalar(
+            select(Account).where(Account.network == rede, Account.state == CONTA_CONECTADA)
+        )
+        return conta.id if conta is not None else None
+
+
 def canal_do_youtube(engine: Engine) -> str | None:
     return conta_conectada(engine, REDE_DOS_COMENTARIOS)
 
@@ -126,14 +135,14 @@ def _sequencia_do_youtube(
 @dataclass(frozen=True, slots=True)
 class FonteDoInstagram:
     coletor: ColetorDeComentariosInstagram
-    token_de: Callable[[str], str]
+    token_de: Callable[[int], str]
     conta_de: Callable[[], str | None]
 
 
 def criar_handler_coletar_comentarios(
     engine: Engine,
     coletor: ColetorDePaginas,
-    token_de: Callable[[str], str],
+    token_de: Callable[[int], str],
     canal_de: Callable[[], str | None],
     agora: Callable[[], datetime] = _agora_utc,
     instagram: FonteDoInstagram | None = None,
@@ -168,7 +177,8 @@ def criar_handler_coletar_comentarios(
         if canal is None:
             ctx.set_result({"novos": novos, "motivo": "sem canal do YouTube conectado"})
         else:
-            token = token_de(REDE_DOS_COMENTARIOS)
+            conta_yt = _id_da_conta_conectada(engine, REDE_DOS_COMENTARIOS)
+            token = token_de(conta_yt if conta_yt is not None else 0)
             for pagina in _sequencia_do_youtube(coletor, token, canal):
                 gravados, parar = gravar(REDE_DOS_COMENTARIOS, pagina, conhecidos_youtube, momento)
                 novos[REDE_DOS_COMENTARIOS] += gravados
@@ -177,7 +187,8 @@ def criar_handler_coletar_comentarios(
         if instagram is not None:
             conta = instagram.conta_de()
             if conta is not None:
-                token_ig = instagram.token_de(REDE_INSTAGRAM)
+                conta_ig = _id_da_conta_conectada(engine, REDE_INSTAGRAM)
+                token_ig = instagram.token_de(conta_ig if conta_ig is not None else 0)
                 for sequencia in sequencias_do_instagram(instagram.coletor, token_ig, conta):
                     for pagina in sequencia:
                         gravados, parar = gravar(
