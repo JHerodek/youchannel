@@ -31,7 +31,7 @@ from youchannel_engine.db.models import (
 )
 from youchannel_engine.jobs.cleanup import limpar_se_concluido
 from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
-from youchannel_engine.jobs.queue import JobQueue, JobState
+from youchannel_engine.jobs.queue import CANCELAVEIS, JobQueue, JobState
 from youchannel_engine.jobs.retry import MAX_RETRIES
 from youchannel_engine.jobs.worker import Handler, JobContext
 from youchannel_engine.publishers.base import (
@@ -142,6 +142,35 @@ def _reagenda(engine: Engine, publicacao_id: int, horario: datetime, agora: date
         publicacao.scheduled_for = horario
         publicacao.updated_at = agora
         session.commit()
+
+
+class JobEmExecucaoError(Exception):
+    """A publicação tem um job `publicar` em execução; não dá para tirá-lo da fila."""
+
+
+def cancela_jobs_pendentes(session: Session, publicacao_id: int) -> int:
+    """Cancela os jobs `publicar` da publicação que ainda não começaram (fila, quota, pausa).
+
+    Ao reagendar, o job antigo (por exemplo o de quota, com `next_run_at` no horário velho)
+    não pode publicar antes do novo horário. Job em execução não é cancelado: levanta
+    `JobEmExecucaoError`. Quem chama confirma a transação.
+    """
+    jobs = [
+        job
+        for job in session.scalars(select(Job).where(Job.kind == KIND_PUBLICAR)).all()
+        if (job.payload or {}).get("publication_id") == publicacao_id
+    ]
+    if any(job.state == JobState.EM_EXECUCAO for job in jobs):
+        raise JobEmExecucaoError(f"publicação {publicacao_id} tem job em execução")
+    agora = datetime.now(UTC)
+    cancelados = 0
+    for job in jobs:
+        if job.state in CANCELAVEIS:
+            job.state = JobState.CANCELADO
+            job.next_run_at = None
+            job.updated_at = agora
+            cancelados += 1
+    return cancelados
 
 
 def _limpeza_apos_publicar(engine: Engine, item_id: int) -> None:

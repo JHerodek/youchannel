@@ -13,8 +13,20 @@ from sqlalchemy.orm import Session
 
 from youchannel_engine.core.config import Settings
 from youchannel_engine.db.migrate import migrate_database
-from youchannel_engine.db.models import Account, Item, Job, Publication, PublicationAttempt
+from youchannel_engine.db.models import (
+    Account,
+    Derivative,
+    Item,
+    ItemMetadata,
+    Job,
+    Publication,
+    PublicationAttempt,
+)
+from youchannel_engine.jobs.queue import JobQueue
+from youchannel_engine.jobs.worker import JobContext
 from youchannel_engine.main import create_app
+from youchannel_engine.publishers.base import ResultadoEnvio
+from youchannel_engine.scheduler.dispatch import criar_handler_publicacao
 
 TOKEN = "token-de-teste-da-sessao"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
@@ -196,3 +208,99 @@ def test_rf14_historico_tentativas_na_api(app: FastAPI) -> None:
         {"id": corpo["jobs"][0]["id"], "state": "falhou", "attempts": 3, "error": "rede recusou"}
     ]
     assert TestClient(app).get("/api/v1/publications/999", headers=AUTH).status_code == 404
+
+
+class _AdaptadorEspiao:
+    """Adaptador de teste: conta as chamadas; Instagram/TikTok não têm `schedule` (RF-15)."""
+
+    def __init__(self, rede: str) -> None:
+        self.rede = rede
+        self.chamadas: list[str] = []
+
+    def upload(self, token: str, pedido: object, arquivo: Path, retomada: object = None) -> object:
+        self.chamadas.append("upload")
+        return ResultadoEnvio("vid1")
+
+    def schedule(
+        self,
+        token: str,
+        pedido: object,
+        arquivo: Path,
+        publicar_em: datetime,
+        retomada: object = None,
+    ) -> object:
+        self.chamadas.append("schedule")
+        if self.rede != "youtube":
+            raise NotImplementedError("agendamento nativo só no YouTube")
+        return ResultadoEnvio("vid-nativo")
+
+
+@pytest.mark.parametrize("rede", ["youtube", "instagram", "tiktok"])
+def test_rf13_reagendar_em_quota_cancela_o_job_antigo(
+    app: FastAPI, tmp_path: Path, rede: str
+) -> None:
+    """R1-L5: reagendar tira o job de quota antigo da fila; o envio só sai no novo horário."""
+    [publicacao_id] = _semeia(app, [(rede, "aguardando_quota")])
+    horario_antigo = datetime(2026, 12, 15, 10, 0, tzinfo=UTC)
+    novo_horario = datetime(2026, 12, 20, 10, 0, tzinfo=UTC)
+    engine = app.state.engine
+    with Session(engine) as session:
+        pub = session.get(Publication, publicacao_id)
+        assert pub is not None
+        arquivo = tmp_path / "v.mp4"
+        arquivo.write_bytes(b"v")
+        derivado = Derivative(
+            item_id=pub.item_id, kind="9x16", path=str(arquivo), params=None, created_at=AMANHA
+        )
+        meta = ItemMetadata(
+            item_id=pub.item_id,
+            network=rede,
+            title="t",
+            description="d",
+            hashtags=[],
+            tags=[],
+            adjusted=False,
+            created_at=AMANHA,
+        )
+        session.add_all([derivado, meta])
+        session.flush()
+        pub.derivative_id = derivado.id
+        pub.metadata_id = meta.id
+        pub.scheduled_for = horario_antigo
+        item_id = pub.item_id
+        session.commit()
+    fila = JobQueue(engine)
+    job_antigo = fila.enqueue(
+        item_id, "publicar", {"publication_id": publicacao_id, "atraso_s": 0}, now=horario_antigo
+    )
+    fila.claim_next(now=horario_antigo)
+    fila.wait_quota(job_antigo, "quota", retry_at=horario_antigo, now=horario_antigo)
+
+    resposta = TestClient(app).post(
+        f"/api/v1/publications/{publicacao_id}/reagendar",
+        headers=AUTH,
+        json={"scheduled_for": novo_horario.isoformat()},
+    )
+    assert resposta.status_code == 200
+
+    espiao = _AdaptadorEspiao(rede)
+    handler = criar_handler_publicacao(engine, {rede: espiao}, lambda _rede: "token")  # type: ignore[dict-item]
+    # O worker chega no horário antigo: não pode haver job para rodar.
+    reservado = fila.claim_next(now=horario_antigo + timedelta(minutes=1))
+    if reservado is not None:
+        handler(
+            JobContext(
+                job_id=reservado.id,
+                item_id=reservado.item_id,
+                kind=reservado.kind,
+                attempts=reservado.attempts,
+                payload=reservado.payload,
+                _queue=fila,
+            )
+        )
+    assert espiao.chamadas == []
+    with Session(engine) as session:
+        antigo = session.get(Job, job_antigo)
+        pub = session.get(Publication, publicacao_id)
+        assert antigo is not None and antigo.state == "cancelado"
+        assert pub is not None and pub.state == "agendado"
