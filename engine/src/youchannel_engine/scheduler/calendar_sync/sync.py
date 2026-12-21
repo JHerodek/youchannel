@@ -63,6 +63,10 @@ class Resultado:
     agenda_ausente: bool = False
 
 
+class EventoSemIntervalo(ErroDaAgenda):
+    """Evento remoto com início ausente ou fim não posterior ao início."""
+
+
 MODO_TUDO = "tudo"
 ESCOPOS_DO_MODO = {
     "tudo": frozenset({"compromisso", "publicacao"}),
@@ -134,15 +138,29 @@ def _aplicar_remoto(
     chave = _chave_do_app(evento) or _chave_do_vinculo(session, evento)
     if chave is None:
         if "compromisso" in escopo and evento.get("status") != "cancelled":
-            _criar_compromisso_do_remoto(session, evento, agora, resultado, marcar)
+            try:
+                _criar_compromisso_do_remoto(session, evento, agora, resultado, marcar)
+            except EventoSemIntervalo:
+                _avisar_evento_invalido(evento, resultado)
         return
     tipo, ident = chave
     if tipo not in escopo:
         return
-    if tipo == "compromisso":
-        _remoto_do_compromisso(session, evento, ident, agora, resultado)
-    elif tipo == "publicacao":
-        _remoto_da_publicacao(session, evento, ident, agora, resultado)
+    try:
+        if tipo == "compromisso":
+            _remoto_do_compromisso(session, evento, ident, agora, resultado)
+        elif tipo == "publicacao":
+            _remoto_da_publicacao(session, evento, ident, agora, resultado)
+    except EventoSemIntervalo:
+        _avisar_evento_invalido(evento, resultado)
+
+
+def _avisar_evento_invalido(evento: dict[str, Any], resultado: Resultado) -> None:
+    """Evento sem intervalo válido não trava o ciclo: é ignorado e a pessoa é avisada (R5-B4)."""
+    titulo = str(evento.get("summary") or "(sem título)")
+    resultado.avisos.append(
+        f'O evento "{titulo}" do Google foi ignorado: ele não tem um intervalo válido.'
+    )
 
 
 def _chave_do_app(evento: dict[str, Any]) -> tuple[str, int] | None:
@@ -529,7 +547,7 @@ def _intervalo(evento: dict[str, Any], fuso: str = FUSO_PADRAO) -> tuple[datetim
     inicio_com_hora = _instante(inicio_bruto.get("dateTime"))
     fim_com_hora = _instante(fim_bruto.get("dateTime"))
     if inicio_com_hora is None or fim_com_hora is None or fim_com_hora <= inicio_com_hora:
-        raise ErroDaAgenda("O Google devolveu um evento sem intervalo válido.")
+        raise EventoSemIntervalo("O Google devolveu um evento sem intervalo válido.")
     inicio, fim = inicio_com_hora, fim_com_hora
     return inicio, fim, False
 
