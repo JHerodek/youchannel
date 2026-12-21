@@ -43,13 +43,16 @@ Decisões tomadas (2026-12-21):
 | ID | Auditor | Local | Gravidade | Status |
 |---|---|---|---|---|
 | R3-A1 | lógica | dispatch.py (`publicar` aceita `agendado` sem conferir o horário; "Repetir" antecipa) | alta | corrigido — FC3-T01 |
+| R3-A3 | lógica | review.py `descarta` (não chama `limpar_se_concluido`) | média | corrigido — FC3-T02 |
 
 ### Tarefas
 
 - [x] FC3-T01 — O handler `publicar` não envia publicação `agendado` cujo horário ainda não chegou (job antigo reenfileirado por "Repetir" após reagendar). Grav.: alta. Arquivos: `engine/src/youchannel_engine/scheduler/dispatch.py`. Depende de: FC2-T03. — concluída (PR #144, merge em 2026-12-21)
+- [x] FC3-T02 — Descartar um item com alguma rede já publicada também roda `limpar_se_concluido` (RF-21, RN-05). Grav.: média. Arquivos: `engine/src/youchannel_engine/review.py`, `jobs/cleanup.py`. Depende de: FC2-T04. — concluída (PR #149, merge em 2026-12-21)
 
 ### Corrigidos (R3)
 - R3-A1 (alta): o handler `publicar` aceitava `agendado` como origem sem conferir `scheduled_for`; reagendar uma publicação `falhou` para 7 dias e usar "Repetir" no job antigo enviava na hora. Agora, antes de marcar `publicando`, o handler (`_antes_do_horario`) ignora o job se a publicação segue `agendado` com horário futuro (ou, na rede nativa, além da janela de 24 h); o despacho normal marca `enfileirada` antes do job rodar, e `falhou`/`enfileirada`/`aguardando_quota` não mudam. A publicação continua `agendado` e é enfileirada no horário. Regressão: `test_fc3_t01_repetir_job_antigo_nao_publica_antes_do_horario`. FC3-T01.
+- R3-A3 (média): `descarta` cancelava as publicações não enviadas mas não chamava `limpar_se_concluido`; com YouTube `publicado` e TikTok `agendado`, descartar deixava o derivado `legendado` no disco para sempre (mesma causa do R2-A4, pelo caminho do descarte). Agora `descarta` roda a limpeza depois do commit (falha só é registrada em log). A EF (RF-21) só define `concluido` para a limpeza após publicação; para item descartado não define estado final, então o item continua `descartado` (`limpar_se_concluido(..., manter_estado=True)`). Regressão: `test_fc3_t02_descartar_com_rede_publicada_limpa_os_derivados`. FC3-T02.
 
 ## Rodadas
 - Linha de base (LB-1): PR #100 (correção de teste; a branch usou o rótulo `FC1-T01`, que colide com a tarefa real) — ver acima.
@@ -241,14 +244,17 @@ Decisões da caixa (2026-12-21):
 | ID | Auditor | Local | Gravidade | Status |
 |---|---|---|---|---|
 | R3-A4 | lógica | ReviewPage `sugerirPico` usa `metadata[0]` (ordem alfabética) | média | corrigido — FC3-T03 |
+| R3-B3 | execução | `jobs/metricas.py` monta tokens de todas as contas antes do laço | média | corrigido — FC3-T06 |
 
 ### Tarefas
 
 - [x] FC3-T03 — Sugestão de pico da Revisão usa a primeira rede da regra de cross-posting vigente, não `metadata[0]`. Grav.: média. Arquivos: `engine/src/youchannel_engine/api/v1/revisao.py`, `schemas.py`, `app/src/renderer/src/features/review/ReviewPage.tsx`. Depende de: FC2-T05. — concluída (PR #145, merge em 2026-12-21)
 - [x] FC3-T04 — Transcrição usa o ffmpeg configurado (`settings.ffmpeg`) na checagem de trilha de áudio. Grav.: alta. Arquivos: `engine/src/youchannel_engine/main.py`, `pipeline/transcribe/whisper.py`. Depende de: FC2-T09 (concluída). — concluída (PR #147, merge em 2026-12-21)
+- [x] FC3-T06 — Coleta de métricas busca o token por conta dentro do laço e pula a conta sem token (desconectada), sem derrubar o job (R3-B3, regressão da FC2-T10). Grav.: média. Arquivos: `engine/src/youchannel_engine/jobs/metricas.py`. Depende de: FC2-T10. — concluída (PR #146, merge em 2026-12-21)
 
 ### Corrigidos (R3)
 - R3-A4 (média): a Revisão sugeria o pico da rede de `metadata[0]`, mas o motor ordena os metadados por rede e `instagram` vem antes de `youtube`, então a tela sugeria o pico do Instagram com a regra padrão (só YouTube), divergindo do modo automático. `RevisaoOut` passou a expor `rule_networks` (redes da regra vigente, via `regra_ativa`, na ordem da regra) e o renderer usa `redesDaRegra[0]`. Regressão: `test_fc3_t03_revisao_expoe_as_redes_da_regra_na_ordem_da_regra` e `fc3_t03_sugere_o_pico_da_rede_da_regra_e_nao_da_ordem_dos_metadados` (Vitest); ambos falhavam antes. FC3-T03.
+- R3-B3 (média): `coletar_metricas` montava os tokens de todas as contas antes do laço; uma publicação de conta desconectada fazia `token_de` levantar `TemporaryJobError` e o job inteiro falhava, sem métricas de nenhuma conta. Agora o token é buscado por conta dentro do laço; conta sem token é pulada com aviso no log (`sem_token` no resultado do job). Regressão: `test_fc3_t06_metricas_pula_conta_desconectada_e_coleta_as_outras` (falhava antes). FC3-T06.
 - R3-B1 (alta): a checagem de áudio da FC2-T09 chamava `le_cabecalho(video)` com o nome nu `ffmpeg`, então sem ffmpeg no `PATH` toda transcrição falhava com `FileNotFoundError`, mesmo com `YOUCHANNEL_FFMPEG` definido. `main.py` agora passa `settings.ffmpeg` a `make_whisper_transcriber(..., ffmpeg=...)`, que o repassa a `le_cabecalho(video, ffmpeg)`. Regressão: `test_fc3_t04_transcricao_usa_o_ffmpeg_configurado` (falhava antes). FC3-T04.
 
 ## Rodadas

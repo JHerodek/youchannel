@@ -42,9 +42,16 @@ def _ligado(session: Session, chave: str, padrao: bool) -> bool:
 
 
 def limpar_se_concluido(
-    engine: Engine, item_id: int, lixeira: Lixeira = enviar_para_lixeira
+    engine: Engine,
+    item_id: int,
+    lixeira: Lixeira = enviar_para_lixeira,
+    *,
+    manter_estado: bool = False,
 ) -> bool:
-    """Roda a limpeza do item se todas as redes agendadas confirmaram. Devolve se limpou."""
+    """Roda a limpeza do item se todas as redes agendadas confirmaram. Devolve se limpou.
+
+    Com `manter_estado`, o estado do item não vira `concluido` (item descartado, FC3-T02).
+    """
     with Session(engine) as session:
         if not _ligado(session, SETTING_CLEANUP_ENABLED, padrao=True):
             return False
@@ -69,6 +76,7 @@ def limpar_se_concluido(
         if _ligado(session, SETTING_RAW_TO_TRASH, padrao=False):
             lixeira(Path(item.source_path))
 
-        item.state = ITEM_CONCLUIDO
+        if not manter_estado:
+            item.state = ITEM_CONCLUIDO
         session.commit()
         return True

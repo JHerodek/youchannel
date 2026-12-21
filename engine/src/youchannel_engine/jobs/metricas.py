@@ -8,6 +8,7 @@ as outras publicações. As linhas já gravadas ficam.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import Protocol
@@ -16,9 +17,12 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from youchannel_engine.db.models import MetricaDaPublicacao, Publication
+from youchannel_engine.jobs.errors import TemporaryJobError
 from youchannel_engine.jobs.queue import JobQueue
 from youchannel_engine.jobs.worker import Handler, JobContext
 from youchannel_engine.publishers.youtube import MetricasDoVideo, PublisherRejectedError
+
+logger = logging.getLogger(__name__)
 
 KIND_COLETAR_METRICAS = "coletar_metricas"
 REDE_DAS_METRICAS = "youtube"
@@ -69,11 +73,22 @@ def criar_handler_coletar_metricas(
                 if publicacao.external_id is not None
             ]
         # Um token por conta (FC2-T10): cada vídeo é lido com o token da conta que o publicou.
-        tokens = {conta_id: token_de(conta_id) for _, _, conta_id in alvos}
+        # Conta sem token (desconectada ou token indisponível) é pulada, sem derrubar o job.
+        tokens: dict[int, str | None] = {}
         coletadas = 0
         recusadas = 0
+        sem_token = 0
         for posicao, (publicacao_id, video_id, conta_id) in enumerate(alvos, start=1):
+            if conta_id not in tokens:
+                try:
+                    tokens[conta_id] = token_de(conta_id)
+                except TemporaryJobError:
+                    logger.warning("metrics skipped: no token for account %s", conta_id)
+                    tokens[conta_id] = None
             token = tokens[conta_id]
+            if token is None:
+                sem_token += 1
+                continue
             try:
                 resultado = coletor.metricas(token, video_id, inicio, fim, coletado_em=momento)
             except (PublisherRejectedError, ValueError):
@@ -92,6 +107,6 @@ def criar_handler_coletar_metricas(
                 session.commit()
             coletadas += 1
             ctx.report_progress(int(100 * posicao / len(alvos)))
-        ctx.set_result({"coletadas": coletadas, "recusadas": recusadas})
+        ctx.set_result({"coletadas": coletadas, "recusadas": recusadas, "sem_token": sem_token})
 
     return coletar
