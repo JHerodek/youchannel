@@ -133,6 +133,7 @@ export const TEXTOS = {
       maximo === null ? `${usado} caracteres` : `${usado} de ${maximo} caracteres`,
     contadorHashtags: (usado: number, maximo: number | null): string =>
       maximo === null ? `${usado} hashtags` : `${usado} de ${maximo} hashtags`,
+    contadorMencoes: (usado: number, maximo: number): string => `${usado} de ${maximo} menções`,
     excedido: 'Passa do limite da rede. Encurte antes de salvar.',
     salvar: 'Salvar metadados',
     salvando: 'Salvando…',

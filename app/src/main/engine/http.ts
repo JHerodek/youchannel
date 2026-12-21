@@ -725,6 +725,7 @@ interface RevisaoJson {
       tag_max: number | null
       forbidden_chars: string
       hashtags_max: number | null
+      mentions_max: number | null
       description_utf16: boolean
     } | null
   }>
@@ -771,6 +772,7 @@ function paraRevisao(dados: RevisaoJson): RevisaoDoVideo {
               tagMax: linha.limits.tag_max,
               forbiddenChars: linha.limits.forbidden_chars,
               hashtagsMax: linha.limits.hashtags_max,
+              mentionsMax: linha.limits.mentions_max,
               descriptionUtf16: linha.limits.description_utf16,
             },
     })),

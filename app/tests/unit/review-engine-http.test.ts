@@ -27,6 +27,7 @@ const revisaoJson = {
         tag_max: 30,
         forbidden_chars: '<>',
         hashtags_max: 30,
+        mentions_max: 20,
         description_utf16: false,
       },
     },
