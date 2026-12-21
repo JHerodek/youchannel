@@ -40,6 +40,16 @@ describe('rf16_notifica_falha: avisos de publicação', () => {
     expect(estados.get(7)).toBe('falhou')
   })
 
+  it('rn07_atraso_na_primeira_leitura_avisa: atrasada vista pela primeira vez gera aviso, uma vez só', () => {
+    const primeira = avisosDasMudancas(new Map(), [publicacao(9, 'atrasado')])
+
+    expect(primeira.avisos).toEqual([
+      { tipo: 'atrasada', publicacaoId: 9, itemName: 'palestra.mp4', network: 'youtube' },
+    ])
+    const segunda = avisosDasMudancas(primeira.estados, [publicacao(9, 'atrasado')])
+    expect(segunda.avisos).toEqual([])
+  })
+
   it('rf16_notifica_falha: concluída e atrasada também avisam; estado sem aviso não avisa', () => {
     const vistos = new Map([
       [1, 'publicando'],

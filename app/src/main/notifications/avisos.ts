@@ -20,7 +20,8 @@ const AVISO_POR_ESTADO: Readonly<Record<string, TipoDeAviso>> = {
 
 /**
  * Compara a lista atual com os estados já vistos. Publicação vista pela primeira vez só entra
- * na referência, sem aviso: abrir o app não repete avisos antigos.
+ * na referência, sem aviso: abrir o app não repete avisos antigos. Exceção: `atrasado` avisa
+ * mesmo na primeira leitura, pois o motor o marca logo que sobe (RN-07, PC desligado).
  */
 export function avisosDasMudancas(
   vistos: ReadonlyMap<number, string>,
@@ -31,7 +32,8 @@ export function avisosDasMudancas(
   for (const publicacao of atuais) {
     estados.set(publicacao.id, publicacao.state)
     const anterior = vistos.get(publicacao.id)
-    if (anterior === undefined || anterior === publicacao.state) continue
+    if (anterior === publicacao.state) continue
+    if (anterior === undefined && publicacao.state !== 'atrasado') continue
     const tipo = AVISO_POR_ESTADO[publicacao.state]
     if (tipo === undefined) continue
     avisos.push({
