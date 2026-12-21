@@ -36,6 +36,12 @@ function instalar(overrides: Partial<YouChannelApi> = {}) {
       scheduledFor: quando,
     })),
     cancelarPublicacao: vi.fn(async (id: number) => ({ ...agendada, id, state: 'cancelado' })),
+    publicarAgora: vi.fn(async (id: number) => ({ ...agendada, id, state: 'agendado' })),
+    remarcarParaProximoPico: vi.fn(async (id: number) => ({
+      ...agendada,
+      id,
+      scheduledFor: '2026-12-18T21:00:00Z',
+    })),
     ...overrides,
   }
   window.youchannel = api as unknown as YouChannelApi
@@ -147,5 +153,20 @@ describe('Calendário (RF-13)', () => {
       'Não foi possível concluir a ação',
     )
     expect((screen.getByLabelText('Nova data') as HTMLInputElement).value).toBe('2026-12-17')
+  })
+
+  it('fc1_t10_lista_publicar_agora_e_remarcar_para_o_proximo_pico', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(AGORA)
+    const api = instalar()
+    render(<CalendarioPage />)
+    await screen.findByLabelText('Nova data')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lista' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Publicar agora' }))
+    await waitFor(() => expect(api.publicarAgora).toHaveBeenCalledWith(7))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remarcar para o próximo pico' }))
+    await waitFor(() => expect(api.remarcarParaProximoPico).toHaveBeenCalledWith(7))
   })
 })

@@ -286,6 +286,8 @@ export interface PublicationHandlers {
   buscar: (publicacaoId: number) => Promise<DetalheDaPublicacao>
   reagendar: (publicacaoId: number, agendadaPara: string) => Promise<PublicacaoResumo>
   cancelar: (publicacaoId: number) => Promise<PublicacaoResumo>
+  publicarAgora: (publicacaoId: number) => Promise<PublicacaoResumo>
+  remarcarParaProximoPico: (publicacaoId: number) => Promise<PublicacaoResumo>
 }
 
 /** Canais do Calendário e da Lista de publicações (RF-13). Só leem e enviam ao motor. */
@@ -300,5 +302,11 @@ export function registerPublicationHandlers(ipc: IpcMainLike, handlers: Publicat
   })
   ipc.handle(IPC_CHANNELS.cancelarPublicacao, (_event, ...args) =>
     handlers.cancelar(validaIdDaPublicacao(args)),
+  )
+  ipc.handle(IPC_CHANNELS.publicarAgora, (_event, ...args) =>
+    handlers.publicarAgora(validaIdDaPublicacao(args)),
+  )
+  ipc.handle(IPC_CHANNELS.remarcarParaProximoPico, (_event, ...args) =>
+    handlers.remarcarParaProximoPico(validaIdDaPublicacao(args)),
   )
 }
