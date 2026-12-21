@@ -7,14 +7,17 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import numpy as np
+import pytest
 
 from youchannel_engine.pipeline.edit.captions import (
     blocos_de_legenda,
     palavras_da_transcricao,
     queima_legendas,
 )
+from youchannel_engine.pipeline.edit.silence import SilenceError
 
 LARGURA, ALTURA = 1080, 1920
 SEGMENTOS = [
@@ -75,5 +78,31 @@ def test_rf17_legenda_no_quadro(tmp_path: Path) -> None:
     sem_legenda = _quadro(destino, 3.5)  # depois do último bloco
     assert _pixels_amarelos(sem_legenda) == 0
     assert _pixels_brancos(sem_legenda) == 0
-    assert (tmp_path / "legendas.ass").exists()
+    assert not list(tmp_path.glob("*.ass"))  # o ASS temporário foi apagado
     assert video.exists()  # o bruto não muda (RN-05)
+
+
+def test_fc1_t15_ass_por_item_e_apagado_mesmo_com_falha(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R1-B4: cada destino usa o próprio ASS e o arquivo some no fim, com ou sem erro."""
+    vistos: list[tuple[str, bool]] = []
+
+    def falso(comando: list[str], **kwargs: Any) -> None:
+        filtro = comando[comando.index("-vf") + 1]
+        nome = filtro.removeprefix("ass=")
+        vistos.append((nome, (Path(kwargs["cwd"]) / nome).exists()))
+        if comando[-1].startswith("item-2"):
+            raise subprocess.CalledProcessError(1, comando, stderr="boom")
+
+    monkeypatch.setattr(subprocess, "run", falso)
+    blocos = blocos_de_legenda(palavras_da_transcricao(SEGMENTOS))
+    video = tmp_path / "bruto.mp4"
+
+    queima_legendas(video, blocos, tmp_path / "item-1-legendado.mp4")
+    with pytest.raises(SilenceError):
+        queima_legendas(video, blocos, tmp_path / "item-2-legendado.mp4")
+
+    assert vistos[0][0] != vistos[1][0]  # nomes distintos por item
+    assert all(existia for _, existia in vistos)
+    assert not list(tmp_path.glob("*.ass"))
