@@ -10,6 +10,7 @@ Regras:
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from pathlib import Path
 
@@ -18,6 +19,8 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from youchannel_engine.db.models import Derivative, Item, Publication, Setting
+
+_log = logging.getLogger(__name__)
 
 ITEM_CONCLUIDO = "concluido"
 PUBLICACAO_CANCELADA = "cancelado"
@@ -65,16 +68,33 @@ def limpar_se_concluido(
         if not ativas or any(p.state != PUBLICACAO_PUBLICADA for p in ativas):
             return False
 
+        if not manter_estado:
+            # Enquanto faltar rede da regra (com metadados e conta, sem publicação ativa), o
+            # item fica aberto: "Agendar nas redes que faltam" ainda precisa dos derivados.
+            from youchannel_engine.pipeline.automatico import redes_a_agendar
+
+            if redes_a_agendar(session, item_id):
+                return False
+
         derivados = session.scalars(select(Derivative).where(Derivative.item_id == item_id)).all()
         for derivado in derivados:
             # RN-05: o bruto nunca é apagado como derivado. No modo de teste o derivado é o bruto.
             if Path(derivado.path) == Path(item.source_path):
                 continue
-            Path(derivado.path).unlink(missing_ok=True)
+            # Cada arquivo por conta própria: o que falhar (arquivo aberto, pasta de rede) fica
+            # registrado e com a linha no lugar; o que já saiu não volta atrás.
+            try:
+                Path(derivado.path).unlink(missing_ok=True)
+            except OSError:
+                _log.exception("cleanup: could not remove %s (item %s)", derivado.path, item_id)
+                continue
             session.delete(derivado)
 
         if _ligado(session, SETTING_RAW_TO_TRASH, padrao=False):
-            lixeira(Path(item.source_path))
+            try:
+                lixeira(Path(item.source_path))
+            except Exception:
+                _log.exception("cleanup: could not trash %s (item %s)", item.source_path, item_id)
 
         if not manter_estado:
             item.state = ITEM_CONCLUIDO

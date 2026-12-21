@@ -47,6 +47,7 @@ export function ReviewPage() {
   const [erroLista, setErroLista] = useState(false)
   const [revisao, setRevisao] = useState<RevisaoDoVideo | null>(null)
   const [versao, setVersao] = useState(0)
+  const [agendandoFaltantes, setAgendandoFaltantes] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [semConta, setSemConta] = useState<string[]>([])
   const [horarioLocal, setHorarioLocal] = useState('')
@@ -227,7 +228,8 @@ export function ReviewPage() {
 
   async function agendarFaltantes(): Promise<void> {
     const utc = horarioParaUtc(horarioLocal, fuso)
-    if (!revisao || utc === null) return
+    if (!revisao || utc === null || agendandoFaltantes) return
+    setAgendandoFaltantes(true)
     try {
       const agendada = await window.youchannel.agendarRedesFaltantes(revisao.item.id, utc)
       setRevisao(agendada)
@@ -235,6 +237,8 @@ export function ReviewPage() {
       setErro(null)
     } catch (falha) {
       setErro(mensagemDaFalha(falha))
+    } finally {
+      setAgendandoFaltantes(false)
     }
   }
 
@@ -420,7 +424,7 @@ export function ReviewPage() {
                 <button
                   type="button"
                   className="rounded border border-neutral-400 px-3 py-1 disabled:opacity-50"
-                  disabled={horarioParaUtc(horarioLocal, fuso) === null}
+                  disabled={horarioParaUtc(horarioLocal, fuso) === null || agendandoFaltantes}
                   onClick={() => void agendarFaltantes()}
                 >
                   {textos.agendarFaltantes}
