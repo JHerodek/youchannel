@@ -215,7 +215,7 @@ Decisões da caixa (2026-12-21):
 - R3-D2: vídeo sem fala (só música ou B-roll) continua falhando na transcrição e o item fica `importado`; decisão mantida e registrada.
 
 ### Tarefas
-- [ ] FC3-T04 — Transcrição usa o ffmpeg configurado (`settings.ffmpeg`) na checagem de trilha de áudio. Grav.: alta. Arquivos: `engine/src/youchannel_engine/main.py`, `pipeline/transcribe/whisper.py`. Depende de: FC2-T09 (concluída).
+- [x] FC3-T04 — Transcrição usa o ffmpeg configurado (`settings.ffmpeg`) na checagem de trilha de áudio. Grav.: alta. Arquivos: `engine/src/youchannel_engine/main.py`, `pipeline/transcribe/whisper.py`. Depende de: FC2-T09 (concluída). — concluída (PR #147, merge em 2026-12-21)
 
 ### Corrigidos (R3)
 - R3-B1 (alta): a checagem de áudio da FC2-T09 chamava `le_cabecalho(video)` com o nome nu `ffmpeg`, então sem ffmpeg no `PATH` toda transcrição falhava com `FileNotFoundError`, mesmo com `YOUCHANNEL_FFMPEG` definido. `main.py` agora passa `settings.ffmpeg` a `make_whisper_transcriber(..., ffmpeg=...)`, que o repassa a `le_cabecalho(video, ffmpeg)`. Regressão: `test_fc3_t04_transcricao_usa_o_ffmpeg_configurado` (falhava antes). FC3-T04.
