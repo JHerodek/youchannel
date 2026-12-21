@@ -54,7 +54,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 | R1-L8 | lógico | main.py (comentários e métricas sem ligação) | alta | corrigido — FC1-T08 |
 | R1-L9 | lógico | avisos.ts / monitor.ts (linha de base do monitor) | média | corrigido — FC1-T09 |
 | R1-L10 | lógico | dispatch.py (publicar agora / remarcar sem rota) | média | corrigido — FC1-T10 |
-| R1-L11 | lógico | automatico.py (agenda ignora picos) | média | confirmado — FC1-T11 |
+| R1-L11 | lógico | automatico.py (agenda ignora picos) | média | corrigido — FC1-T11 |
 | R1-L12 | lógico | calendar_sync/sync.py (mover atrasado no Google) | média | confirmado — FC1-T12 |
 | R1-L13 | lógico | revisaoLogica.ts / ReviewPage.tsx (fuso) | média | confirmado — FC1-T13 |
 | R1-B2 | execução | reframe.py (expressão aninhada > ~100 níveis) | alta | confirmado — FC1-T14 |
@@ -83,7 +83,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - [x] FC1-T08 — Ligar coleta diária de comentários, análise semanal e coleta de métricas fora do modo de teste. Grav.: alta. Arquivos: `main.py`, `comments/coleta.py`. Depende de: FC1-T01. — concluída (PR #109, merge em 2026-12-21)
 - [x] FC1-T09 — Monitor de avisos não engole o primeiro estado `atrasado`. Grav.: média. Arquivos: `app/src/main/notifications/avisos.ts`, `monitor.ts`. Depende de: nada. — concluída (PR #110, merge em 2026-12-21)
 - [x] FC1-T10 — "Publicar agora" e "Remarcar para o próximo pico" com rota e tela. Grav.: média. Arquivos: `dispatch.py`, rotas de publicações, Calendário. Depende de: FC1-T01. — concluída (PR #111, merge em 2026-12-21)
-- [ ] FC1-T11 — Modo automático agenda no próximo pico da tabela, não na hora cheia. Grav.: média. Arquivos: `pipeline/automatico.py`. Depende de: nada.
+- [x] FC1-T11 — Modo automático agenda no próximo pico da tabela, não na hora cheia. Grav.: média. Arquivos: `pipeline/automatico.py`. Depende de: nada. — concluída (PR #112, merge em 2026-12-21)
 - [ ] FC1-T12 — Mover no Google uma publicação `atrasado` ou `aguardando_quota` volta a `agendado`; conflito resolvido pela edição mais recente (RN-19). Grav.: média. Arquivos: `scheduler/calendar_sync/sync.py`. Depende de: nada.
 - [ ] FC1-T13 — Aprovação na Revisão usa o fuso das Configurações (ida e volta). Grav.: média. Arquivos: `app/src/renderer/src/features/review/revisaoLogica.ts`, `ReviewPage.tsx`. Depende de: nada.
 - [ ] FC1-T14 — Reenquadramento não falha em vídeos longos (expressão de trajetória com número limitado de níveis). Grav.: alta. Arquivos: `pipeline/edit/reframe.py`. Depende de: nada.
@@ -109,6 +109,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - R1-L9 (média): o monitor de avisos agora avisa `atrasado` também na primeira leitura de uma publicação (o motor marca o atraso logo que sobe, antes da primeira leitura de 30 s; RN-07); a deduplicação por estado continua. `falhou` antigo segue sem aviso na primeira leitura, para não repetir falhas antigas a cada abertura. Regressão: `rn07_atraso_na_primeira_leitura_avisa` em `app/tests/unit/notificacoes-publicacao.test.ts`. FC1-T09.
 - R1-L10 (média): novas rotas `POST /publications/{id}/publicar-agora` (agenda para agora; o despacho enfileira no ciclo seguinte) e `POST /publications/{id}/remarcar-proximo-pico` (usa `peaks.proximo_pico` da rede e o fuso das configurações; 409 sem pico). Ambas reutilizam o reagendamento (estados agendado, atrasado e aguardando_quota; cancela o job pendente e devolve 409 com envio em andamento). O Calendário (lista) ganhou os botões "Publicar agora" e "Remarcar para o próximo pico", com canais IPC validados no main. Regressão: `test_fc1_t10_*` em `engine/tests/integration/test_api_publicacoes.py` e `fc1_t10_lista_publicar_agora_e_remarcar_para_o_proximo_pico` em `app/tests/unit/calendario-page.test.tsx`. FC1-T10.
 - R1-L14 (média): `cleanup_enabled` (padrão `1`) e `cleanup_raw_to_trash` (padrão `0`) entram em `DEFAULTS`, em `valida()` (aceita `1/0/true/false`, grava `1/0`, formato que `jobs/cleanup.py` lê) e em `ConfiguracoesIn`. Regressão: `test_rf21_rn05_settings_store_aceita_chaves_de_limpeza`. FC1-T06.
+- R1-L11 (média): o modo automático agora agenda no próximo pico da primeira rede da regra (`peaks.proximo_pico`, fuso das configurações), não na próxima hora cheia; sem pico cadastrado na rede, mantém a próxima hora cheia. Regressão: `test_rf11_modo_automatico_agenda_no_proximo_pico_da_rede`. FC1-T11.
 
 ## Descartados
 - (nenhum)

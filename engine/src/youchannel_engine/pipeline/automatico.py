@@ -17,6 +17,7 @@ from youchannel_engine import review, settings_store
 from youchannel_engine.db.models import Account, CrosspostRule, Item, ItemMetadata, Publication
 from youchannel_engine.pipeline.edit.etapas import derivado_final
 from youchannel_engine.scheduler.crosspost import Regra, de_linha, horarios
+from youchannel_engine.scheduler.peaks import proximo_pico
 
 # Sem regra de cross-posting, o modo automático publica só no YouTube, no mesmo horário.
 REGRA_PADRAO = Regra(nome="padrao", redes=("youtube",), intervalo_minutos=0)
@@ -29,6 +30,18 @@ def proxima_hora_cheia(agora: datetime, fuso: ZoneInfo) -> datetime:
     local = agora.astimezone(fuso)
     proxima = local.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
     return proxima.astimezone(UTC)
+
+
+def proximo_horario(engine: Engine, regra: Regra, agora: datetime, fuso: str) -> datetime:
+    """Próximo pico da primeira rede da regra (RF-11); sem pico cadastrado, a próxima hora cheia.
+
+    A primeira rede da regra é a base do cross-posting: as demais saem após o intervalo.
+    """
+    try:
+        pico = proximo_pico(engine, regra.redes[0], agora, fuso)
+    except LookupError:
+        pico = None
+    return pico if pico is not None else proxima_hora_cheia(agora, ZoneInfo(fuso))
 
 
 def regra_ativa(session: Session) -> Regra:
@@ -109,8 +122,7 @@ def aplica_modo_automatico(engine: Engine, item_id: int, agora: datetime) -> boo
         contas, metadados = alvos_de_publicacao(session, item_id, regra)
         if not contas:
             return False
-        fuso = ZoneInfo(settings_store.valor(engine, "timezone"))
-        horario = proxima_hora_cheia(agora, fuso)
+        horario = proximo_horario(engine, regra, agora, settings_store.valor(engine, "timezone"))
         review.aprova(session, item_id, horario, agora=agora)
         cria_publicacoes(session, item_id, regra, contas, metadados, horario, agora)
         return True

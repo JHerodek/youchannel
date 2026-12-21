@@ -21,6 +21,7 @@ from youchannel_engine.db.models import (
 )
 from youchannel_engine.db.session import create_sqlite_engine, database_path
 from youchannel_engine.pipeline.automatico import aplica_modo_automatico
+from youchannel_engine.scheduler.peaks import gravar_janelas
 
 AGORA = datetime(2026, 12, 16, 10, 20, tzinfo=UTC)
 HORA_CHEIA = datetime(2026, 12, 16, 11, 0, tzinfo=UTC)
@@ -31,6 +32,8 @@ def engine(tmp_path: Path) -> Engine:
     migrate_database(tmp_path / "dados")
     motor = create_sqlite_engine(database_path(tmp_path / "dados"))
     settings_store.gravar(motor, {"review_mode": "automatico", "timezone": "America/Sao_Paulo"})
+    # Sem pico cadastrado na rede base (YouTube), o horário base é a próxima hora cheia.
+    gravar_janelas(motor, "youtube", [])
     return motor
 
 
