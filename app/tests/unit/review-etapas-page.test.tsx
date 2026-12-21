@@ -19,6 +19,7 @@ const revisao: RevisaoDoVideo = {
     scheduledFor: null,
   },
   transcript: null,
+  redesDaRegra: [],
   metadata: [],
 }
 

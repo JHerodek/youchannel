@@ -118,7 +118,7 @@ export function ReviewPage() {
 
   /** RF-11: sugere o próximo pico da primeira rede da regra e o usa como horário inicial. */
   async function sugerirPico(carregada: RevisaoDoVideo): Promise<void> {
-    const rede = carregada.metadata[0]?.network
+    const rede = carregada.redesDaRegra[0]
     if (!rede) return
     try {
       const pico = await window.youchannel.lerProximoPico(rede)

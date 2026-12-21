@@ -214,6 +214,23 @@ def _limpeza_apos_publicar(engine: Engine, item_id: int) -> None:
         _log.exception("limpeza do item %s falhou depois da publicação", item_id)
 
 
+def _antes_do_horario(engine: Engine, publicacao_id: int) -> bool:
+    """Publicação ainda `agendado` cujo horário não chegou (nem está na janela nativa) (R3-A1).
+
+    O despacho normal marca `enfileirada` antes de o job rodar; um job que encontra a publicação
+    em `agendado` com horário futuro é um job antigo e não pode enviar.
+    """
+    with Session(engine) as session:
+        publicacao = session.get(Publication, publicacao_id)
+        if publicacao is None or publicacao.state != AGENDADO or publicacao.scheduled_for is None:
+            return False
+        horario = _utc(publicacao.scheduled_for)
+        agora = datetime.now(UTC)
+        if _agendamento_nativo(engine, publicacao.network):
+            return horario > agora + JANELA_AGENDAMENTO_NATIVO
+        return horario > agora
+
+
 def _marca(engine: Engine, publicacao_id: int, de: tuple[str, ...], para: str) -> int:
     """Transição condicional: só muda se o estado atual estiver em `de`. Devolve linhas afetadas."""
     with Session(engine) as session:
@@ -286,6 +303,9 @@ def criar_handler_publicacao(
     def publicar(ctx: JobContext) -> None:
         payload = ctx.payload or {}
         publicacao_id = int(payload["publication_id"])
+        if _antes_do_horario(engine, publicacao_id):
+            _log.info("publication %s still scheduled for later; job skipped", publicacao_id)
+            return  # job antigo reenfileirado ("Repetir") após reagendar: não antecipa (R3-A1)
         if _marca(engine, publicacao_id, _ESTADOS_PUBLICAVEIS, PUBLICANDO) == 0 and not (
             _retomavel_apos_queda(engine, publicacao_id, ctx)
         ):

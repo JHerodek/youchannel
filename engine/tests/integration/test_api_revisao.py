@@ -126,6 +126,14 @@ def test_fc2_t07_revisao_expoe_limite_de_hashtags_e_medida_utf16(
     assert youtube["limits"]["description_utf16"] is False
 
 
+def test_fc3_t03_revisao_expoe_as_redes_da_regra_na_ordem_da_regra(
+    client: TestClient, app: FastAPI
+) -> None:
+    video = _item_em_revisao(app)
+    corpo = client.get(f"/api/v1/videos/{video}/revisao", headers=AUTH).json()
+    assert corpo["rule_networks"] == ["youtube"]
+
+
 def test_rn04_edicao_acima_do_limite_e_recusada(client: TestClient, app: FastAPI) -> None:
     video = _item_em_revisao(app)
     resposta = client.put(

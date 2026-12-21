@@ -128,6 +128,8 @@ export interface RevisaoDoVideo {
   item: ItemDaRevisao
   transcript: TranscricaoDoItem | null
   metadata: MetadadosDaRede[]
+  /** Redes da regra de cross-posting vigente, na ordem da regra (a primeira guia a sugestão de pico). */
+  redesDaRegra: string[]
   /** Só ao aprovar: redes da regra sem conta conectada, que não foram agendadas (RN-03). */
   redesSemConta?: string[]
 }
