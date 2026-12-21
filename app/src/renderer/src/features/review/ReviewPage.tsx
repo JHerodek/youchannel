@@ -28,6 +28,9 @@ function escolhaDaEtapa(estado: EstadoDaEtapa): EscolhaDeEtapa {
   return estado.ativa ? 'ligada' : 'desligada'
 }
 
+/** Fuso usado enquanto as Configurações não chegam (igual ao do Calendário). */
+const FUSO_PADRAO = 'America/Sao_Paulo'
+
 /** Intervalo entre consultas da lista de vídeos da tela Revisão. */
 export const INTERVALO_LISTA_VIDEOS_MS = 2000
 
@@ -39,6 +42,7 @@ export function ReviewPage() {
   const [versao, setVersao] = useState(0)
   const [erro, setErro] = useState<string | null>(null)
   const [horarioLocal, setHorarioLocal] = useState('')
+  const [fuso, setFuso] = useState(FUSO_PADRAO)
   const [miniaturas, setMiniaturas] = useState<MiniaturaDaRevisao[]>([])
   const [erroMiniaturas, setErroMiniaturas] = useState(false)
   const [etapas, setEtapas] = useState<EtapasDoVideo | null>(null)
@@ -64,6 +68,22 @@ export function ReviewPage() {
     return () => {
       ativo = false
       clearTimeout(timer)
+    }
+  }, [])
+
+  useEffect(() => {
+    // O horário de aprovação é lido no fuso das Configurações (RN-09); sem elas, vale o padrão.
+    let ativo = true
+    void (async () => {
+      try {
+        const configuracoes = await window.youchannel.lerConfiguracoes()
+        if (ativo) setFuso(configuracoes.values.timezone || FUSO_PADRAO)
+      } catch {
+        // mantém o fuso padrão
+      }
+    })()
+    return () => {
+      ativo = false
     }
   }, [])
 
@@ -157,7 +177,7 @@ export function ReviewPage() {
   }
 
   async function aprovar(): Promise<void> {
-    const utc = horarioParaUtc(horarioLocal)
+    const utc = horarioParaUtc(horarioLocal, fuso)
     if (!revisao || utc === null) return
     try {
       setRevisao(await window.youchannel.aprovarRevisao(revisao.item.id, utc))
@@ -212,7 +232,7 @@ export function ReviewPage() {
             {textos.estados[revisao.item.state as keyof typeof textos.estados] ??
               revisao.item.state}
             {revisao.item.scheduledFor &&
-              ` · ${textos.agendadoPara(new Date(revisao.item.scheduledFor).toLocaleString('pt-BR'))}`}
+              ` · ${textos.agendadoPara(new Date(revisao.item.scheduledFor).toLocaleString('pt-BR', { timeZone: fuso }))}`}
           </p>
           {etapas && (
             <div className="space-y-2">
@@ -335,7 +355,7 @@ export function ReviewPage() {
               <button
                 type="button"
                 className="rounded border border-neutral-400 px-3 py-1 disabled:opacity-50"
-                disabled={!podeAprovar(revisao.item.state, horarioLocal)}
+                disabled={!podeAprovar(revisao.item.state, horarioLocal, fuso)}
                 onClick={() => void aprovar()}
               >
                 {textos.aprovar}

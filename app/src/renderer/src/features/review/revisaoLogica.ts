@@ -2,6 +2,7 @@
 // conversão de listas digitadas e de horário local para UTC.
 import type { EdicaoDeMetadados, LimitesDaRede, MetadadosDaRede } from '../../../../shared/ipc'
 import { TEXTOS } from '../../lib/strings'
+import { instanteNoFuso } from '../calendar/calendarioLogica'
 
 export interface Contador {
   usado: number
@@ -40,10 +41,15 @@ export function textoDaLista(itens: readonly string[]): string {
   return itens.join(', ')
 }
 
-/** Converte o valor de `datetime-local` (horário local, sem fuso) para ISO 8601 em UTC, ou null. */
-export function horarioParaUtc(valorLocal: string): string | null {
-  if (valorLocal.trim() === '') return null
-  const data = new Date(valorLocal)
+/**
+ * Converte o valor de `datetime-local` (horário civil, sem fuso) para ISO 8601 em UTC, lendo-o
+ * no fuso das Configurações (RN-09), não no do sistema; null se vazio ou inválido.
+ */
+export function horarioParaUtc(valorLocal: string, fuso: string): string | null {
+  const partes = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(valorLocal.trim())
+  if (!partes) return null
+  const [ano, mes, dia, hora, minuto] = partes.slice(1).map(Number)
+  const data = instanteNoFuso(ano, mes, dia, hora, minuto, fuso)
   return Number.isNaN(data.getTime()) ? null : data.toISOString()
 }
 
@@ -67,6 +73,8 @@ export function rotuloDaRede(rede: string): string {
 }
 
 /** Só pode aprovar com horário preenchido e um item que ainda não foi aprovado nem descartado. */
-export function podeAprovar(estado: string, horarioLocal: string): boolean {
-  return horarioParaUtc(horarioLocal) !== null && estado !== 'aprovado' && estado !== 'descartado'
+export function podeAprovar(estado: string, horarioLocal: string, fuso: string): boolean {
+  return (
+    horarioParaUtc(horarioLocal, fuso) !== null && estado !== 'aprovado' && estado !== 'descartado'
+  )
 }

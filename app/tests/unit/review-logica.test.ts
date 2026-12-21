@@ -9,6 +9,8 @@ import {
   textoDaLista,
 } from '../../src/renderer/src/features/review/revisaoLogica'
 
+const FUSO = 'America/Sao_Paulo'
+
 describe('RN-04: contadores da revisão contra os limites da rede', () => {
   it('rn04_contador_marca_excesso_so_acima_do_limite', () => {
     expect(contador(10, 10).excedido).toBe(false)
@@ -53,17 +55,23 @@ describe('RF-05: entrada da revisão', () => {
 
 describe('RN-03 e RN-09: aprovação com horário em UTC', () => {
   it('rn03_horario_local_vira_utc_e_vazio_vira_nulo', () => {
-    expect(horarioParaUtc('')).toBeNull()
-    expect(horarioParaUtc('nao-e-data')).toBeNull()
-    const utc = horarioParaUtc('2026-12-20T10:30')
+    expect(horarioParaUtc('', FUSO)).toBeNull()
+    expect(horarioParaUtc('nao-e-data', FUSO)).toBeNull()
+    const utc = horarioParaUtc('2026-12-20T10:30', FUSO)
     expect(utc).not.toBeNull()
     expect(utc?.endsWith('Z')).toBe(true)
   })
 
+  it('fc1_t13_horario_usa_o_fuso_das_configuracoes_e_nao_o_do_sistema', () => {
+    expect(horarioParaUtc('2026-12-20T10:30', 'America/Sao_Paulo')).toBe('2026-12-20T13:30:00.000Z')
+    expect(horarioParaUtc('2026-12-20T10:30', 'Asia/Tokyo')).toBe('2026-12-20T01:30:00.000Z')
+    expect(horarioParaUtc('', 'Asia/Tokyo')).toBeNull()
+  })
+
   it('rn03_sem_horario_ou_ja_decidido_nao_pode_aprovar', () => {
-    expect(podeAprovar('transcrito', '')).toBe(false)
-    expect(podeAprovar('transcrito', '2026-12-20T10:30')).toBe(true)
-    expect(podeAprovar('aprovado', '2026-12-20T10:30')).toBe(false)
-    expect(podeAprovar('descartado', '2026-12-20T10:30')).toBe(false)
+    expect(podeAprovar('transcrito', '', FUSO)).toBe(false)
+    expect(podeAprovar('transcrito', '2026-12-20T10:30', FUSO)).toBe(true)
+    expect(podeAprovar('aprovado', '2026-12-20T10:30', FUSO)).toBe(false)
+    expect(podeAprovar('descartado', '2026-12-20T10:30', FUSO)).toBe(false)
   })
 })

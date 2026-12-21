@@ -56,7 +56,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 | R1-L10 | lógico | dispatch.py (publicar agora / remarcar sem rota) | média | corrigido — FC1-T10 |
 | R1-L11 | lógico | automatico.py (agenda ignora picos) | média | corrigido — FC1-T11 |
 | R1-L12 | lógico | calendar_sync/sync.py (mover atrasado no Google) | média | corrigido — FC1-T12 |
-| R1-L13 | lógico | revisaoLogica.ts / ReviewPage.tsx (fuso) | média | confirmado — FC1-T13 |
+| R1-L13 | lógico | revisaoLogica.ts / ReviewPage.tsx (fuso) | média | corrigido — FC1-T13 |
 | R1-B2 | execução | reframe.py (expressão aninhada > ~100 níveis) | alta | confirmado — FC1-T14 |
 | R1-B4 | execução | captions.py (ASS compartilhado entre workers) | alta | confirmado — FC1-T15 |
 | R1-B6 | execução | lifecycle.ts (motor morre depois de pronto) | alta | confirmado — FC1-T16 |
@@ -111,6 +111,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - R1-L14 (média): `cleanup_enabled` (padrão `1`) e `cleanup_raw_to_trash` (padrão `0`) entram em `DEFAULTS`, em `valida()` (aceita `1/0/true/false`, grava `1/0`, formato que `jobs/cleanup.py` lê) e em `ConfiguracoesIn`. Regressão: `test_rf21_rn05_settings_store_aceita_chaves_de_limpeza`. FC1-T06.
 - R1-L11 (média): o modo automático agora agenda no próximo pico da primeira rede da regra (`peaks.proximo_pico`, fuso das configurações), não na próxima hora cheia; sem pico cadastrado na rede, mantém a próxima hora cheia. Regressão: `test_rf11_modo_automatico_agenda_no_proximo_pico_da_rede`. FC1-T11.
 - R1-L12 (média): mover no Google o evento de uma publicação `atrasado` ou `aguardando_quota` agora reagenda como a rota `reagendar`: cancela os jobs `publicar` pendentes (job em execução: aviso e horário volta), volta a `agendado` e atualiza `updated_at`. O Google só vence se o `updated` do evento for mais recente que o `updated_at` local da publicação (RN-19, decisão de 2026-12-21). Regressão: `test_rn19_mover_evento_de_atrasado_volta_a_agendado`, `test_rn19_mover_evento_de_aguardando_quota_cancela_o_job_pendente`, `test_rn19_edicao_local_mais_recente_vence_a_do_google_na_publicacao`. FC1-T12.
+- R1-L13 (média): a Revisão agora lê o horário de aprovação no fuso das Configurações (`timezone`, padrão America/Sao_Paulo), não no do sistema, e mostra o horário agendado no mesmo fuso (RN-09); `horarioParaUtc` e `podeAprovar` recebem o fuso. Regressão: `fc1_t13_horario_usa_o_fuso_das_configuracoes_e_nao_o_do_sistema` em `app/tests/unit/review-logica.test.ts` e `fc1_t13_aprova_no_fuso_das_configuracoes` em `app/tests/unit/review-page.test.tsx`. FC1-T13.
 
 ## Descartados
 - (nenhum)
