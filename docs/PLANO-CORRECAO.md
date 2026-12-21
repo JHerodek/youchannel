@@ -289,7 +289,7 @@ Decisões da caixa (2026-12-21):
 - [ ] FC4-T04 — YouTube reagendado não reaproveita sessão de upload antiga (R4-B4). Grav.: média.
 - [ ] FC4-T05 — `requer_acao` e descarte de token ao desconectar conta (R4-A4, D4-1). Grav.: alta.
 - [ ] FC4-T06 — Ação "Agendar nas redes que faltam" no item aprovado (R4-A12, D4-2). Grav.: média.
-- [ ] FC4-T07 — Calendário: compromisso de dia inteiro na data certa e reagendamento de publicação `falhou` (R4-A8, R4-A9). Grav.: média.
+- [x] FC4-T07 — Calendário: compromisso de dia inteiro na data certa e reagendamento de publicação `falhou` (R4-A8, R4-A9). Grav.: média. — concluída (PR #159, merge em 2026-12-21)
 - [ ] FC4-T08 — Limites do Instagram: menções e hashtags contadas na descrição (R4-A10). Grav.: média.
 - [x] FC4-T09 — FFmpeg/ffprobe com UTF-8 explícito (R4-B5). Grav.: média. — concluída (PR #158, merge em 2026-12-21)
 - [ ] FC4-T10 — Cancelar publicação respeita condição de estado (R4-B7). Grav.: baixa.
@@ -297,6 +297,8 @@ Decisões da caixa (2026-12-21):
 - [ ] FC4-T12 — Verificar na doc da Meta o estado PUBLISHED do contêiner e corrigir só se confirmado (R4-B6). Grav.: média.
 
 ### Corrigidos (R4)
+- R4-A8 (média): o sync gravava a data de evento de dia inteiro do Google como 00:00 UTC e enviava `_utc(inicio).date()`, enquanto o app agrupa pelo dia no fuso do usuário; o compromisso aparecia no dia anterior em fuso negativo e ia ao Google no dia anterior em fuso positivo. Agora o dia inteiro é data civil no fuso do usuário (configuração `timezone`), na leitura (início do dia local convertido a UTC) e no envio (data local). Teste: `test_fc4_t07_dia_inteiro_*`.
+- R4-A9 (média): `ESTADOS_REAGENDAVEIS` do sync não incluía `falhou`, que a rota de reagendar aceita; mover no Google o evento de uma publicação `falhou` era desfeito com a mensagem falsa "já foi enviada ou está em envio". Agora `falhou` é reagendável pelo sync (volta a `agendado`) e a mensagem só diz "já foi enviada" em `publicando`/`publicado`. Teste: `test_fc4_t07_mover_evento_de_publicacao_falhou_reagenda`.
 - R4-B5 (média): chamadas ao FFmpeg/ffprobe com `text=True` sem codificação decodificavam a saída em cp1252 no Windows e quebravam com acentos no nome do arquivo. Corrigido em FC4-T09: `encoding="utf-8"` e `errors="replace"` em todas as chamadas que leem texto (probe, silêncio, reenquadramento, legendas, capa).
 
 - R4-B2 (alta, FC4-T02): o laço do tique do agendador captura a exceção da iteração, registra `scheduler tick failed` com traceback e segue no próximo intervalo; `CancelledError` continua propagando. Não há campo de erro no `/health` (é estático e o app não tem ponto para isso), então só log. Teste: `test_fc4_t02_tique_continua_apos_excecao`.
