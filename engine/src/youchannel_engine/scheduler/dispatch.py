@@ -202,7 +202,8 @@ def cancela_jobs_pendentes(session: Session, publicacao_id: int) -> int:
 
     Ao reagendar, o job antigo (por exemplo o de quota, com `next_run_at` no horário velho)
     não pode publicar antes do novo horário. Job em execução não é cancelado: levanta
-    `JobEmExecucaoError`. Quem chama confirma a transação.
+    `JobEmExecucaoError`. Cada job só é cancelado se continua no estado lido; se o worker o
+    reservou no meio, levanta o mesmo erro (R6-1). Quem chama confirma a transação.
     """
     jobs = [
         job
@@ -214,11 +215,17 @@ def cancela_jobs_pendentes(session: Session, publicacao_id: int) -> int:
     agora = datetime.now(UTC)
     cancelados = 0
     for job in jobs:
-        if job.state in CANCELAVEIS:
-            job.state = JobState.CANCELADO
-            job.next_run_at = None
-            job.updated_at = agora
+        if job.state not in CANCELAVEIS:
+            continue
+        resultado = session.execute(
+            update(Job)
+            .where(Job.id == job.id, Job.state == job.state)
+            .values(state=JobState.CANCELADO, next_run_at=None, updated_at=agora)
+        )
+        if int(cast(Any, resultado).rowcount) == 1:
             cancelados += 1
+        elif session.scalar(select(Job.state).where(Job.id == job.id)) == JobState.EM_EXECUCAO:
+            raise JobEmExecucaoError(f"publicação {publicacao_id} tem job em execução")
     return cancelados
 
 
@@ -307,13 +314,27 @@ def marca_requer_acao_da_conta(session: Session, conta_id: int) -> list[int]:
         )
     ).all()
     for publicacao in publicacoes:
-        try:
-            cancela_jobs_pendentes(session, publicacao.id)
-        except JobEmExecucaoError:
+        publicacao_id, estado_lido = publicacao.id, publicacao.state
+        atualizado_lido = publicacao.updated_at
+        # UPDATE condicionado ao estado lido (R6-1), antes de cancelar os jobs: se o worker ou o
+        # tique mudou a publicação no meio, nada muda nela nem na fila.
+        gravou = session.execute(
+            update(Publication)
+            .where(Publication.id == publicacao_id, Publication.state == estado_lido)
+            .values(state=REQUER_ACAO, updated_at=datetime.now(UTC))
+        )
+        if int(cast(Any, gravou).rowcount) != 1:
             continue
-        publicacao.state = REQUER_ACAO
-        publicacao.updated_at = datetime.now(UTC)
-        marcadas.append(publicacao.id)
+        try:
+            cancela_jobs_pendentes(session, publicacao_id)
+        except JobEmExecucaoError:
+            session.execute(
+                update(Publication)
+                .where(Publication.id == publicacao_id)
+                .values(state=estado_lido, updated_at=atualizado_lido)
+            )
+            continue
+        marcadas.append(publicacao_id)
     return marcadas
 
 
