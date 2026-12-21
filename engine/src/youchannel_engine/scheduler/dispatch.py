@@ -245,6 +245,25 @@ def _antes_do_horario(engine: Engine, publicacao_id: int) -> bool:
         return horario > agora
 
 
+def _devolve_envio_antecipado(engine: Engine, publicacao_id: int) -> bool:
+    """Envio antecipado enfileirado cujo agendamento nativo deixou de valer volta a `agendado`.
+
+    Sem agendamento nativo (visibilidade não-pública no YouTube) e com o horário no futuro, o
+    envio sairia antes da hora; o despacho normal publica no horário (FC3-T09, R3-B4).
+    """
+    with Session(engine) as session:
+        publicacao = session.get(Publication, publicacao_id)
+        if publicacao is None or publicacao.state != ENFILEIRADA:
+            return False
+        if publicacao.scheduled_for is None:
+            return False
+        if _utc(publicacao.scheduled_for) <= datetime.now(UTC):
+            return False
+        if _agendamento_nativo(engine, publicacao.network):
+            return False
+    return _marca(engine, publicacao_id, (ENFILEIRADA,), AGENDADO) > 0
+
+
 def _item_da_publicacao(engine: Engine, publicacao_id: int) -> int | None:
     with Session(engine) as session:
         return session.scalar(select(Publication.item_id).where(Publication.id == publicacao_id))
@@ -340,6 +359,9 @@ def criar_handler_publicacao(
         if _antes_do_horario(engine, publicacao_id):
             _log.info("publication %s still scheduled for later; job skipped", publicacao_id)
             return  # job antigo reenfileirado ("Repetir") após reagendar: não antecipa (R3-A1)
+        if _devolve_envio_antecipado(engine, publicacao_id):
+            _log.info("publication %s back to scheduled; no native scheduling", publicacao_id)
+            return
         item_da_publicacao = _item_da_publicacao(engine, publicacao_id)
         if item_da_publicacao is not None and _edicao_pendente(engine, item_da_publicacao):
             # Etapas alteradas depois do agendamento: a edição ainda refaz os derivados. Não envia
