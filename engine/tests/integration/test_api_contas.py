@@ -195,3 +195,17 @@ def test_r5_b5_token_revogado_marca_a_conta_e_pede_acao_nas_publicacoes(app: Fas
     with Session(app.state.engine) as session:
         assert session.get(Publication, pub_id).state == "requer_acao"  # type: ignore[union-attr]
     assert cliente.post("/api/v1/accounts/999/requires-action", headers=AUTH).status_code == 404
+
+
+def test_r6_4_listagem_devolve_conta_requer_acao_e_reconectar_a_reativa(app: FastAPI) -> None:
+    """R6-4: a listagem traz a conta `requer_acao`; reconectar volta a `conectada`."""
+    cliente = TestClient(app)
+    corpo = {"network": "youtube", "display_name": "Canal", "external_id": "UC1"}
+    conta_id = cliente.post("/api/v1/accounts", json=corpo, headers=AUTH).json()["id"]
+    cliente.post(f"/api/v1/accounts/{conta_id}/requires-action", headers=AUTH)
+
+    contas = cliente.get("/api/v1/accounts", headers=AUTH).json()["items"]
+    assert [(c["id"], c["state"]) for c in contas] == [(conta_id, "requer_acao")]
+
+    nova = cliente.post("/api/v1/accounts", json=corpo, headers=AUTH).json()
+    assert (nova["id"], nova["state"]) == (conta_id, "conectada")

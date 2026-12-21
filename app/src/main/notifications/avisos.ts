@@ -9,6 +9,8 @@ export interface AvisoDePublicacao {
   publicacaoId: number
   itemName: string
   network: string
+  /** `requer_acao` por token revogado ou expirado, não por desconexão na tela (R6-4). */
+  conexaoPerdida?: boolean
 }
 
 // Estado da publicação no motor -> aviso. Só transições para estes estados avisam.
@@ -57,5 +59,6 @@ export function mensagemDoAviso(aviso: AvisoDePublicacao): { title: string; body
   const rede = textos.redes[aviso.network] ?? aviso.network
   const item = aviso.itemName || `Publicação ${aviso.publicacaoId}`
   const bloco = textos[aviso.tipo]
-  return { title: bloco.titulo, body: bloco.mensagem(item, rede) }
+  const mensagem = aviso.conexaoPerdida ? textos.requer_acao.mensagemConexaoPerdida : bloco.mensagem
+  return { title: bloco.titulo, body: mensagem(item, rede) }
 }

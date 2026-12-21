@@ -505,6 +505,7 @@ void app.whenReady().then(() => {
 function iniciarAvisosDePublicacoes(logs: AppLog): void {
   const monitor = new MonitorDePublicacoes({
     listar: async () => (await motorPronto().listarPublicacoes()).items,
+    listarContas: () => motorPronto().listarContas(),
     notificar: mostrarAvisoDePublicacao,
     registrar: (mensagem) => logs.escrever('erro', mensagem),
   })

@@ -66,7 +66,16 @@ export function ContasPanel() {
     }
   }
 
-  const conectadas = (contas ?? []).filter((c) => c.state === 'conectada')
+  function botaoDeConectar(rede: ContaDaRede['network']): string {
+    if (rede === 'instagram') return textos.conectarInstagram
+    if (rede === 'tiktok') return textos.conectarTikTok
+    return textos.conectar
+  }
+
+  // `requer_acao` continua na lista (R6-4); a desconectada pelo usuário sai.
+  const visiveis = (contas ?? []).filter(
+    (c) => c.state === 'conectada' || c.state === 'requer_acao',
+  )
 
   return (
     <section aria-labelledby="titulo-contas" className="w-full max-w-2xl space-y-4">
@@ -74,20 +83,29 @@ export function ContasPanel() {
         {textos.titulo}
       </h2>
       {erro && <p role="alert">{erro}</p>}
-      {contas !== null && conectadas.length === 0 && <p>{textos.nenhuma}</p>}
+      {contas !== null && visiveis.length === 0 && <p>{textos.nenhuma}</p>}
       <ul className="space-y-2">
-        {conectadas.map((conta) => (
+        {visiveis.map((conta) => (
           <li
             key={conta.id}
             className="flex items-center justify-between gap-3 rounded border border-neutral-400 p-3"
           >
             <span>
               <span className="font-medium">{conta.displayName}</span> ·{' '}
-              {rotuloDaRede(conta.network)} · {textos.conectada}
+              {rotuloDaRede(conta.network)} ·{' '}
+              {conta.state === 'requer_acao' ? (
+                <strong>
+                  {textos.precisaDeAcao}. {textos.comoReconectar(botaoDeConectar(conta.network))}
+                </strong>
+              ) : (
+                textos.conectada
+              )}
             </span>
-            <button type="button" className="underline" onClick={() => void desconectar(conta)}>
-              {textos.desconectar}
-            </button>
+            {conta.state === 'conectada' && (
+              <button type="button" className="underline" onClick={() => void desconectar(conta)}>
+                {textos.desconectar}
+              </button>
+            )}
           </li>
         ))}
       </ul>
