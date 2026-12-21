@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from youchannel_engine.pipeline.edit.silence import SilenceError
+from youchannel_engine.pipeline.edit.silence import SilenceError, saida_atomica
 
 MAX_PALAVRAS = 6
 PAUSA_QUEBRA_S = 0.8
@@ -129,23 +129,24 @@ def queima_legendas(
     # Nome por destino (um por item) e só com caracteres seguros para o filtro `ass`.
     ass = pasta / f"{re.sub(r'[^A-Za-z0-9_-]', '_', destino.stem)}.ass"
     ass.write_text(gera_ass(blocos), encoding="utf-8")
-    comando = [
-        ffmpeg, "-y", "-v", "error", "-i", str(video.resolve()),
-        "-vf", f"ass={ass.name}",
-        "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast",
-        "-crf", "23", "-c:a", "copy", "-movflags", "+faststart", destino.name,
-    ]  # fmt: skip
     try:
-        subprocess.run(
-            comando,
-            cwd=pasta,
-            check=True,
-            timeout=CAPTIONS_TIMEOUT_S,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
+        with saida_atomica(destino) as parcial:
+            comando = [
+                ffmpeg, "-y", "-v", "error", "-i", str(video.resolve()),
+                "-vf", f"ass={ass.name}",
+                "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast",
+                "-crf", "23", "-c:a", "copy", "-movflags", "+faststart", parcial.name,
+            ]  # fmt: skip
+            subprocess.run(
+                comando,
+                cwd=pasta,
+                check=True,
+                timeout=CAPTIONS_TIMEOUT_S,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
     except subprocess.CalledProcessError as erro:
         raise SilenceError(f"ffmpeg falhou ao queimar legendas: {erro.stderr[-300:]}") from erro
     finally:

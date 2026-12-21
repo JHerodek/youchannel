@@ -15,7 +15,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from youchannel_engine.pipeline.edit.silence import SilenceError, interpreta_duracao
+from youchannel_engine.pipeline.edit.silence import (
+    SilenceError,
+    interpreta_duracao,
+    saida_atomica,
+)
 
 MODELO_ROSTO = Path(__file__).parent / "modelos" / "blaze_face_short_range.tflite"
 ALVO_LARGURA = 1080
@@ -220,23 +224,24 @@ def reenquadrar(video: Path, destino: Path, ffmpeg: str = "ffmpeg") -> Reenquadr
         f"scale={ALVO_LARGURA}:{ALVO_ALTURA},setsar=1"
     )
     mapas = ["-map", "0:a:0", "-c:a", "aac"] if cabecalho.tem_audio else ["-an"]
-    comando = [
-        ffmpeg, "-y", "-v", "error", "-i", str(video),
-        "-vf", filtro,
-        "-map", "0:v:0", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-        *mapas,
-        "-movflags", "+faststart", str(destino),
-    ]  # fmt: skip
     try:
-        subprocess.run(
-            comando,
-            check=True,
-            timeout=REFRAME_TIMEOUT_S,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
+        with saida_atomica(destino) as parcial:
+            comando = [
+                ffmpeg, "-y", "-v", "error", "-i", str(video),
+                "-vf", filtro,
+                "-map", "0:v:0", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                *mapas,
+                "-movflags", "+faststart", str(parcial),
+            ]  # fmt: skip
+            subprocess.run(
+                comando,
+                check=True,
+                timeout=REFRAME_TIMEOUT_S,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
     except subprocess.CalledProcessError as erro:
         raise SilenceError(f"ffmpeg falhou ao reenquadrar: {erro.stderr[-300:]}") from erro
     return Reenquadramento(
