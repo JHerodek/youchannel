@@ -414,7 +414,7 @@ def criar_handler_publicacao(
         if _conta_desconectada(engine, publicacao_id):
             # Conta desconectada: não publica com token que ficou em memória (D4-1).
             # `publicando` entra só se for resto de queda (sem outro job vivo) (R5-B1).
-            de = _ESTADOS_PUBLICAVEIS
+            de: tuple[str, ...] = _ESTADOS_PUBLICAVEIS
             if _retomavel_apos_queda(engine, publicacao_id, ctx):
                 de = (*de, PUBLICANDO)
             _marca(engine, publicacao_id, de, REQUER_ACAO)
