@@ -39,6 +39,13 @@ export const TEXTOS_MAIN = {
         `${item} passou do horário previsto para o ${rede} e ainda não foi publicado. Abra a Lista para publicar agora ou remarcar.`,
     },
   },
+  agendaGoogle: {
+    tituloPergunta: 'Google Agenda: confirmação necessária',
+    tituloAviso: 'Google Agenda: aviso',
+    tituloAgendaAusente: 'Google Agenda: agenda apagada',
+    mensagemAgendaAusente:
+      'A agenda "YouChannel" foi apagada no Google e a sincronização está pausada. Reconecte a agenda em Configurações para recriá-la.',
+  },
   lembreteCompromisso: {
     titulo: (titulo: string) => `Lembrete: ${titulo}`,
     mensagem: (horario: string) => `Começa às ${horario}.`,
