@@ -21,6 +21,7 @@ Medida em `origin/main` (45fe388) em 2026-12-21.
 - No PR #100, o CI falhou uma vez no passo "e2e do Electron sob xvfb": `miniaturas.spec.ts > rf20_escolhe_capa` não viu "Motor pronto" em 30 s. Local: o teste passa sozinho, e a suíte e2e inteira passa (20/20) com `xvfb-run`. Um re-run do job passou. Provável lentidão do runner. Monitorar: se voltar a falhar, vira achado de correção (teste de espera ou tempo de subida do motor).
 
 ## Corrigidos
+- FC1-T25 (média): aprovar na Revisão uma rede da regra sem conta conectada agora avisa o usuário: a resposta de `POST /videos/{id}/aprovar` traz `networks_without_account` e a tela mostra, em `role="status"`, as redes sem agendamento e o caminho (painel Contas). A aprovação continua valendo e nenhuma `Publication` é criada (RN-03). Regressão: `test_fc1_t25_aprovar_sem_conta_avisa_a_rede` e `fc1_t25_aprovar_sem_conta_avisa_a_rede_e_o_caminho`.
 - Nenhum achado de auditor ainda (linha de base).
 
 ## Descartados
@@ -97,7 +98,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - [x] FC1-T22 — Encerramento do motor não deixa FFmpeg órfão (encerramento gracioso e `taskkill /T` como último recurso). Grav.: média. Arquivos: `app/src/main/engine/system.ts`, `index.ts`, motor `main.py`. Depende de: nada. — concluída (PR #126, merge em 2026-12-21)
 - [x] FC1-T23 — Falha parcial na sincronização não deixa eventos marcados com ID revertido. Grav.: média. Arquivos: `scheduler/calendar_sync/sync.py`, `api/v1/calendario.py`. Depende de: FC1-T19. — concluída (PR #127, merge em 2026-12-21)
 - [x] FC1-T24 — Modo automático: com mais de uma rede com tabela de picos, o horário-base usa a média das redes (e não só a primeira). Grav.: média. Arquivos: `pipeline/automatico.py`. Origem: decisão do usuário em 2026-12-21 sobre o FC1-T11. Depende de: nada. — concluída (PR #128, merge em 2026-12-21)
-- [ ] FC1-T25 — Aprovar na Revisão uma rede sem conta conectada avisa o usuário (rede e caminho para conectar), sem perder a aprovação silenciosamente (RN-03). Grav.: média. Arquivos: `review.py`, `api/v1/revisao.py`, `ReviewPage.tsx`, `strings.ts`. Origem: decisão do usuário em 2026-12-21 sobre o FC1-T02. Depende de: nada.
+- [x] FC1-T25 — Aprovar na Revisão uma rede sem conta conectada avisa o usuário (rede e caminho para conectar), sem perder a aprovação silenciosamente (RN-03). Grav.: média. Arquivos: `review.py`, `api/v1/revisao.py`, `ReviewPage.tsx`, `strings.ts`. Origem: decisão do usuário em 2026-12-21 sobre o FC1-T02. Depende de: nada. — concluída (PR #129, merge em 2026-12-21)
 - [ ] FC1-T26 — Testes que faltam: dois jobs `publicar` concorrentes na mesma publicação (sem envio duplicado) e 409 ao reagendar com job em execução. Grav.: média. Arquivos: `engine/tests/integration/`. Origem: lacunas dos FC1-T04 e FC1-T05, decisão do usuário em 2026-12-21. Depende de: nada.
 
 ## Corrigidos

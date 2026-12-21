@@ -111,11 +111,19 @@ def cria_publicacoes(
     session.commit()
 
 
-def agenda_na_revisao(session: Session, item_id: int, horario: datetime, agora: datetime) -> None:
-    """Depois de aprovar na Revisão, agenda nas redes da regra com conta conectada (RF-05)."""
+def agenda_na_revisao(
+    session: Session, item_id: int, horario: datetime, agora: datetime
+) -> list[str]:
+    """Depois de aprovar na Revisão, agenda nas redes da regra com conta conectada (RF-05).
+
+    Devolve as redes da regra com metadados e sem conta conectada, que ficaram sem agendar
+    (o usuário é avisado; a aprovação não se perde em silêncio, RN-03).
+    """
     regra = regra_ativa(session)
     contas, metadados = alvos_de_publicacao(session, item_id, regra)
     cria_publicacoes(session, item_id, regra, contas, metadados, horario, agora)
+    com_conta = {conta.network for conta in contas}
+    return [rede for rede in regra.redes if rede in metadados and rede not in com_conta]
 
 
 def aplica_modo_automatico(engine: Engine, item_id: int, agora: datetime) -> bool:

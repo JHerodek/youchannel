@@ -101,10 +101,14 @@ def aprovar(video_id: int, corpo: AprovarRequest, session: SessionDep) -> Revisa
     try:
         agora = datetime.now(UTC)
         item = review.aprova(session, video_id, corpo.scheduled_for, agora=agora)
-        agenda_na_revisao(session, video_id, item.scheduled_for or corpo.scheduled_for, agora)
+        sem_conta = agenda_na_revisao(
+            session, video_id, item.scheduled_for or corpo.scheduled_for, agora
+        )
     except (LookupError, review.AcaoInvalidaError, review.DadosInvalidosError) as erro:
         raise _traduz(erro) from erro
-    return _revisao(session, video_id)
+    resposta = _revisao(session, video_id)
+    resposta.networks_without_account = sem_conta
+    return resposta
 
 
 @router.post("/{video_id}/descartar", response_model=RevisaoOut)

@@ -136,6 +136,9 @@ export const TEXTOS = {
     agendamento: 'Agendar para',
     agendamentoAjuda: 'Use o seu horário local. O app guarda em UTC.',
     aprovar: 'Aprovar e agendar',
+    semConta: (redes: string[]): string =>
+      `Aprovado, mas nada foi agendado em ${redes.join(', ')}: não há conta conectada. ` +
+      'Conecte a conta no painel Contas, abaixo nesta tela, para poder publicar nessas redes.',
     descartar: 'Descartar',
     aprovado: 'Aprovado',
     descartado: 'Descartado',

@@ -41,6 +41,7 @@ export function ReviewPage() {
   const [revisao, setRevisao] = useState<RevisaoDoVideo | null>(null)
   const [versao, setVersao] = useState(0)
   const [erro, setErro] = useState<string | null>(null)
+  const [semConta, setSemConta] = useState<string[]>([])
   const [horarioLocal, setHorarioLocal] = useState('')
   const [fuso, setFuso] = useState(FUSO_PADRAO)
   const [miniaturas, setMiniaturas] = useState<MiniaturaDaRevisao[]>([])
@@ -92,6 +93,7 @@ export function ReviewPage() {
       setRevisao(await window.youchannel.lerRevisao(videoId))
       setVersao((v) => v + 1)
       setHorarioLocal('')
+      setSemConta([])
       setErro(null)
     } catch {
       setErro(TEXTOS.revisao.erroCarregar)
@@ -180,7 +182,9 @@ export function ReviewPage() {
     const utc = horarioParaUtc(horarioLocal, fuso)
     if (!revisao || utc === null) return
     try {
-      setRevisao(await window.youchannel.aprovarRevisao(revisao.item.id, utc))
+      const aprovada = await window.youchannel.aprovarRevisao(revisao.item.id, utc)
+      setRevisao(aprovada)
+      setSemConta(aprovada.redesSemConta ?? [])
       setErro(null)
     } catch {
       setErro(TEXTOS.revisao.erroAcao)
@@ -226,6 +230,15 @@ export function ReviewPage() {
         </label>
       )}
       {erro && <p role="alert">{erro}</p>}
+      {semConta.length > 0 && (
+        <p role="status">
+          {TEXTOS.revisao.semConta(
+            semConta.map(
+              (rede) => (TEXTOS.revisao.redes as Record<string, string | undefined>)[rede] ?? rede,
+            ),
+          )}
+        </p>
+      )}
       {revisao && (
         <div className="space-y-4">
           <p className="text-sm font-medium">

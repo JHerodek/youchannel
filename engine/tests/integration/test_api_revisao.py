@@ -148,6 +148,38 @@ def test_rn03_aprovar_sem_conta_nao_cria_publicacao(client: TestClient, app: Fas
         assert session.scalar(select(func.count()).select_from(Publication)) == 0
 
 
+def test_fc1_t25_aprovar_sem_conta_avisa_a_rede(client: TestClient, app: FastAPI) -> None:
+    video = _item_em_revisao(app)
+    resposta = client.post(
+        f"/api/v1/videos/{video}/aprovar", json={"scheduled_for": _em_uma_hora()}, headers=AUTH
+    )
+    assert resposta.status_code == 200
+    corpo = resposta.json()
+    assert corpo["item"]["state"] == "aprovado"
+    assert corpo["networks_without_account"] == ["youtube"]
+    with Session(app.state.engine) as session:
+        assert session.scalar(select(func.count()).select_from(Publication)) == 0
+
+
+def test_fc1_t25_aprovar_com_conta_nao_avisa(client: TestClient, app: FastAPI) -> None:
+    video = _item_em_revisao(app)
+    with Session(app.state.engine) as session:
+        session.add(
+            Account(
+                network="youtube",
+                display_name="Canal",
+                external_id="c1",
+                state="conectada",
+                created_at=T0,
+            )
+        )
+        session.commit()
+    resposta = client.post(
+        f"/api/v1/videos/{video}/aprovar", json={"scheduled_for": _em_uma_hora()}, headers=AUTH
+    )
+    assert resposta.json()["networks_without_account"] == []
+
+
 def test_aprovar_com_horario_passado_responde_422(client: TestClient, app: FastAPI) -> None:
     video = _item_em_revisao(app)
     passado = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
