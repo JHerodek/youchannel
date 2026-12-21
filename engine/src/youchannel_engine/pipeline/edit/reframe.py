@@ -123,14 +123,25 @@ def expressao_de_x(chaves: Sequence[tuple[float, float]]) -> str:
     """Expressão do FFmpeg, em função de `t`, que interpola linearmente as chaves (tempo, x)."""
     if not chaves:
         return "0"
-    expr = f"{chaves[-1][1]:.2f}"
-    for i in range(len(chaves) - 2, -1, -1):
+    if len(chaves) == 1:
+        return f"{chaves[0][1]:.2f}"
+
+    def trecho(i: int) -> str:
         t0, x0 = chaves[i]
         t1, x1 = chaves[i + 1]
         inclinacao = (x1 - x0) / (t1 - t0) if t1 > t0 else 0.0
-        trecho = f"{x0:.2f}+{inclinacao:.4f}*(t-{t0:.4f})"
-        expr = f"if(lt(t,{t1:.4f}),{trecho},{expr})"
-    return expr
+        return f"{x0:.2f}+{inclinacao:.4f}*(t-{t0:.4f})"
+
+    def arvore(inicio: int, fim: int) -> str:
+        # Trechos inicio..fim-1; busca binária em `if`, profundidade log2(n). O aninhamento
+        # linear estourava o limite de níveis do avaliador do FFmpeg em vídeos longos.
+        if fim - inicio == 1:
+            return trecho(inicio)
+        meio = (inicio + fim) // 2
+        return f"if(lt(t,{chaves[meio][0]:.4f}),{arvore(inicio, meio)},{arvore(meio, fim)})"
+
+    ultimo_t, ultimo_x = chaves[-1]
+    return f"if(lt(t,{ultimo_t:.4f}),{arvore(0, len(chaves) - 1)},{ultimo_x:.2f})"
 
 
 def _amostra_rostos(

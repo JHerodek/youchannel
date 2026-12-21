@@ -57,7 +57,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 | R1-L11 | lógico | automatico.py (agenda ignora picos) | média | corrigido — FC1-T11 |
 | R1-L12 | lógico | calendar_sync/sync.py (mover atrasado no Google) | média | corrigido — FC1-T12 |
 | R1-L13 | lógico | revisaoLogica.ts / ReviewPage.tsx (fuso) | média | corrigido — FC1-T13 |
-| R1-B2 | execução | reframe.py (expressão aninhada > ~100 níveis) | alta | confirmado — FC1-T14 |
+| R1-B2 | execução | reframe.py (expressão aninhada > ~100 níveis) | alta | corrigido — FC1-T14 |
 | R1-B4 | execução | captions.py (ASS compartilhado entre workers) | alta | confirmado — FC1-T15 |
 | R1-B6 | execução | lifecycle.ts (motor morre depois de pronto) | alta | confirmado — FC1-T16 |
 | R1-B8 | execução | etapas.py / handlers (revisão altera derivado) | média | confirmado — FC1-T17 |
@@ -86,7 +86,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - [x] FC1-T11 — Modo automático agenda no próximo pico da tabela, não na hora cheia. Grav.: média. Arquivos: `pipeline/automatico.py`. Depende de: nada. — concluída (PR #112, merge em 2026-12-21)
 - [x] FC1-T12 — Mover no Google uma publicação `atrasado` ou `aguardando_quota` volta a `agendado`; conflito resolvido pela edição mais recente (RN-19). Grav.: média. Arquivos: `scheduler/calendar_sync/sync.py`. Depende de: nada. — concluída (PR #115, merge em 2026-12-21)
 - [x] FC1-T13 — Aprovação na Revisão usa o fuso das Configurações (ida e volta). Grav.: média. Arquivos: `app/src/renderer/src/features/review/revisaoLogica.ts`, `ReviewPage.tsx`. Depende de: nada. — concluída (PR #116, merge em 2026-12-21; merge manual às 15:12:35, antes do CI do head terminar às 15:14:30; CI do head e da `main` ficaram verdes depois)
-- [ ] FC1-T14 — Reenquadramento não falha em vídeos longos (expressão de trajetória com número limitado de níveis). Grav.: alta. Arquivos: `pipeline/edit/reframe.py`. Depende de: nada.
+- [x] FC1-T14 — Reenquadramento não falha em vídeos longos (expressão de trajetória com número limitado de níveis). Grav.: alta. Arquivos: `pipeline/edit/reframe.py`. Depende de: nada. — concluída (PR #118, merge em 2026-12-21)
 - [ ] FC1-T15 — Legendas: arquivo ASS por item, apagado no fim. Grav.: alta. Arquivos: `pipeline/edit/captions.py`. Depende de: nada.
 - [ ] FC1-T16 — Motor que cai depois de pronto vira `failed` com aviso e reinício limitado. Grav.: alta. Arquivos: `app/src/main/engine/lifecycle.ts`, `index.ts`. Depende de: nada.
 - [ ] FC1-T17 — Publicação envia o derivado final mesmo após mudança de etapas na Revisão. Grav.: média. Arquivos: `api/v1/etapas.py`, `scheduler/dispatch.py`. Depende de: FC1-T01.
@@ -115,6 +115,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - R1-L11 (média): o modo automático agora agenda no próximo pico da primeira rede da regra (`peaks.proximo_pico`, fuso das configurações), não na próxima hora cheia; sem pico cadastrado na rede, mantém a próxima hora cheia. Regressão: `test_rf11_modo_automatico_agenda_no_proximo_pico_da_rede`. FC1-T11.
 - R1-L12 (média): mover no Google o evento de uma publicação `atrasado` ou `aguardando_quota` agora reagenda como a rota `reagendar`: cancela os jobs `publicar` pendentes (job em execução: aviso e horário volta), volta a `agendado` e atualiza `updated_at`. O Google só vence se o `updated` do evento for mais recente que o `updated_at` local da publicação (RN-19, decisão de 2026-12-21). Regressão: `test_rn19_mover_evento_de_atrasado_volta_a_agendado`, `test_rn19_mover_evento_de_aguardando_quota_cancela_o_job_pendente`, `test_rn19_edicao_local_mais_recente_vence_a_do_google_na_publicacao`. FC1-T12.
 - R1-L13 (média): a Revisão agora lê o horário de aprovação no fuso das Configurações (`timezone`, padrão America/Sao_Paulo), não no do sistema, e mostra o horário agendado no mesmo fuso (RN-09); `horarioParaUtc` e `podeAprovar` recebem o fuso. Regressão: `fc1_t13_horario_usa_o_fuso_das_configuracoes_e_nao_o_do_sistema` em `app/tests/unit/review-logica.test.ts` e `fc1_t13_aprova_no_fuso_das_configuracoes` em `app/tests/unit/review-page.test.tsx`. FC1-T13.
+- R1-B2 (alta): a expressão de `x` do recorte deixou de ser uma cadeia linear de `if` (uma chave por amostra, até 200 níveis, acima do limite do avaliador do FFmpeg em vídeos de ~50 s ou mais) e virou uma busca binária de `if`, de profundidade log2(n), com o mesmo resultado. Regressão: `test_fc1_t14_reframe_de_video_longo_nao_falha` e `test_fc1_t14_expressao_nao_cresce_em_profundidade_com_o_numero_de_chaves` em `engine/tests/unit/test_reframe.py`. FC1-T14.
 
 ## Descartados
 - (nenhum)
