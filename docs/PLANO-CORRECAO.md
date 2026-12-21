@@ -46,7 +46,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 | R1-L2 | lógico | review.py / revisao.py (aprovar não cria Publication) | crítica | confirmado — FC1-T02 |
 | R1-L3 (+B7) | lógico + execução | dispatch.py (falha definitiva não chega à publicação) | alta | confirmado — FC1-T03 |
 | R1-B7 (exceção genérica, token fora do try) | execução | dispatch.py | média | confirmado — FC1-T03 |
-| R1-L4 = R1-B5 | lógico + execução | dispatch.py / queue.py (publicando preso após queda) | alta | confirmado — FC1-T04 |
+| R1-L4 = R1-B5 | lógico + execução | dispatch.py / queue.py (publicando preso após queda) | alta | corrigido — FC1-T04 |
 | R1-L5 (+B7 reagendar) | lógico + execução | publicacoes.py / dispatch.py (job de quota antigo) | alta | confirmado — FC1-T05 |
 | R1-L6 = R1-B3 | lógico + execução | settings.py (ConfiguracoesIn sem as etapas) | alta | confirmado — FC1-T06 |
 | R1-L14 | lógico | settings_store.py / cleanup.py (cleanup_enabled recusado) | média | confirmado — FC1-T06 |
@@ -101,6 +101,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - R1-L1 = R1-B1 (crítica): handler `publicar` e tique do agendador agora também fora do modo de teste, com YouTube, Instagram e TikTok reais; o token chega por `PUT /accounts/{id}/token` (memória do motor, RN-08) e o main o entrega ao iniciar o motor, ao conectar e a cada 20 s. Sem token, o job volta à fila. FC1-T01.
 - R1-L2 (crítica): aprovar na Revisão agora cria uma `Publication` agendada por conta conectada nas redes da regra, ligada aos metadados editados e com o horário escolhido; a criação é a mesma do modo automático (`pipeline/automatico.py`). Sem conta conectada, aprova sem agendar, como antes. FC1-T02.
 - R1-L3 (alta) e R1-B7 (parte: exceção genérica e token fora do `try`): o handler `publicar` agora marca a publicação `falhou` em exceção genérica (inclusive erro de `token_de()`) e quando a tentativa esgota `MAX_RETRIES`; o aviso do app (RF-16) sai da transição da publicação para `falhou`. Token ausente continua `enfileirada` (contrato do FC1-T01). Regressão: `test_rn06_*` em `engine/tests/integration/test_despacho.py`.
+- R1-L4 = R1-B5 (alta): o handler `publicar` agora retoma a publicação que ficou `publicando` após queda do motor (job recuperado por `recover_interrupted`), reaproveitando o `upload_url` guardado via `Retomada`; só não retoma se outro job da mesma publicação estiver em execução (RN-11). Regressão: `test_rf27_publicando_apos_queda_retoma_do_upload_url`. FC1-T04.
 
 ## Descartados
 - (nenhum)

@@ -25,12 +25,13 @@ from youchannel_engine.db.models import (
     Derivative,
     Item,
     ItemMetadata,
+    Job,
     Publication,
     PublicationAttempt,
 )
 from youchannel_engine.jobs.cleanup import limpar_se_concluido
 from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
-from youchannel_engine.jobs.queue import JobQueue
+from youchannel_engine.jobs.queue import JobQueue, JobState
 from youchannel_engine.jobs.retry import MAX_RETRIES
 from youchannel_engine.jobs.worker import Handler, JobContext
 from youchannel_engine.publishers.base import (
@@ -186,6 +187,26 @@ def _registra_tentativa(
         session.commit()
 
 
+def _retomavel_apos_queda(engine: Engine, publicacao_id: int, ctx: JobContext) -> bool:
+    """RF-27, RNF-09: `publicando` sem outro job vivo é resto de uma queda; o envio continua.
+
+    O job recuperado por `recover_interrupted` chega com a publicação ainda `publicando`. Se
+    outro job da mesma publicação está em execução, quem publica é ele (RN-11).
+    """
+    with Session(engine) as session:
+        estado = session.scalar(select(Publication.state).where(Publication.id == publicacao_id))
+        if estado != PUBLICANDO:
+            return False
+        outros = session.scalars(
+            select(Job).where(
+                Job.kind == KIND_PUBLICAR,
+                Job.state == JobState.EM_EXECUCAO,
+                Job.id != ctx.job_id,
+            )
+        ).all()
+        return not any((job.payload or {}).get("publication_id") == publicacao_id for job in outros)
+
+
 def criar_handler_publicacao(
     engine: Engine,
     publicadores: Mapping[str, Publisher],
@@ -202,7 +223,9 @@ def criar_handler_publicacao(
     def publicar(ctx: JobContext) -> None:
         payload = ctx.payload or {}
         publicacao_id = int(payload["publication_id"])
-        if _marca(engine, publicacao_id, _ESTADOS_PUBLICAVEIS, PUBLICANDO) == 0:
+        if _marca(engine, publicacao_id, _ESTADOS_PUBLICAVEIS, PUBLICANDO) == 0 and not (
+            _retomavel_apos_queda(engine, publicacao_id, ctx)
+        ):
             return  # já publicada, em andamento ou atrasada: nada a fazer (RN-11)
         with Session(engine) as session:
             publicacao = session.get(Publication, publicacao_id)
