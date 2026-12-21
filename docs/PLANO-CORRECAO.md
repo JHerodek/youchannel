@@ -159,7 +159,7 @@ Decisões da caixa (2026-12-21):
 | R2-A6 | lógica | etapas.py troca com publicação ativa | média | confirmado — FC2-T06 |
 | R2-A7 | lógica | contador de metadados do renderer ≠ motor (hashtags) | média | confirmado — FC2-T07 |
 | R2-B3 | execução | reagendar × tique do agendador (publica no horário antigo) | média | reproduzido — FC2-T08 |
-| R2-B4 | execução | vídeo sem áudio falha com IndexError | média | reproduzido — FC2-T09 |
+| R2-B4 | execução | vídeo sem áudio falha com IndexError | média | corrigido — FC2-T09 |
 | R2-B2 | execução | token por rede, não por conta | alta | decidido (token por conta) — FC2-T10 |
 | R2-A8 | lógica | visibilidade do YouTube | alta | decidido (configurável) — FC2-T11 |
 
@@ -175,7 +175,7 @@ Decisões da caixa (2026-12-21):
 - [ ] FC2-T06 — `PUT /etapas` responde 409 se o item tem publicação `enfileirada` ou `publicando` (RF-22, RN-11). Grav.: média. Arquivos: `engine/src/youchannel_engine/api/v1/etapas.py`. Depende de: FC1-T18 (concluída).
 - [ ] FC2-T07 — Contador de metadados do renderer mede descrição + hashtags e mostra o motivo do 422 (RN-04). Grav.: média. Arquivos: `api/v1/revisao.py` (`LimitesOut.hashtags_max`), `app/src/renderer/src/features/review/revisaoLogica.ts`, `ReviewPage.tsx`. Depende de: FC1-T07 (concluída).
 - [ ] FC2-T08 — Reagendar não é sobrescrito pelo tique do agendador no instante do vencimento (UPDATE condicionado ao estado; 409 se nada for afetado). Grav.: média. Arquivos: `api/v1/publicacoes.py`, `scheduler/dispatch.py`, `scheduler/calendar_sync/sync.py`. Depende de: nada.
-- [ ] FC2-T09 — Vídeo sem trilha de áudio falha com a mensagem "vídeo sem fala detectável" (FC1-T20), e não com IndexError. Grav.: média. Arquivos: `pipeline/transcribe/handler.py`, `whisper.py`. Depende de: FC1-T20 (concluída).
+- [x] FC2-T09 — Vídeo sem trilha de áudio falha com a mensagem "vídeo sem fala detectável" (FC1-T20), e não com IndexError. Grav.: média. Arquivos: `pipeline/transcribe/handler.py`, `whisper.py`. Depende de: FC1-T20 (concluída). — concluída (PR #135, merge em 2026-12-21)
 - [ ] FC2-T10 — Token por conta: cada publicação usa o token da sua conta (motor por `account_id`; cofre do app por conta). Grav.: alta. Arquivos: `engine/src/youchannel_engine/api/v1/accounts.py`, `core/segredos.py`, `scheduler/dispatch.py`, `app/src/main/conta/`. Depende de: FC1-T01 (concluída). Decisão: token por conta (Recomendado, escolha do usuário).
 - [ ] FC2-T11 — Visibilidade do YouTube configurável nas Configurações, a mesma no agendamento e no envio imediato. Grav.: alta. Arquivos: `engine/src/youchannel_engine/publishers/youtube.py`, `scheduler/dispatch.py`, `api/v1/settings.py`, `settings_store.py`. Depende de: FC1-T06 (concluída). Decisão: configurável, a mesma nos dois caminhos (Recomendado, escolha do usuário).
 
@@ -189,6 +189,7 @@ Decisões da caixa (2026-12-21):
 ### Corrigidos (R2)
 - R2-B1 = R2-A2 (alta): o handler `publicar` agora trata o token ausente como o upload temporário: na última tentativa (`ctx.attempts + 1 > MAX_RETRIES`) a publicação vai a `falhou` (aviso RF-16 pela transição), e só antes disso volta a `enfileirada`; antes ficava `enfileirada` sem job vivo. Regressão: `test_fc2_t01_sem_token_na_ultima_tentativa_a_publicacao_falha` (o `test_rn06_*` antigo foi ajustado para "fora da última tentativa"). FC2-T01.
 - R2-A1 (alta): descartar um item na Revisão agora cancela as publicações dele que ainda não saíram (agendado, enfileirada, aguardando_quota, atrasado, falhou) e os jobs `publicar` pendentes, pelo mesmo `cancela_jobs_pendentes` do reagendamento; com publicação `publicando` ou job em execução responde 409 e não muda nada. O estado `requer_acao` citado na tarefa não existe na máquina de estados de publicação. Regressão: `test_fc2_t02_descartar_cancela_publicacoes_nao_enviadas` e `test_fc2_t02_descartar_com_envio_em_andamento_responde_409`. FC2-T02.
+- R2-B4 (média): o transcritor Whisper agora lê o cabeçalho do vídeo antes de carregar o modelo e, sem trilha de áudio, levanta a mesma mensagem "vídeo sem fala detectável" do FC1-T20 (antes o `decode_audio` do faster-whisper quebrava com `IndexError`). Regressão: `test_fc2_t09_video_sem_trilha_de_audio_falha_com_mensagem_de_sem_fala`. FC2-T09.
 
 ## Rodadas
 - R1: em andamento (registro em `docs/FC1-registro-r1`).

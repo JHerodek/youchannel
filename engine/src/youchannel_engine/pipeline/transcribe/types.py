@@ -34,3 +34,6 @@ Transcriber = Callable[[Path, str | None], TranscriptResult]
 
 class ModelNotAvailableError(Exception):
     """O modelo do Whisper não está no disco. O download é feito nas Configurações."""
+
+
+SEM_FALA_MSG = "vídeo sem fala detectável (sem áudio ou silencioso): nada a transcrever"
