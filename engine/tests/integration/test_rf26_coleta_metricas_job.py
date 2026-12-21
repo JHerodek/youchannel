@@ -181,3 +181,27 @@ def test_rf26_quota_sobe_para_a_fila_e_mantem_o_que_ja_foi_gravado(
         criar_handler_coletar_metricas(engine, coletor, lambda _r: "t", agora=lambda: AGORA)(ctx)
 
     assert [linha.publication_id for linha in _linhas(engine)] == [1]
+
+
+def test_fc3_t06_metricas_pula_conta_desconectada_e_coleta_as_outras(
+    engine: Engine, tmp_path: Path
+) -> None:
+    from youchannel_engine.jobs.errors import TemporaryJobError
+
+    conta_a_pub = _publicacao(engine, tmp_path, "vid00000009")
+    _publicacao(engine, tmp_path, "vid00000010")
+    with Session(engine) as session:
+        session.get(Account, 2).state = "desconectada"  # type: ignore[union-attr]
+        session.commit()
+    coletor = ColetorFalso()
+    ctx, _fila = _ctx(engine)
+
+    def token_de(conta: int) -> str:
+        if conta == 2:
+            raise TemporaryJobError("token da conta 2 ainda não entregue pelo app")
+        return f"token-{conta}"
+
+    criar_handler_coletar_metricas(engine, coletor, token_de, agora=lambda: AGORA)(ctx)
+
+    assert [linha.publication_id for linha in _linhas(engine)] == [conta_a_pub]
+    assert [chamada[0] for chamada in coletor.chamadas] == ["token-1"]
