@@ -40,6 +40,10 @@ def _ignora(_: str) -> None:
     return None
 
 
+def _nada() -> None:
+    return None
+
+
 @dataclass
 class Retomada:
     """Estado que o chamador guarda para retomar o envio sem reenviar (RF-27, RN-11).
@@ -52,6 +56,8 @@ class Retomada:
     video_id: str | None = None
     ao_criar_sessao: Callable[[str], None] = field(default=_ignora)
     ao_receber_video: Callable[[str], None] = field(default=_ignora)
+    # A rede recusou o envio já guardado: o chamador apaga o ID para a próxima tentativa reenviar.
+    ao_descartar_video: Callable[[], None] = field(default=_nada)
 
 
 class Publisher(Protocol):

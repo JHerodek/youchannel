@@ -285,7 +285,7 @@ Decisões da caixa (2026-12-21):
 
 - [x] FC4-T01 — RN-07 vale para toda publicação pendente de rede (com ou sem nativo) e para quota/retentativas (R4-A1, R4-B1). Grav.: alta. — concluída (PR #160, merge em 2026-12-21)
 - [x] FC4-T02 — O tique do agendador sobrevive a exceção e o app percebe a falha (R4-B2). Grav.: alta. — concluída (PR #157, merge em 2026-12-21)
-- [ ] FC4-T03 — TikTok com `FAILED` no processamento é reenviado ao repetir/reagendar/publicar agora (R4-B3). Grav.: média.
+- [x] FC4-T03 — TikTok com `FAILED` no processamento é reenviado ao repetir/reagendar/publicar agora (R4-B3). Grav.: média. — concluída (PR #PR, merge em 2026-12-21)
 - [ ] FC4-T04 — YouTube reagendado não reaproveita sessão de upload antiga (R4-B4). Grav.: média.
 - [ ] FC4-T05 — `requer_acao` e descarte de token ao desconectar conta (R4-A4, D4-1). Grav.: alta.
 - [ ] FC4-T06 — Ação "Agendar nas redes que faltam" no item aprovado (R4-A12, D4-2). Grav.: média.
@@ -297,6 +297,7 @@ Decisões da caixa (2026-12-21):
 - [ ] FC4-T12 — Verificar na doc da Meta o estado PUBLISHED do contêiner e corrigir só se confirmado (R4-B6). Grav.: média.
 
 ### Corrigidos (R4)
+- R4-B3 (média, FC4-T03): o ID do envio ao TikTok (`external_id`) é guardado ao fim do upload (RN-11) e, se o processamento terminava em `FAILED`, ficava na publicação; "Repetir", reagendar e "publicar agora" só consultavam de novo o mesmo estado `FAILED` e nunca reenviavam o vídeo. Agora a recusa no processamento apaga o ID (novo callback `ao_descartar_video` em `Retomada`, ligado no despacho) e a próxima tentativa faz init e envio de novo. Testes: `test_fc4_t03_*`.
 - R4-A8 (média): o sync gravava a data de evento de dia inteiro do Google como 00:00 UTC e enviava `_utc(inicio).date()`, enquanto o app agrupa pelo dia no fuso do usuário; o compromisso aparecia no dia anterior em fuso negativo e ia ao Google no dia anterior em fuso positivo. Agora o dia inteiro é data civil no fuso do usuário (configuração `timezone`), na leitura (início do dia local convertido a UTC) e no envio (data local). Teste: `test_fc4_t07_dia_inteiro_*`.
 - R4-A9 (média): `ESTADOS_REAGENDAVEIS` do sync não incluía `falhou`, que a rota de reagendar aceita; mover no Google o evento de uma publicação `falhou` era desfeito com a mensagem falsa "já foi enviada ou está em envio". Agora `falhou` é reagendável pelo sync (volta a `agendado`) e a mensagem só diz "já foi enviada" em `publicando`/`publicado`. Teste: `test_fc4_t07_mover_evento_de_publicacao_falhou_reagenda`.
 - R4-B5 (média): chamadas ao FFmpeg/ffprobe com `text=True` sem codificação decodificavam a saída em cp1252 no Windows e quebravam com acentos no nome do arquivo. Corrigido em FC4-T09: `encoding="utf-8"` e `errors="replace"` em todas as chamadas que leem texto (probe, silêncio, reenquadramento, legendas, capa).
