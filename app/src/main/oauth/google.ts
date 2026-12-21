@@ -33,6 +33,8 @@ export interface GoogleOAuthDeps {
   scopes?: string[]
   now?: () => number
   timeoutMs?: number
+  /** Verdadeiro quando a concessão é usada por outro recurso (Agenda): então não se revoga no Google. */
+  concessaoEmUso?: () => boolean
 }
 
 interface TokensGuardados {
@@ -40,6 +42,18 @@ interface TokensGuardados {
   refreshToken: string
   expiresAt: number
   scope: string
+}
+
+/** A Agenda está conectada na chave global do cofre (escopo do calendário concedido)? */
+export function agendaConectadaNoCofre(vault: VaultLike): boolean {
+  const bruto = vault.get(VAULT_KEY_GOOGLE)
+  if (!bruto) return false
+  try {
+    const { scope } = JSON.parse(bruto) as { scope?: string }
+    return (scope ?? '').split(' ').includes(CALENDAR_APP_CREATED_SCOPE)
+  } catch {
+    return false
+  }
 }
 
 export class OAuthError extends Error {
@@ -145,6 +159,11 @@ export class GoogleOAuth {
   async disconnect(): Promise<void> {
     const tokens = this.ler()
     if (!tokens) return
+    // A revogação vale para a concessão inteira: com a Agenda usando o mesmo token, só apaga o local.
+    if (this.deps.concessaoEmUso?.()) {
+      this.deps.vault.delete(VAULT_KEY_GOOGLE)
+      return
+    }
     try {
       await this.deps.fetch(this.endpoints.revoke, {
         method: 'POST',

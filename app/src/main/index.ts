@@ -50,7 +50,12 @@ import {
 import { entregarChaveSalva, salvarChaveLlm } from './configuracao/chaveLlm'
 import { MetaOAuth, VAULT_KEY_META } from './oauth/meta'
 import { TikTokOAuth, VAULT_KEY_TIKTOK, type FetchLikeTikTok } from './oauth/tiktok'
-import { GoogleOAuth, VAULT_KEY_GOOGLE, type FetchLike } from './oauth/google'
+import {
+  GoogleOAuth,
+  VAULT_KEY_GOOGLE,
+  agendaConectadaNoCofre,
+  type FetchLike,
+} from './oauth/google'
 import { Vault } from './vault/vault'
 import { TEXTOS_MAIN } from './textos'
 import { mensagemDoAviso, type AvisoDePublicacao } from './notifications/avisos'
@@ -111,6 +116,11 @@ function tokensPorConta(): TokensPorConta {
                   vault,
                   openExternal: (url) => shell.openExternal(url),
                   fetch: globalThis.fetch as unknown as FetchLike,
+                  // A Agenda usa o mesmo refresh token: revogar no Google a desconectaria também.
+                  concessaoEmUso: () => {
+                    const global = cofreDoApp()
+                    return global ? agendaConectadaNoCofre(global) : false
+                  },
                 }),
         },
         instagram: {
