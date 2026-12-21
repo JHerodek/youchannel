@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   type EngineDeps,
   type EngineProcess,
   ENGINE_START_TIMEOUT_MS,
   EngineStartError,
   startEngine,
+  superviseEngine,
 } from '../../src/main/engine/lifecycle'
 
 interface FakeOptions {
@@ -98,5 +99,71 @@ describe('RNF-03: ciclo de vida do motor no main', () => {
       'engine exited before becoming healthy (code 3)',
     )
     expect(fake.checks).toHaveLength(1)
+  })
+})
+
+describe('FC1-T16 motor que cai depois de pronto', () => {
+  function supervised() {
+    // Um processo falso por subida; derrubar o processo avisa todos os ouvintes dele.
+    const exits: Array<(code: number | null) => void> = []
+    let spawns = 0
+    const deps: EngineDeps = {
+      findFreePort: () => Promise.resolve(41234),
+      createToken: () => 'token-de-teste',
+      spawnEngine: () => {
+        spawns += 1
+        const listeners: Array<(code: number | null) => void> = []
+        exits.push((code) => listeners.forEach((l) => l(code)))
+        return {
+          kill: () => undefined,
+          onExit: (listener) => {
+            listeners.push(listener)
+          },
+        }
+      },
+      checkHealth: () => Promise.resolve(true),
+      sleep: () => Promise.resolve(),
+      now: () => 0,
+    }
+    const events: string[] = []
+    const hooks = {
+      onReady: () => {
+        events.push('ready')
+      },
+      onRestarting: (attempt: number) => {
+        events.push(`restarting-${attempt}`)
+      },
+      onFailed: () => {
+        events.push('failed')
+      },
+    }
+    return { deps, hooks, events, exits, spawns: () => spawns }
+  }
+
+  it('fc1_t16_queda_depois_de_pronto_reinicia_o_motor', async () => {
+    const s = supervised()
+    await superviseEngine(s.deps, s.hooks, 2)
+    s.exits[0]?.(1)
+    await vi.waitFor(() => expect(s.events).toEqual(['ready', 'restarting-1', 'ready']))
+    expect(s.spawns()).toBe(2)
+  })
+
+  it('fc1_t16_reinicio_limitado_termina_em_failed', async () => {
+    const s = supervised()
+    await superviseEngine(s.deps, s.hooks, 1)
+    s.exits[0]?.(1)
+    await vi.waitFor(() => expect(s.exits).toHaveLength(2))
+    s.exits[1]?.(1)
+    await vi.waitFor(() => expect(s.events.at(-1)).toBe('failed'))
+    expect(s.spawns()).toBe(2)
+  })
+
+  it('fc1_t16_parar_nao_conta_como_queda', async () => {
+    const s = supervised()
+    const supervisor = await superviseEngine(s.deps, s.hooks, 2)
+    supervisor.stop()
+    s.exits[0]?.(0)
+    await Promise.resolve()
+    expect(s.events).toEqual(['ready'])
   })
 })

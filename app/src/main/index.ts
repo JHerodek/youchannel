@@ -12,7 +12,7 @@ import {
 import { autoUpdater } from 'electron-updater'
 import { join } from 'node:path'
 import { IPC_CHANNELS } from '../shared/ipc'
-import { type EngineHandle, startEngine } from './engine/lifecycle'
+import { type EngineSupervisor, superviseEngine } from './engine/lifecycle'
 import { EngineStatusStore } from './engine/status'
 import { createSystemEngineDeps } from './engine/system'
 import { AppLog, pastaDeLogs } from './logging/app-log'
@@ -73,7 +73,7 @@ const ciclo = new CicloDeVida()
 const ocultoAoIniciar = abreOcultoAoIniciar(process.argv)
 let janela: BrowserWindow | undefined
 let bandeja: ControladorDaBandeja | undefined
-let engine: EngineHandle | undefined
+let engine: EngineSupervisor | undefined
 let motor: EngineHttp | undefined
 let cofre: Vault | undefined
 let contaYoutubeServico: ContaYoutube | undefined
@@ -274,7 +274,8 @@ async function entregarChaveNoInicio(logs: AppLog): Promise<void> {
 
 async function startMotor(logs: AppLog): Promise<void> {
   try {
-    engine = await startEngine(
+    let primeiraSubida = true
+    engine = await superviseEngine(
       createSystemEngineDeps(
         {
           isPackaged: app.isPackaged,
@@ -283,12 +284,31 @@ async function startMotor(logs: AppLog): Promise<void> {
         },
         (linha, segredos) => logs.escrever('erro', `motor: ${linha}`, segredos),
       ),
+      {
+        onReady: async (handle) => {
+          motor = new EngineHttp({
+            baseUrl: `http://127.0.0.1:${handle.port}`,
+            token: handle.token,
+          })
+          engineStatus.set({ state: 'ready' })
+          await entregarChaveNoInicio(logs)
+          if (primeiraSubida) {
+            primeiraSubida = false
+            iniciarEntregaDeTokens(logs)
+            await sincronizarInicioComWindows(logs)
+          }
+        },
+        onRestarting: (tentativa) => {
+          logs.escrever('erro', `motor caiu; reiniciando (tentativa ${tentativa})`)
+          engineStatus.set({ state: 'starting' })
+        },
+        onFailed: (motivo) => {
+          logs.escrever('erro', `motor caiu e não voltou: ${motivo}`)
+          engineStatus.set({ state: 'failed' })
+          dialog.showErrorBox(TEXTOS_MAIN.motorCaiuTitulo, TEXTOS_MAIN.motorCaiuMensagem)
+        },
+      },
     )
-    motor = new EngineHttp({ baseUrl: `http://127.0.0.1:${engine.port}`, token: engine.token })
-    engineStatus.set({ state: 'ready' })
-    await entregarChaveNoInicio(logs)
-    iniciarEntregaDeTokens(logs)
-    await sincronizarInicioComWindows(logs)
   } catch (error) {
     console.error(error)
     logs.escrever('erro', `falha ao iniciar o motor: ${String(error)}`)
