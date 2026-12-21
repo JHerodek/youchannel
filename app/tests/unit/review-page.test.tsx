@@ -20,6 +20,7 @@ const revisao = (sobrescrita: Partial<RevisaoDoVideo['item']> = {}): RevisaoDoVi
     ...sobrescrita,
   },
   transcript: { language: 'pt', text: 'olá mundo' },
+  redesDaRegra: ['youtube'],
   metadata: [
     {
       network: 'youtube',
@@ -97,6 +98,32 @@ describe('tela Revisão (RF-05, RN-03)', () => {
         '2026-12-22T19:00',
       ),
     )
+  })
+
+  it('fc3_t03_sugere_o_pico_da_rede_da_regra_e_nao_da_ordem_dos_metadados', async () => {
+    const base = revisao()
+    const lerRevisao = vi.fn().mockResolvedValue({
+      ...base,
+      metadata: [
+        { ...base.metadata[0], network: 'instagram' },
+        base.metadata[0],
+        { ...base.metadata[0], network: 'tiktok' },
+      ],
+    })
+    const api = instalar({
+      lerRevisao,
+      lerProximoPico: vi.fn().mockResolvedValue({
+        rede: 'youtube',
+        fuso: 'America/Sao_Paulo',
+        momentoUtc: '2026-12-22T22:00:00Z',
+      }),
+    })
+    render(<ReviewPage />)
+    const seletor = await screen.findByRole('combobox', { name: 'Vídeo a revisar' })
+    fireEvent.change(seletor, { target: { value: '7' } })
+    await screen.findByText(/Próximo pico sugerido \(YouTube\)/)
+    expect(api.lerProximoPico).toHaveBeenCalledTimes(1)
+    expect(api.lerProximoPico).toHaveBeenCalledWith('youtube')
   })
 
   it('fc2_t05_sem_pico_o_horario_inicial_fica_vazio', async () => {

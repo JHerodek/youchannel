@@ -30,6 +30,27 @@ Medida em `origin/main` (45fe388) em 2026-12-21.
 ## Informativos
 - `miniaturas.spec.ts > rf20_escolhe_capa`: falha intermitente no CI (ver acima).
 
+## Rodada 3
+
+Auditoria R3 sobre `origin/main`. Os achados R3-A2 a R3-A5 são registrados pelas respectivas tarefas (FC3-T02 em diante); esta seção traz R3-A1, as decisões e as tarefas já conhecidas.
+
+Decisões tomadas (2026-12-21):
+- R3-D1: publicação no YouTube nativo (`public`) quando o computador ficou desligado além do horário. Aplicar a RN-07 também ao nativo (Recomendado, escolha do usuário): o envio antecipado não aconteceu, então o atraso maior que 2 h exige decisão.
+- R3-D2: vídeo sem fala (só música ou B-roll) falha na transcrição (FC1-T20, FC2-T09) e o item fica `importado`. Manter e registrar a decisão (Recomendado, escolha do usuário); a EF não exige fala.
+
+### Tabela de achados
+
+| ID | Auditor | Local | Gravidade | Status |
+|---|---|---|---|---|
+| R3-A1 | lógica | dispatch.py (`publicar` aceita `agendado` sem conferir o horário; "Repetir" antecipa) | alta | corrigido — FC3-T01 |
+
+### Tarefas
+
+- [x] FC3-T01 — O handler `publicar` não envia publicação `agendado` cujo horário ainda não chegou (job antigo reenfileirado por "Repetir" após reagendar). Grav.: alta. Arquivos: `engine/src/youchannel_engine/scheduler/dispatch.py`. Depende de: FC2-T03. — concluída (PR #144, merge em 2026-12-21)
+
+### Corrigidos (R3)
+- R3-A1 (alta): o handler `publicar` aceitava `agendado` como origem sem conferir `scheduled_for`; reagendar uma publicação `falhou` para 7 dias e usar "Repetir" no job antigo enviava na hora. Agora, antes de marcar `publicando`, o handler (`_antes_do_horario`) ignora o job se a publicação segue `agendado` com horário futuro (ou, na rede nativa, além da janela de 24 h); o despacho normal marca `enfileirada` antes do job rodar, e `falhou`/`enfileirada`/`aguardando_quota` não mudam. A publicação continua `agendado` e é enfileirada no horário. Regressão: `test_fc3_t01_repetir_job_antigo_nao_publica_antes_do_horario`. FC3-T01.
+
 ## Rodadas
 - Linha de base (LB-1): PR #100 (correção de teste; a branch usou o rótulo `FC1-T01`, que colide com a tarefa real) — ver acima.
 
@@ -209,15 +230,25 @@ Decisões da caixa (2026-12-21):
 
 ## Rodada 3
 
-### Achados
-- R3-A1 a R3-A5 (auditoria) e R3-B1 a R3-B5 (bug-hunter): tarefas FC3-T01 em diante; cada agente registra a sua linha.
-- R3-D1: decidido aplicar a RN-07 também ao YouTube nativo (publicar atrasado marca `atrasado`).
-- R3-D2: vídeo sem fala (só música ou B-roll) continua falhando na transcrição e o item fica `importado`; decisão mantida e registrada.
+Auditoria R3 pela leitura do código sobre `origin/main`.
+
+Decisões da caixa (2026-12-21):
+- R3-D1: aplicar a RN-07 também ao YouTube nativo (Recomendado, escolha do usuário).
+- R3-D2: vídeo sem fala: manter o comportamento e registrar a decisão (Recomendado, escolha do usuário).
+
+### Tabela de achados
+
+| ID | Auditor | Local | Gravidade | Status |
+|---|---|---|---|---|
+| R3-A4 | lógica | ReviewPage `sugerirPico` usa `metadata[0]` (ordem alfabética) | média | corrigido — FC3-T03 |
 
 ### Tarefas
+
+- [x] FC3-T03 — Sugestão de pico da Revisão usa a primeira rede da regra de cross-posting vigente, não `metadata[0]`. Grav.: média. Arquivos: `engine/src/youchannel_engine/api/v1/revisao.py`, `schemas.py`, `app/src/renderer/src/features/review/ReviewPage.tsx`. Depende de: FC2-T05. — concluída (PR #145, merge em 2026-12-21)
 - [x] FC3-T04 — Transcrição usa o ffmpeg configurado (`settings.ffmpeg`) na checagem de trilha de áudio. Grav.: alta. Arquivos: `engine/src/youchannel_engine/main.py`, `pipeline/transcribe/whisper.py`. Depende de: FC2-T09 (concluída). — concluída (PR #147, merge em 2026-12-21)
 
 ### Corrigidos (R3)
+- R3-A4 (média): a Revisão sugeria o pico da rede de `metadata[0]`, mas o motor ordena os metadados por rede e `instagram` vem antes de `youtube`, então a tela sugeria o pico do Instagram com a regra padrão (só YouTube), divergindo do modo automático. `RevisaoOut` passou a expor `rule_networks` (redes da regra vigente, via `regra_ativa`, na ordem da regra) e o renderer usa `redesDaRegra[0]`. Regressão: `test_fc3_t03_revisao_expoe_as_redes_da_regra_na_ordem_da_regra` e `fc3_t03_sugere_o_pico_da_rede_da_regra_e_nao_da_ordem_dos_metadados` (Vitest); ambos falhavam antes. FC3-T03.
 - R3-B1 (alta): a checagem de áudio da FC2-T09 chamava `le_cabecalho(video)` com o nome nu `ffmpeg`, então sem ffmpeg no `PATH` toda transcrição falhava com `FileNotFoundError`, mesmo com `YOUCHANNEL_FFMPEG` definido. `main.py` agora passa `settings.ffmpeg` a `make_whisper_transcriber(..., ffmpeg=...)`, que o repassa a `le_cabecalho(video, ffmpeg)`. Regressão: `test_fc3_t04_transcricao_usa_o_ffmpeg_configurado` (falhava antes). FC3-T04.
 
 ## Rodadas
