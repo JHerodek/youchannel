@@ -129,7 +129,7 @@ def test_rf26_coleta_grava_metricas_com_data_da_coleta(engine: Engine, tmp_path:
     ctx, _fila = _ctx(engine)
 
     criar_handler_coletar_metricas(
-        engine, coletor, lambda rede: f"token-{rede}", agora=lambda: AGORA
+        engine, coletor, lambda conta: f"token-{conta}", agora=lambda: AGORA
     )(ctx)
 
     linhas = _linhas(engine)
@@ -139,7 +139,10 @@ def test_rf26_coleta_grava_metricas_com_data_da_coleta(engine: Engine, tmp_path:
         assert linha.coletado_em.replace(tzinfo=UTC) == AGORA
         assert linha.fim == date(2026, 12, 15)
         assert linha.inicio == date(2026, 11, 16)
-    assert {chamada[0] for chamada in coletor.chamadas} == {"token-youtube"}
+    assert {chamada[0] for chamada in coletor.chamadas} == {
+        "token-1",
+        "token-2",
+    }  # um token por conta (FC2-T10)
 
 
 def test_rf26_so_coleta_publicacao_publicada_no_youtube(engine: Engine, tmp_path: Path) -> None:

@@ -208,14 +208,14 @@ def handlers_do_pipeline(
     if settings.fake_pipeline:
         # Métricas de teste, sem rede (RF-26): o job de coleta usa o coletor falso.
         tipos[KIND_COLETAR_METRICAS] = criar_handler_coletar_metricas(
-            engine, ColetorFalsoDeMetricas(), lambda _rede: "token-de-teste"
+            engine, ColetorFalsoDeMetricas(), lambda _conta: "token-de-teste"
         )
     if settings.fake_pipeline:
         # Sem rede: o publicador falso aceita o envio (F2-4-T06b, só no modo de teste).
         tipos[KIND_PUBLICAR] = criar_handler_publicacao(
             engine,
             publicadores or {rede: PublicadorFalso(rede) for rede in REDES_DE_TESTE},
-            lambda _rede: "token-de-teste",
+            lambda _conta: "token-de-teste",
         )
     else:
         # Produção: adaptadores reais; o token vem da memória do motor, empurrado pelo main (RN-08).

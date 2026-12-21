@@ -165,7 +165,7 @@ def test_fase6_fl05_coleta_analisa_e_aparece_na_aba(app: FastAPI) -> None:
     criar_handler_coletar_comentarios(
         engine,
         ColetorGravado(),
-        token_de=lambda rede: TOKEN_DO_YOUTUBE,
+        token_de=lambda conta: TOKEN_DO_YOUTUBE,
         canal_de=lambda: "UC-canal-de-teste",
         agora=lambda: AGORA,
     )(_contexto(fila, job_coleta, KIND_COLETAR_COMENTARIOS))

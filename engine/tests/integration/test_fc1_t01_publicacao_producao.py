@@ -145,12 +145,12 @@ def _estado(session: Session, pid: int) -> str:
 def test_fc1_t01_token_ausente_ou_expirado_e_falha_temporaria() -> None:
     segredos = SegredosEmMemoria()
     with pytest.raises(TemporaryJobError):
-        segredos.token_de("youtube")
-    segredos.definir_token("youtube", "velho", datetime.now(UTC) - timedelta(seconds=1))
+        segredos.token_de(7)
+    segredos.definir_token(7, "velho", datetime.now(UTC) - timedelta(seconds=1))
     with pytest.raises(TemporaryJobError):
-        segredos.token_de("youtube")
-    segredos.definir_token("youtube", "novo", datetime.now(UTC) + timedelta(hours=1))
-    assert segredos.token_de("youtube") == "novo"
+        segredos.token_de(7)
+    segredos.definir_token(7, "novo", datetime.now(UTC) + timedelta(hours=1))
+    assert segredos.token_de(7) == "novo"
     assert "novo" not in repr(segredos)
 
 

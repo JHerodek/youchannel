@@ -19,7 +19,14 @@ export class VaultUnavailableError extends Error {
 
 type Conteudo = Record<string, string>
 
-export class Vault {
+/** O que as classes de OAuth e a entrega por conta precisam do cofre (permite cofre com escopo). */
+export interface VaultLike {
+  get(chave: string): string | undefined
+  set(chave: string, valor: string): void
+  delete(chave: string): void
+}
+
+export class Vault implements VaultLike {
   constructor(
     private readonly storage: SafeStorageLike,
     private readonly arquivo: string,

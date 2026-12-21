@@ -258,12 +258,12 @@ def _retomavel_apos_queda(engine: Engine, publicacao_id: int, ctx: JobContext) -
 def criar_handler_publicacao(
     engine: Engine,
     publicadores: Mapping[str, Publisher],
-    token_de: Callable[[str], str],
+    token_de: Callable[[int], str],
     privacidade: Privacidade = "private",
 ) -> Handler:
     """Job `publicar`: envia a publicação pelo adaptador da rede (RF-08, RN-11).
 
-    `token_de` entrega o access token da rede a cada chamada (vem do main, RN-08).
+    `token_de` entrega o access token da conta da publicação a cada chamada (vem do main, RN-08).
     `privacidade` é `private` por padrão: a publicação real só vai ao público por escolha do
     usuário (EF, RN do checklist de aprovações).
     """
@@ -280,6 +280,7 @@ def criar_handler_publicacao(
             if publicacao is None:
                 raise LookupError(f"publicação {publicacao_id} não existe")
             rede = publicacao.network
+            conta_id = publicacao.account_id
             derivado = (
                 session.get(Derivative, publicacao.derivative_id)
                 if publicacao.derivative_id
@@ -343,7 +344,7 @@ def criar_handler_publicacao(
         )
         agora = datetime.now(UTC)
         try:
-            token = token_de(rede)
+            token = token_de(conta_id)
         except TemporaryJobError:
             # Sem token (ainda não entregue pelo main ou expirado): volta à fila para tentar
             # depois; na última tentativa (o worker falha o job) é falha definitiva (RN-06, RF-16).

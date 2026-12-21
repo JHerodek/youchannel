@@ -2,6 +2,7 @@
 // no motor. O token fica no cofre do main; o motor recebe só a conta (RN-08).
 import type { FetchLike } from '../oauth/google'
 import type { MotorDaConta, OAuthDaConta } from './contaYoutube'
+import type { TokensPorConta } from './tokensPorConta'
 
 /** Identidade do usuário que autorizou o app (`id` e `name`), pela Graph API v27.0. */
 export const URL_PERFIL_META = 'https://graph.facebook.com/v27.0/me'
@@ -32,18 +33,25 @@ export async function buscarPerfilMeta(fetch: FetchLike, token: string): Promise
 
 export class ContaInstagram {
   constructor(
-    private readonly deps: { oauth: OAuthDaConta; fetch: FetchLike; motor: () => MotorDaConta },
+    private readonly deps: {
+      oauth: OAuthDaConta
+      fetch: FetchLike
+      motor: () => MotorDaConta
+      porConta?: TokensPorConta
+    },
   ) {}
 
   async conectar() {
     await this.deps.oauth.connect()
     const token = await this.deps.oauth.getAccessToken()
     const perfil = await buscarPerfilMeta(this.deps.fetch, token)
-    return this.deps.motor().conectarConta({
+    const conta = await this.deps.motor().conectarConta({
       network: 'instagram',
       display_name: perfil.nome,
       external_id: perfil.id,
     })
+    this.deps.porConta?.adotar(conta)
+    return conta
   }
 
   /** Access token válido para o motor publicar (RN-08); renova se preciso. */
@@ -55,7 +63,11 @@ export class ContaInstagram {
     const motor = this.deps.motor()
     const conta = (await motor.listarContas()).find((c) => c.id === id)
     if (!conta) throw new Error('conta não encontrada')
-    if (conta.network === 'instagram') await this.deps.oauth.disconnect()
+    if (conta.network === 'instagram') {
+      await (this.deps.porConta
+        ? this.deps.porConta.desconectar(conta)
+        : this.deps.oauth.disconnect())
+    }
     await motor.desconectarConta(id)
   }
 }

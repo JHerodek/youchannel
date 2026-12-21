@@ -84,11 +84,11 @@ def conectar(corpo: ContaIn, session: SessionDep) -> ContaOut:
 
 @router.put("/{conta_id}/token", status_code=status.HTTP_204_NO_CONTENT)
 def definir_token(conta_id: int, corpo: TokenIn, session: SessionDep, request: Request) -> Response:
-    """O main empurra o access token da conta; fica só na memória do motor (RN-08)."""
+    """O main empurra o access token da conta; fica só na memória do motor, por conta (RN-08)."""
     conta = session.get(Account, conta_id)
     if conta is None:
         raise HTTPException(status_code=404, detail="Account not found")
-    request.app.state.segredos.definir_token(conta.network, corpo.access_token, corpo.expira_em)
+    request.app.state.segredos.definir_token(conta.id, corpo.access_token, corpo.expira_em)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

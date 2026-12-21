@@ -84,12 +84,12 @@ def _handler(engine: Engine, graph: GraphFalsa):  # type: ignore[no-untyped-def]
     return criar_handler_coletar_comentarios(
         engine,
         SemYouTube(),
-        token_de=lambda rede: TOKEN,
+        token_de=lambda conta: TOKEN,
         canal_de=lambda: None,
         agora=lambda: AGORA,
         instagram=FonteDoInstagram(
             coletor=ColetorDeComentariosInstagram(graph),
-            token_de=lambda rede: TOKEN,
+            token_de=lambda conta: TOKEN,
             conta_de=lambda: "ig-user-1",
         ),
     )
