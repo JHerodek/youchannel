@@ -28,9 +28,11 @@ from sqlalchemy.orm import Session
 from youchannel_engine.db.models import Appointment, CalendarLink, Item, Publication, Setting
 from youchannel_engine.publishers.google_calendar import ErroDaAgenda, ErroHttpDaAgenda
 from youchannel_engine.scheduler.calendar_sync.api import SyncTokenExpirada
+from youchannel_engine.scheduler.dispatch import JobEmExecucaoError, cancela_jobs_pendentes
 
 CHAVE_SYNC_TOKEN = "google_calendar_sync_token"
 ESTADOS_REAGENDAVEIS = frozenset({"agendado", "atrasado", "aguardando_quota"})
+ESTADO_AGENDADO = "agendado"
 ESTADO_CANCELADO_COMPROMISSO = "cancelado"
 ESTADO_CANCELADO_PUBLICACAO = "cancelado"
 
@@ -240,7 +242,22 @@ def _remoto_da_publicacao(
     if publicacao.scheduled_for is None or _utc(publicacao.scheduled_for) == inicio:
         return
     if publicacao.state in ESTADOS_REAGENDAVEIS:
+        instante_remoto = _instante(evento.get("updated"))
+        if instante_remoto is None or instante_remoto <= _utc(publicacao.updated_at):
+            return  # a edição local é mais recente: o envio do ciclo vence (RN-19)
+        try:
+            # Mesmo efeito de reagendar pela API: tira o job de quota/fila do horário velho.
+            cancela_jobs_pendentes(session, ident)
+        except JobEmExecucaoError:
+            if link is not None:
+                link.synced_at = None
+            resultado.avisos.append(
+                f"O horário da publicação {ident} não mudou: o envio está em andamento."
+            )
+            return
         publicacao.scheduled_for = inicio
+        publicacao.state = ESTADO_AGENDADO
+        publicacao.updated_at = instante_remoto
         if link is not None:
             link.remote_etag = evento.get("etag")
             link.synced_at = agora
