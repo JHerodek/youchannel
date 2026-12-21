@@ -204,3 +204,16 @@ def semear_regra_de_teste(engine: Engine) -> None:
             )
         )
         session.commit()
+
+
+def semear_picos_de_teste(engine: Engine) -> None:
+    """Picos de teste para o e2e: todas as horas, então o próximo pico é a próxima hora cheia.
+
+    O modo automático agenda no próximo pico (RF-11); com a tabela padrão o horário poderia cair
+    dias adiante, fora do tempo dos e2e. Só no modo de teste.
+    """
+    from youchannel_engine.scheduler.peaks import Janela, gravar_janelas
+
+    todas = [Janela(dia=dia, inicio=0, fim=24) for dia in range(7)]
+    for rede in REDES_DE_TESTE:
+        gravar_janelas(engine, rede, todas)
