@@ -78,6 +78,11 @@ describe('calendário (RF-13)', () => {
     expect(podeCancelar('publicando')).toBe(false)
   })
 
+  it('fc2_t03_publicacao_falhou_pode_ser_reagendada_e_cancelada', () => {
+    expect(podeReagendar('falhou')).toBe(true)
+    expect(podeCancelar('falhou')).toBe(true)
+  })
+
   it('rf13_filtra_por_rede_e_estado', () => {
     const lista = [
       publicacao({ id: 1, network: 'youtube', state: 'agendado' }),

@@ -1,7 +1,8 @@
 """Rotas de publicações agendadas (RF-13): listar com filtros, reagendar e cancelar.
 
 Só mexe em publicação que ainda não saiu: enfileirada, publicando ou publicada não muda
-(RN-19 e RF-13). Datas chegam com fuso e são gravadas em UTC (RN-09).
+(RN-19 e RF-13). `falhou` não é final: pode ser reagendada ou cancelada (R2-A3).
+Datas chegam com fuso e são gravadas em UTC (RN-09).
 """
 
 from __future__ import annotations
@@ -34,9 +35,10 @@ router = APIRouter(prefix="/publications", tags=["publicacoes"])
 AGENDADO = "agendado"
 ATRASADO = "atrasado"
 AGUARDANDO_QUOTA = "aguardando_quota"
+FALHOU = "falhou"
 CANCELADO = "cancelado"
-ESTADOS_REAGENDAVEIS = frozenset({AGENDADO, ATRASADO, AGUARDANDO_QUOTA})
-ESTADOS_CANCELAVEIS = frozenset({AGENDADO, ATRASADO, AGUARDANDO_QUOTA})
+ESTADOS_REAGENDAVEIS = frozenset({AGENDADO, ATRASADO, AGUARDANDO_QUOTA, FALHOU})
+ESTADOS_CANCELAVEIS = frozenset({AGENDADO, ATRASADO, AGUARDANDO_QUOTA, FALHOU})
 
 NetworkFiltro = Literal["youtube", "instagram", "tiktok"]
 

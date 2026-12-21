@@ -64,7 +64,8 @@ MAX_MENSAGEM_DE_ERRO = 500
 REDES_COM_AGENDAMENTO_NATIVO = frozenset({"youtube"})
 JANELA_AGENDAMENTO_NATIVO = timedelta(hours=24)
 TOLERANCIA_ATRASO = timedelta(hours=2)
-_ESTADOS_PUBLICAVEIS = (AGENDADO, ENFILEIRADA, AGUARDANDO_QUOTA)
+# `falhou` entra para que "Repetir" na Fila (job volta a `na_fila`) publique de novo (R2-A3).
+_ESTADOS_PUBLICAVEIS = (AGENDADO, ENFILEIRADA, AGUARDANDO_QUOTA, FALHOU)
 
 
 def _utc(momento: datetime) -> datetime:

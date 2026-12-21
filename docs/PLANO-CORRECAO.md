@@ -153,7 +153,7 @@ Decisões da caixa (2026-12-21):
 | R2-A1 | lógica | review.py `descarta` (publicações de item descartado) | alta | confirmado — FC2-T02 |
 | R2-B1 = R2-A2 | execução + lógica | dispatch.py (token ausente esgotado) | alta | confirmado — FC2-T01 |
 | R2-A1 | lógica | review.py `descarta` (publicações de item descartado) | alta | corrigido — FC2-T02 |
-| R2-A3 | lógica | publicações `falhou` sem reagendar, cancelar ou repetir | média | confirmado — FC2-T03 |
+| R2-A3 | lógica | publicações `falhou` sem reagendar, cancelar ou repetir | média | corrigido — FC2-T03 |
 | R2-A4 | lógica | publicacoes.py `cancelar` não dispara limpeza | média | corrigido — FC2-T04 |
 | R2-A5 | lógica | ReviewPage sem sugestão de pico (RF-11) | média | confirmado — FC2-T05 |
 | R2-A6 | lógica | etapas.py troca com publicação ativa | média | confirmado — FC2-T06 |
@@ -191,6 +191,7 @@ Decisões da caixa (2026-12-21):
 - R2-A1 (alta): descartar um item na Revisão agora cancela as publicações dele que ainda não saíram (agendado, enfileirada, aguardando_quota, atrasado, falhou) e os jobs `publicar` pendentes, pelo mesmo `cancela_jobs_pendentes` do reagendamento; com publicação `publicando` ou job em execução responde 409 e não muda nada. O estado `requer_acao` citado na tarefa não existe na máquina de estados de publicação. Regressão: `test_fc2_t02_descartar_cancela_publicacoes_nao_enviadas` e `test_fc2_t02_descartar_com_envio_em_andamento_responde_409`. FC2-T02.
 - R2-A6 (média): `PUT /videos/{id}/etapas` agora devolve 409, sem gravar a escolha nem enfileirar a cadeia `so_edicao`, quando o item tem publicação `enfileirada` ou `publicando`; antes a cadeia podia regravar o derivado que o adaptador lia ou publicar um derivado diferente das etapas escolhidas (RF-22, RN-11). Regressão: `test_fc2_t06_etapas_com_publicacao_ativa_responde_409`. FC2-T06.
 - R2-B4 (média): o transcritor Whisper agora lê o cabeçalho do vídeo antes de carregar o modelo e, sem trilha de áudio, levanta a mesma mensagem "vídeo sem fala detectável" do FC1-T20 (antes o `decode_audio` do faster-whisper quebrava com `IndexError`). Regressão: `test_fc2_t09_video_sem_trilha_de_audio_falha_com_mensagem_de_sem_fala`. FC2-T09.
+- R2-A3 (média): `falhou` deixou de ser estado final. `reagendar`, `publicar-agora` e `cancelar` aceitam publicação `falhou` (motor e `podeReagendar`/`podeCancelar` do Calendário), e o handler `publicar` aceita `falhou` como origem, de modo que "Repetir" na Fila (job volta a `na_fila`) publica de novo; antes o handler ignorava a publicação e o job concluía sem enviar. `filaLogica.ts` já oferecia `repetir` para job `falhou`. Regressão: `test_fc2_t03_publicacao_falhou_pode_ser_reagendada`, `test_fc2_t03_publicacao_falhou_pode_ser_cancelada`, `test_fc2_t03_repetir_o_job_falho_publica_a_publicacao_falhou` e `fc2_t03_publicacao_falhou_pode_ser_reagendada_e_cancelada` (Vitest). FC2-T03.
 
 ## Rodadas
 - R1: em andamento (registro em `docs/FC1-registro-r1`).
