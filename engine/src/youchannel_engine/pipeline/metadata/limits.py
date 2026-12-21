@@ -1,9 +1,9 @@
 """Limites de metadados por rede (RN-04) e ajuste automático.
 
-Só entram valores com fonte registrada em `docs/INTEGRACOES.md` (EF-Q06). Rede ou campo sem
-fonte não tem limite aqui: nada é inventado. Instagram e TikTok ficam sem limites até F3-1-T01,
-e o limite de hashtags do YouTube não foi encontrado na doc (decisão de F2-2-T05: só esse campo
-fica sem limite).
+Só entram valores com fonte registrada em `docs/INTEGRACOES.md` (EF-Q06, EF-Q38). Rede ou campo
+sem fonte não tem limite aqui: nada é inventado (hashtags do TikTok seguem sem limite). O
+limite de descrição vale para o texto enviado, que é a descrição seguida das hashtags
+(`scheduler/dispatch.py`).
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ class NetworkLimits:
     tag_max: int | None = None
     forbidden_chars: str = ""
     hashtags_max: int | None = None
+    description_utf16: bool = False  # TikTok mede a legenda em unidades UTF-16
 
 
 # Fonte: https://developers.google.com/youtube/v3/docs/videos (snippet.title, description, tags).
@@ -33,7 +34,12 @@ LIMITS: dict[Network, NetworkLimits] = {
         tags_total_max=500,
         tag_max=100,
         forbidden_chars="<>",
+        hashtags_max=60,  # EF-Q38
     ),
+    # Fonte: "IG User > Media" (docs/INTEGRACOES.md): legenda de 2.200 caracteres, 30 hashtags.
+    "instagram": NetworkLimits(description_max=2200, hashtags_max=30),
+    # Fonte: Content Posting API, direct post (docs/INTEGRACOES.md): 2.200 UTF-16 runes.
+    "tiktok": NetworkLimits(description_max=2200, description_utf16=True),
 }
 
 
@@ -57,6 +63,20 @@ def _strip_chars(text: str, forbidden: str) -> str:
 
 def _truncate(text: str, maximum: int) -> str:
     return text if len(text) <= maximum else text[:maximum].rstrip()
+
+
+def _size(text: str, utf16: bool) -> int:
+    return len(text.encode("utf-16-le")) // 2 if utf16 else len(text)
+
+
+def _truncate_size(text: str, maximum: int, utf16: bool) -> str:
+    """Corta no fim até medir no máximo `maximum`, sem partir um caractere ao meio."""
+    if _size(text, utf16) <= maximum:
+        return text
+    out = text
+    while out and _size(out, utf16) > maximum:
+        out = out[:-1]
+    return out.rstrip()
 
 
 def _tag_cost(tag: str) -> int:
@@ -100,8 +120,18 @@ def adjust_to_limits(network: Network, metadata: NetworkMetadata) -> AdjustResul
         adjustments.append(f"title: ajustado ao limite de {limits.title_max} caracteres")
 
     description = _strip_chars(metadata.description, limits.forbidden_chars)
+    hashtags = metadata.hashtags
+    if limits.hashtags_max is not None and len(hashtags) > limits.hashtags_max:
+        hashtags = hashtags[: limits.hashtags_max]
+        adjustments.append(f"hashtags: reduzidas a {limits.hashtags_max}")
     if limits.description_max is not None:
-        description = _truncate(description, limits.description_max)
+        utf16 = limits.description_utf16
+        # O envio concatena descrição e hashtags: o limite vale para o conjunto.
+        while hashtags and _size(" ".join(hashtags), utf16) > limits.description_max:
+            hashtags = hashtags[:-1]
+            adjustments.append(f"hashtags: reduzidas a {len(hashtags)} (cabem no limite)")
+        reserva = _size(" ".join(hashtags), utf16) + 1 if hashtags else 0
+        description = _truncate_size(description, limits.description_max - reserva, utf16)
     if description != metadata.description:
         adjustments.append(
             f"description: ajustada ao limite de {limits.description_max} caracteres"
@@ -110,11 +140,6 @@ def adjust_to_limits(network: Network, metadata: NetworkMetadata) -> AdjustResul
     tags = _fit_tags(metadata.tags, limits)
     if tags != metadata.tags:
         adjustments.append(f"tags: reduzidas a {len(tags)} (limite de {limits.tags_total_max})")
-
-    hashtags = metadata.hashtags
-    if limits.hashtags_max is not None and len(hashtags) > limits.hashtags_max:
-        hashtags = hashtags[: limits.hashtags_max]
-        adjustments.append(f"hashtags: reduzidas a {limits.hashtags_max}")
 
     adjusted = replace(metadata, title=title, description=description, tags=tags, hashtags=hashtags)
     return AdjustResult(adjusted, adjustments)
