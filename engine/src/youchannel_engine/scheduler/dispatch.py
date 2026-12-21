@@ -465,11 +465,21 @@ def criar_handler_publicacao(
                 )
                 session.commit()
 
+        def descarta_video() -> None:
+            with Session(engine) as session:
+                session.execute(
+                    update(Publication)
+                    .where(Publication.id == publicacao_id)
+                    .values(external_id=None)
+                )
+                session.commit()
+
         retomada = Retomada(
             sessao=sessao,
             video_id=video,
             ao_criar_sessao=guarda_sessao,
             ao_receber_video=guarda_video,
+            ao_descartar_video=descarta_video,
         )
         agora = datetime.now(UTC)
         try:
