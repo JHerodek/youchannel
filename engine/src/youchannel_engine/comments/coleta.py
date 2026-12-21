@@ -4,13 +4,16 @@
   guardada. Sem novidades, não grava nada.
 - Prioridade (RN-20): se há publicação pronta na fila, a coleta não gasta quota agora e volta
   depois (`aguardando_quota`, sem contar como falha).
-- Quota: ao primeiro erro de quota a coleta para; as páginas já lidas ficam gravadas.
+- Quota: ao primeiro erro de quota a coleta para; as páginas já lidas ficam gravadas e o
+  `pageToken` da página que falhou fica pendente (`settings`): a coleta seguinte olha o topo e
+  retoma dali, sem refazer o que já foi gravado (R5-B3).
 - Sem dados do autor (RN-18): o modelo `Comentario` não tem coluna para isso.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
@@ -27,7 +30,7 @@ from youchannel_engine.comments.youtube import (
     ConversaColetada,
     PaginaDeComentarios,
 )
-from youchannel_engine.db.models import Account, Comentario, Job
+from youchannel_engine.db.models import Account, Comentario, Job, Setting
 from youchannel_engine.jobs.errors import QuotaExceededError
 from youchannel_engine.jobs.queue import PRONTOS, JobQueue
 from youchannel_engine.jobs.worker import Handler, JobContext
@@ -38,6 +41,7 @@ REDE_DOS_COMENTARIOS = "youtube"
 REDE_INSTAGRAM = "instagram"
 CONTA_CONECTADA = "conectada"
 ADIAMENTO_POR_PUBLICACAO = timedelta(hours=1)
+CHAVE_PENDENTES_YOUTUBE = "coleta_comentarios_youtube_pendentes"
 
 
 class ColetorDePaginas(Protocol):
@@ -94,6 +98,30 @@ def _ids_conhecidos(session: Session, rede: str) -> set[str]:
     return set(session.scalars(select(Comentario.id_externo).where(Comentario.rede == rede)).all())
 
 
+def _ler_pendentes(session: Session) -> list[str]:
+    linha = session.get(Setting, CHAVE_PENDENTES_YOUTUBE)
+    if linha is None:
+        return []
+    try:
+        valor = json.loads(linha.value)
+    except ValueError:
+        return []
+    return [t for t in valor if isinstance(t, str)] if isinstance(valor, list) else []
+
+
+def _gravar_pendentes(engine: Engine, pendentes: list[str]) -> None:
+    with Session(engine) as session:
+        linha = session.get(Setting, CHAVE_PENDENTES_YOUTUBE)
+        if not pendentes:
+            if linha is not None:
+                session.delete(linha)
+        elif linha is None:
+            session.add(Setting(key=CHAVE_PENDENTES_YOUTUBE, value=json.dumps(pendentes)))
+        else:
+            linha.value = json.dumps(pendentes)
+        session.commit()
+
+
 def _linha(rede: str, comentario: ComentarioColetado, momento: datetime) -> Comentario:
     return Comentario(
         rede=rede,
@@ -118,18 +146,6 @@ def _novas(
         respostas = tuple(r for r in conversa.respostas if r.id_externo not in conhecidos)
         novas.append(ConversaColetada(conversa.comentario, respostas))
     return novas, False
-
-
-def _sequencia_do_youtube(
-    coletor: ColetorDePaginas, token: str, canal: str
-) -> Iterator[PaginaDeComentarios]:
-    pagina_token: str | None = None
-    while True:
-        pagina = coletor.pagina(token, canal, pagina_token)
-        yield pagina
-        if not pagina.proxima:
-            return
-        pagina_token = pagina.proxima
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,6 +188,7 @@ def criar_handler_coletar_comentarios(
                 )
             conhecidos_youtube = _ids_conhecidos(session, REDE_DOS_COMENTARIOS)
             conhecidos_instagram = _ids_conhecidos(session, REDE_INSTAGRAM)
+            pendentes = _ler_pendentes(session)
         novos = {REDE_DOS_COMENTARIOS: 0, REDE_INSTAGRAM: 0}
         canal = canal_de()
         if canal is None:
@@ -179,11 +196,26 @@ def criar_handler_coletar_comentarios(
         else:
             conta_yt = _id_da_conta_conectada(engine, REDE_DOS_COMENTARIOS)
             token = token_de(conta_yt if conta_yt is not None else 0)
-            for pagina in _sequencia_do_youtube(coletor, token, canal):
-                gravados, parar = gravar(REDE_DOS_COMENTARIOS, pagina, conhecidos_youtube, momento)
-                novos[REDE_DOS_COMENTARIOS] += gravados
-                if parar:
-                    break
+            # Topo primeiro (novidades); depois cada trecho que ficou pendente por falha anterior.
+            trechos: list[str | None] = [None, *pendentes]
+            for indice, inicio in enumerate(trechos):
+                pagina_token = inicio
+                while True:
+                    try:
+                        pagina = coletor.pagina(token, canal, pagina_token)
+                    except Exception:
+                        falhou = [] if pagina_token is None else [pagina_token]
+                        restantes = [t for t in trechos[indice + 1 :] if t is not None]
+                        _gravar_pendentes(engine, [*falhou, *restantes])
+                        raise
+                    gravados, parar = gravar(
+                        REDE_DOS_COMENTARIOS, pagina, conhecidos_youtube, momento
+                    )
+                    novos[REDE_DOS_COMENTARIOS] += gravados
+                    if parar or not pagina.proxima:
+                        break
+                    pagina_token = pagina.proxima
+            _gravar_pendentes(engine, [])
         if instagram is not None:
             conta = instagram.conta_de()
             if conta is not None:
