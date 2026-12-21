@@ -77,6 +77,21 @@ async function abrirVideo() {
 }
 
 describe('tela Revisão (RF-05, RN-03)', () => {
+  it('fc1_t13_aprova_no_fuso_das_configuracoes', async () => {
+    const api = instalar({
+      lerConfiguracoes: vi.fn().mockResolvedValue({ values: { timezone: 'Asia/Tokyo' } }),
+    })
+    await abrirVideo()
+    await waitFor(() => expect(api.lerConfiguracoes).toHaveBeenCalled())
+    fireEvent.change(screen.getByLabelText('Agendar para'), {
+      target: { value: '2026-12-20T10:30' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Aprovar e agendar' }))
+    await waitFor(() =>
+      expect(api.aprovarRevisao).toHaveBeenCalledWith(7, '2026-12-20T01:30:00.000Z'),
+    )
+  })
+
   it('rf05_editar_e_aprovar: edita o título e aprova com o horário escolhido', async () => {
     const api = instalar({
       editarMetadados: vi.fn().mockResolvedValue(revisao()),
