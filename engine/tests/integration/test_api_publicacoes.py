@@ -411,3 +411,34 @@ def test_fc1_t10_remarcar_sem_pico_409_sem_mudar(
     with Session(app.state.engine) as session:
         pub = session.get(Publication, publicacao_id)
         assert pub is not None and pub.state == "atrasado"
+
+
+@pytest.mark.parametrize("estado", ["agendado", "atrasado", "aguardando_quota"])
+def test_fc1_t26_reagendar_com_job_em_execucao_devolve_409(app: FastAPI, estado: str) -> None:
+    """R1-L5: job `publicar` em execução não é cancelado; reagendar dá 409 sem mudar nada."""
+    [publicacao_id] = _semeia(app, [("youtube", estado)])
+    engine = app.state.engine
+    with Session(engine) as session:
+        pub = session.get(Publication, publicacao_id)
+        assert pub is not None
+        item_id = pub.item_id
+    fila = JobQueue(engine)
+    job_id = fila.enqueue(
+        item_id, "publicar", {"publication_id": publicacao_id, "atraso_s": 0}, now=AMANHA
+    )
+    assert fila.claim_next(now=AMANHA) is not None
+
+    resposta = TestClient(app).post(
+        f"/api/v1/publications/{publicacao_id}/reagendar",
+        headers=AUTH,
+        json={"scheduled_for": datetime(2026, 12, 20, 10, 0, tzinfo=UTC).isoformat()},
+    )
+
+    assert resposta.status_code == 409
+    with Session(engine) as session:
+        job = session.get(Job, job_id)
+        pub = session.get(Publication, publicacao_id)
+        assert job is not None and job.state == "em_execucao"
+        assert pub is not None and pub.state == estado
+        assert pub.scheduled_for is not None
+        assert pub.scheduled_for.replace(tzinfo=UTC) == AMANHA
