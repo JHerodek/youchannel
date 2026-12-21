@@ -250,7 +250,9 @@ def test_rf15_rede_nativa_antecipa_ate_24h(banco: Engine, tmp_path: Path) -> Non
 
 
 def test_rf08_handler_publica_e_grava_id(banco: Engine, tmp_path: Path) -> None:
-    pid = _publicacao(banco, tmp_path, agendada=AGORA - timedelta(minutes=5), estado=ENFILEIRADA)
+    pid = _publicacao(
+        banco, tmp_path, agendada=datetime.now(UTC) - timedelta(minutes=5), estado=ENFILEIRADA
+    )
     adaptador = PublisherFalso()
     handler = criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "tok-teste")
 
@@ -312,7 +314,9 @@ def test_erros_do_adaptador_mudam_o_estado(
 
 def test_rf14_historico_tentativas(banco: Engine, tmp_path: Path) -> None:
     """Cada envio gera uma tentativa: quota, erro temporário e, por fim, a publicação."""
-    pid = _publicacao(banco, tmp_path, agendada=AGORA - timedelta(minutes=5), estado=ENFILEIRADA)
+    pid = _publicacao(
+        banco, tmp_path, agendada=datetime.now(UTC) - timedelta(minutes=5), estado=ENFILEIRADA
+    )
     cota = PublisherFalso(erro=QuotaExceededError("cota diária da rede"))
     with pytest.raises(QuotaExceededError):
         criar_handler_publicacao(banco, {"tiktok": cota}, lambda rede: "t")(_ctx(banco, pid))
@@ -723,3 +727,15 @@ def test_fc3_t08_edicao_em_andamento_adia_o_envio_sem_enviar_derivado_parcial(
         session.commit()
     handler(_ctx(banco, pid))
     assert len(adaptador.arquivos) == 1
+
+
+@pytest.mark.parametrize("estado", [ENFILEIRADA, AGUARDANDO_QUOTA])
+def test_fc4_t01_handler_sem_nativo_vencido_alem_de_2h_nao_publica(
+    banco: Engine, tmp_path: Path, estado: str
+) -> None:
+    antiga = datetime.now(UTC) - timedelta(hours=5)
+    pid = _publicacao(banco, tmp_path, rede="tiktok", agendada=antiga, estado=estado)
+    adaptador = PublisherFalso()
+    criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")(_ctx(banco, pid))
+    assert adaptador.chamadas == []
+    assert _estado(banco, pid)[0] == ATRASADO
