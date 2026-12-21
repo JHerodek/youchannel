@@ -31,3 +31,83 @@ Medida em `origin/main` (45fe388) em 2026-12-21.
 
 ## Rodadas
 - Linha de base: PR #100 (`FC1-T01`, correção de teste) — ver acima.
+
+## Rodada 1
+
+Auditores: `bug-hunter` (B1–B15) e `logic-auditor` (L1–L15), sobre `origin/main` ad57693. Duplicados unidos: B1 = L1; B7 (parte) cobre L3 e L5. Dúvidas respondidas na caixa em 2026-12-21: publicação em produção entra como correção na R1 (L1/L2); pendências declaradas no plano entram como achados; RN-07 vale também para quota e retentativas; RN-19 prevalece a edição mais recente.
+
+Gravidade mínima média: baixas vão para "Informativos".
+
+### Tabela de achados
+
+| ID | Auditor | Local | Grav. | Status |
+|---|---|---|---|---|
+| R1-L1 = R1-B1 | lógico + execução | main.py (handler publicar, tique só no modo teste) | crítica | confirmado — FC1-T01 |
+| R1-L2 | lógico | review.py / revisao.py (aprovar não cria Publication) | crítica | confirmado — FC1-T02 |
+| R1-L3 (+B7) | lógico + execução | dispatch.py (falha definitiva não chega à publicação) | alta | confirmado — FC1-T03 |
+| R1-B7 (exceção genérica, token fora do try) | execução | dispatch.py | média | confirmado — FC1-T03 |
+| R1-L4 = R1-B5 | lógico + execução | dispatch.py / queue.py (publicando preso após queda) | alta | confirmado — FC1-T04 |
+| R1-L5 (+B7 reagendar) | lógico + execução | publicacoes.py / dispatch.py (job de quota antigo) | alta | confirmado — FC1-T05 |
+| R1-L6 = R1-B3 | lógico + execução | settings.py (ConfiguracoesIn sem as etapas) | alta | confirmado — FC1-T06 |
+| R1-L14 | lógico | settings_store.py / cleanup.py (cleanup_enabled recusado) | média | confirmado — FC1-T06 |
+| R1-L7 | lógico | metadata/limits.py (só YouTube; hashtags) | alta | confirmado — FC1-T07 |
+| R1-L8 | lógico | main.py (comentários e métricas sem ligação) | alta | confirmado — FC1-T08 |
+| R1-L9 | lógico | avisos.ts / monitor.ts (linha de base do monitor) | média | confirmado — FC1-T09 |
+| R1-L10 | lógico | dispatch.py (publicar agora / remarcar sem rota) | média | confirmado — FC1-T10 |
+| R1-L11 | lógico | automatico.py (agenda ignora picos) | média | confirmado — FC1-T11 |
+| R1-L12 | lógico | calendar_sync/sync.py (mover atrasado no Google) | média | confirmado — FC1-T12 |
+| R1-L13 | lógico | revisaoLogica.ts / ReviewPage.tsx (fuso) | média | confirmado — FC1-T13 |
+| R1-B2 | execução | reframe.py (expressão aninhada > ~100 níveis) | alta | confirmado — FC1-T14 |
+| R1-B4 | execução | captions.py (ASS compartilhado entre workers) | alta | confirmado — FC1-T15 |
+| R1-B6 | execução | lifecycle.ts (motor morre depois de pronto) | alta | confirmado — FC1-T16 |
+| R1-B8 | execução | etapas.py / handlers (revisão altera derivado) | média | confirmado — FC1-T17 |
+| R1-B9 | execução | etapas.py (cadeias paralelas do mesmo item) | média | confirmado — FC1-T18 |
+| R1-B10 | execução | calendar_sync/sync.py (lock do SQLite na rede) | média | confirmado — FC1-T19 |
+| R1-B11 | execução | whisper.py (vídeo sem áudio) | média | confirmado — FC1-T20 |
+| R1-B12 | execução | silence.py (limite de linha de comando no Windows) | média | confirmado (verificar no Windows pelo CI) — FC1-T21 |
+| R1-B13 | execução | system.ts (FFmpeg órfão no Windows) | média | confirmado — FC1-T22 |
+| R1-B14 | execução | sync.py (ID revertido após falha parcial) | média | confirmado — FC1-T23 |
+| R1-L15 | lógico | main.py (work_folder não usado) | baixa | Informativo |
+| R1-B15 | execução | importar.py (importação não idempotente) | baixa | Informativo |
+| DST (instanteNoFuso) | execução | calendarioLogica.ts (mudança de horário) | baixa | Informativo |
+
+### Tarefas
+
+- [ ] FC1-T01 — Publicação real em produção: handler `publicar` e tique do agendador fora do modo de teste; token entregue ao motor por chamada. Grav.: crítica. Arquivos: `engine/src/youchannel_engine/main.py`. Teste: `Publication` agendada no passado vira job `publicar` e chega ao adaptador. Depende de: nada.
+- [ ] FC1-T02 — Aprovar na Revisão cria a Publication agendada com o título editado. Grav.: crítica. Arquivos: `review.py`, `api/v1/revisao.py`. Depende de: FC1-T01.
+- [ ] FC1-T03 — Falha definitiva reflete na publicação (`falhou`, aviso RF-16), inclusive em exceção genérica e com o token dentro do `try`. Grav.: alta/média. Arquivos: `scheduler/dispatch.py`. Depende de: FC1-T01.
+- [ ] FC1-T04 — Upload interrompido retomado após reinício (publicação `publicando` volta a ser processada com `upload_url`). Grav.: alta. Arquivos: `dispatch.py`, `jobs/queue.py`. Depende de: FC1-T03.
+- [ ] FC1-T05 — Reagendar cancela os jobs antigos (quota) da publicação. Grav.: alta. Arquivos: `api/v1/publicacoes.py`, `dispatch.py`. Depende de: FC1-T03.
+- [ ] FC1-T06 — Configurações aceitam as etapas de edição e a limpeza (`cleanup_enabled`, `cleanup_raw_to_trash`). Grav.: alta/média. Arquivos: `api/v1/settings.py`, `settings_store.py`. Depende de: nada.
+- [ ] FC1-T07 — Limites de metadados por rede (Instagram, TikTok, hashtags do YouTube) e medição de descrição + hashtags. Grav.: alta. Arquivos: `pipeline/metadata/limits.py`, `scheduler/dispatch.py`. Depende de: nada.
+- [ ] FC1-T08 — Ligar coleta diária de comentários, análise semanal e coleta de métricas fora do modo de teste. Grav.: alta. Arquivos: `main.py`, `comments/coleta.py`. Depende de: FC1-T01.
+- [ ] FC1-T09 — Monitor de avisos não engole o primeiro estado `atrasado`. Grav.: média. Arquivos: `app/src/main/notifications/avisos.ts`, `monitor.ts`. Depende de: nada.
+- [ ] FC1-T10 — "Publicar agora" e "Remarcar para o próximo pico" com rota e tela. Grav.: média. Arquivos: `dispatch.py`, rotas de publicações, Calendário. Depende de: FC1-T01.
+- [ ] FC1-T11 — Modo automático agenda no próximo pico da tabela, não na hora cheia. Grav.: média. Arquivos: `pipeline/automatico.py`. Depende de: nada.
+- [ ] FC1-T12 — Mover no Google uma publicação `atrasado` ou `aguardando_quota` volta a `agendado`; conflito resolvido pela edição mais recente (RN-19). Grav.: média. Arquivos: `scheduler/calendar_sync/sync.py`. Depende de: nada.
+- [ ] FC1-T13 — Aprovação na Revisão usa o fuso das Configurações (ida e volta). Grav.: média. Arquivos: `app/src/renderer/src/features/review/revisaoLogica.ts`, `ReviewPage.tsx`. Depende de: nada.
+- [ ] FC1-T14 — Reenquadramento não falha em vídeos longos (expressão de trajetória com número limitado de níveis). Grav.: alta. Arquivos: `pipeline/edit/reframe.py`. Depende de: nada.
+- [ ] FC1-T15 — Legendas: arquivo ASS por item, apagado no fim. Grav.: alta. Arquivos: `pipeline/edit/captions.py`. Depende de: nada.
+- [ ] FC1-T16 — Motor que cai depois de pronto vira `failed` com aviso e reinício limitado. Grav.: alta. Arquivos: `app/src/main/engine/lifecycle.ts`, `index.ts`. Depende de: nada.
+- [ ] FC1-T17 — Publicação envia o derivado final mesmo após mudança de etapas na Revisão. Grav.: média. Arquivos: `api/v1/etapas.py`, `scheduler/dispatch.py`. Depende de: FC1-T01.
+- [ ] FC1-T18 — Uma cadeia de edição por item por vez (409 se já há job de edição pendente). Grav.: média. Arquivos: `api/v1/etapas.py`. Depende de: nada.
+- [ ] FC1-T19 — Sincronização da agenda não segura transação de escrita durante chamadas de rede. Grav.: média. Arquivos: `scheduler/calendar_sync/sync.py`. Depende de: nada.
+- [ ] FC1-T20 — Vídeo sem áudio gera transcrição vazia e a cadeia segue. Grav.: média. Arquivos: `pipeline/transcribe/whisper.py`, `handler.py`. Depende de: nada.
+- [ ] FC1-T21 — Corte de silêncios usa grafo em arquivo (`-filter_complex_script`) e não passa do limite de linha de comando no Windows. Grav.: média. Arquivos: `pipeline/edit/silence.py`. Depende de: nada.
+- [ ] FC1-T22 — Encerramento do motor não deixa FFmpeg órfão (encerramento gracioso e `taskkill /T` como último recurso). Grav.: média. Arquivos: `app/src/main/engine/system.ts`, `index.ts`, motor `main.py`. Depende de: nada.
+- [ ] FC1-T23 — Falha parcial na sincronização não deixa eventos marcados com ID revertido. Grav.: média. Arquivos: `scheduler/calendar_sync/sync.py`, `api/v1/calendario.py`. Depende de: FC1-T19.
+
+## Corrigidos
+- (nenhum ainda)
+
+## Descartados
+- (nenhum)
+
+## Informativos
+- R1-L15: `work_folder` gravado e não usado; derivados sempre em `data_dir`. Baixa.
+- R1-B15: importação não idempotente após queda do motor. Baixa.
+- DST: `instanteNoFuso` erra 1 h perto da mudança de horário. Baixa.
+- Também em `reframe.py:152-187`: `Popen` sem `try/finally` e leitura de `stdout` sem timeout (fora do top 15).
+
+## Rodadas
+- R1: em andamento (registro em `docs/FC1-registro-r1`).
