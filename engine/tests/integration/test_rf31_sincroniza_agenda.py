@@ -7,6 +7,7 @@ determinístico. A rota é testada à parte.
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -434,3 +435,74 @@ def test_rf31_rota_sincroniza_e_nao_grava_o_token(
     with _sessao(app) as session:
         gravados = " ".join(s.value for s in session.scalars(select(Setting)))
     assert TOKEN_DO_GOOGLE not in gravados
+
+
+class _AgendaQueVigiaOLock:
+    """Delega à agenda falsa e, a cada chamada de rede, tenta tomar o lock de escrita do SQLite."""
+
+    def __init__(self, google: AgendaFalsaDoGoogle, caminho_do_banco: Path) -> None:
+        self._google = google
+        self._caminho = caminho_do_banco
+        self.chamadas = 0
+        self.com_lock: list[str] = []
+
+    def _confere(self, nome: str) -> None:
+        self.chamadas += 1
+        outra = sqlite3.connect(self._caminho, timeout=0.05, isolation_level=None)
+        try:
+            outra.execute("BEGIN IMMEDIATE")
+            outra.execute("ROLLBACK")
+        except sqlite3.OperationalError:
+            self.com_lock.append(nome)
+        finally:
+            outra.close()
+
+    def listar(self, sync_token: str | None) -> tuple[list[dict[str, Any]], str]:
+        self._confere("listar")
+        return self._google.listar(sync_token)
+
+    def inserir(self, corpo: dict[str, Any]) -> dict[str, Any]:
+        self._confere("inserir")
+        return self._google.inserir(corpo)
+
+    def atualizar(self, evento_id: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        self._confere("atualizar")
+        return self._google.atualizar(evento_id, corpo)
+
+    def apagar(self, evento_id: str) -> None:
+        self._confere("apagar")
+        self._google.apagar(evento_id)
+
+
+def test_fc1_t19_chamadas_de_rede_nao_seguram_o_lock_de_escrita(
+    app: FastAPI, google: AgendaFalsaDoGoogle, tmp_path: Path
+) -> None:
+    apagado_id = _compromisso(app, "Vai ser cancelado", datetime(2026, 12, 17, 9, 0, tzinfo=UTC))
+    _ciclo(app, google, datetime(2026, 12, 17, 10, 0, tzinfo=UTC))
+    with _sessao(app) as session:
+        compromisso = session.get(Appointment, apagado_id)
+        assert compromisso is not None
+        compromisso.state = "cancelado"
+        compromisso.updated_at = datetime(2026, 12, 17, 10, 30, tzinfo=UTC)
+        session.commit()
+    _compromisso(app, "Novo no app", datetime(2026, 12, 17, 10, 40, tzinfo=UTC))
+    _publicacao(app, datetime(2026, 12, 20, 10, 0, tzinfo=UTC), "agendado")
+    google.inserir(
+        {
+            "summary": "Criado no Google",
+            "start": _horario("2026-12-18T10:00:00Z"),
+            "end": _horario("2026-12-18T11:00:00Z"),
+        }
+    )
+
+    vigia = _AgendaQueVigiaOLock(google, tmp_path / "dados" / "youchannel.sqlite3")
+    with _sessao(app) as session:
+        resultado = sincronizar(session, vigia, datetime(2026, 12, 17, 11, 0, tzinfo=UTC))
+
+    assert vigia.chamadas >= 5
+    assert vigia.com_lock == []
+    assert resultado.recebidos == 1
+    assert resultado.enviados == 3
+    with _sessao(app) as session:
+        assert session.scalar(select(Appointment).where(Appointment.title == "Criado no Google"))
+        assert all(link.synced_at is not None for link in session.scalars(select(CalendarLink)))
