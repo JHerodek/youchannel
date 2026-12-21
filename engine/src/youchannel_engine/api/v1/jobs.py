@@ -2,16 +2,24 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query
-from sqlalchemy import func, select
+from fastapi import APIRouter, HTTPException, Query, Request
+from sqlalchemy import func, select, update
 
 from youchannel_engine.api.v1.deps import QueueDep, SessionDep
 from youchannel_engine.api.v1.schemas import JobOut, ListaJobs
-from youchannel_engine.db.models import Job
+from youchannel_engine.db.models import Job, Publication
+from youchannel_engine.jobs.cleanup import limpar_se_concluido
 from youchannel_engine.jobs.errors import TransicaoInvalidaError
+from youchannel_engine.scheduler.dispatch import KIND_PUBLICAR
+
+_log = logging.getLogger(__name__)
+# Publicações que dependem de um job `publicar` na fila para sair (RN-11).
+_DEPENDEM_DO_JOB = ("enfileirada", "aguardando_quota")
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 Limite = Annotated[int, Query(ge=1, le=200)]
@@ -71,8 +79,30 @@ def retomar(job_id: int, session: SessionDep, fila: QueueDep) -> JobOut:
 
 
 @router.post("/{job_id}/cancelar", response_model=JobOut)
-def cancelar(job_id: int, session: SessionDep, fila: QueueDep) -> JobOut:
-    return _acao(job_id, session, fila.cancel)
+def cancelar(job_id: int, session: SessionDep, fila: QueueDep, request: Request) -> JobOut:
+    job = session.get(Job, job_id)
+    saida = _acao(job_id, session, fila.cancel)
+    if job is not None and job.kind == KIND_PUBLICAR:
+        _cancela_publicacao_do_job(session, request, job)
+    return saida
+
+
+def _cancela_publicacao_do_job(session: SessionDep, request: Request, job: Job) -> None:
+    """R3-A2: sem o job, a publicação `enfileirada` ficaria presa; ela passa a `cancelado`."""
+    publicacao_id = (job.payload or {}).get("publication_id")
+    if publicacao_id is None:
+        return
+    resultado = session.execute(
+        update(Publication)
+        .where(Publication.id == int(publicacao_id), Publication.state.in_(_DEPENDEM_DO_JOB))
+        .values(state="cancelado", updated_at=datetime.now(UTC))
+    )
+    session.commit()
+    if getattr(resultado, "rowcount", 0) == 1 and job.item_id is not None:
+        try:
+            limpar_se_concluido(request.app.state.engine, job.item_id)
+        except Exception:
+            _log.exception("limpeza do item %s falhou depois do cancelamento", job.item_id)
 
 
 @router.post("/{job_id}/repetir", response_model=JobOut)

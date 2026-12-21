@@ -243,17 +243,20 @@ Decisões da caixa (2026-12-21):
 
 | ID | Auditor | Local | Gravidade | Status |
 |---|---|---|---|---|
+| R3-A2 | lógica | `jobs.py` cancelar job `publicar` deixa publicação `enfileirada` | média | corrigido — FC3-T07 |
 | R3-A4 | lógica | ReviewPage `sugerirPico` usa `metadata[0]` (ordem alfabética) | média | corrigido — FC3-T03 |
 | R3-B3 | execução | `jobs/metricas.py` monta tokens de todas as contas antes do laço | média | corrigido — FC3-T06 |
 
 ### Tarefas
 
+- [x] FC3-T07 — Cancelar o job `publicar` na Fila cancela também a publicação `enfileirada`/`aguardando_quota` (R3-A2). Grav.: média. Arquivos: `engine/src/youchannel_engine/api/v1/jobs.py`. Depende de: nada. — concluída (PR #150, merge em 2026-12-21)
 - [x] FC3-T03 — Sugestão de pico da Revisão usa a primeira rede da regra de cross-posting vigente, não `metadata[0]`. Grav.: média. Arquivos: `engine/src/youchannel_engine/api/v1/revisao.py`, `schemas.py`, `app/src/renderer/src/features/review/ReviewPage.tsx`. Depende de: FC2-T05. — concluída (PR #145, merge em 2026-12-21)
 - [x] FC3-T05 — O app empacotado define `YOUCHANNEL_FFMPEG` e `YOUCHANNEL_FFPROBE` apontando para `<resources>/ffmpeg`. Grav.: alta. Arquivos: `app/src/main/engine/launch.ts`. Depende de: nada. — concluída (PR #148, merge em 2026-12-21)
 - [x] FC3-T06 — Coleta de métricas busca o token por conta dentro do laço e pula a conta sem token (desconectada), sem derrubar o job (R3-B3, regressão da FC2-T10). Grav.: média. Arquivos: `engine/src/youchannel_engine/jobs/metricas.py`. Depende de: FC2-T10. — concluída (PR #146, merge em 2026-12-21)
 - [x] FC3-T04 — Transcrição usa o ffmpeg configurado (`settings.ffmpeg`) na checagem de trilha de áudio. Grav.: alta. Arquivos: `engine/src/youchannel_engine/main.py`, `pipeline/transcribe/whisper.py`. Depende de: FC2-T09 (concluída). — concluída (PR #147, merge em 2026-12-21)
 
 ### Corrigidos (R3)
+- R3-A2 (média): `POST /jobs/{id}/cancelar` cancelava só o job; a publicação ficava `enfileirada` (ou `aguardando_quota`) sem job, presa e sem como sair. Agora, ao cancelar um job `publicar`, a rota marca a publicação como `cancelado` (como `POST /publications/{id}/cancelar`) e roda a limpeza do item (RF-21). Regressão: `test_fc3_t07_cancelar_o_job_publicar_cancela_a_publicacao` (falhava antes). FC3-T07.
 - R3-A4 (média): a Revisão sugeria o pico da rede de `metadata[0]`, mas o motor ordena os metadados por rede e `instagram` vem antes de `youtube`, então a tela sugeria o pico do Instagram com a regra padrão (só YouTube), divergindo do modo automático. `RevisaoOut` passou a expor `rule_networks` (redes da regra vigente, via `regra_ativa`, na ordem da regra) e o renderer usa `redesDaRegra[0]`. Regressão: `test_fc3_t03_revisao_expoe_as_redes_da_regra_na_ordem_da_regra` e `fc3_t03_sugere_o_pico_da_rede_da_regra_e_nao_da_ordem_dos_metadados` (Vitest); ambos falhavam antes. FC3-T03.
 - R3-B2 (alta): no ramo `isPackaged`, `engineLaunchSpec` não definia `YOUCHANNEL_FFMPEG` nem `YOUCHANNEL_FFPROBE`; o motor caía no PATH e, num Windows sem FFmpeg, falhavam importação, corte, reenquadramento, legendas e miniaturas (o `release.yml` colocava o FFmpeg no PATH e escondia o defeito). Agora as variáveis apontam, com `path.join`, para `<resourcesPath>/ffmpeg/ffmpeg(.exe)` e `ffprobe(.exe)`; valor já definido pelo usuário prevalece. Regressão: `FC3-T05: no app instalado aponta o motor para o FFmpeg dos recursos` em `app/tests/unit/engine-launch.test.ts` (falhava antes). FC3-T05.
 - R3-B3 (média): `coletar_metricas` montava os tokens de todas as contas antes do laço; uma publicação de conta desconectada fazia `token_de` levantar `TemporaryJobError` e o job inteiro falhava, sem métricas de nenhuma conta. Agora o token é buscado por conta dentro do laço; conta sem token é pulada com aviso no log (`sem_token` no resultado do job). Regressão: `test_fc3_t06_metricas_pula_conta_desconectada_e_coleta_as_outras` (falhava antes). FC3-T06.

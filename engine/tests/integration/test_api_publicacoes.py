@@ -618,3 +618,24 @@ def test_fc3_t01_repetir_job_antigo_nao_publica_antes_do_horario(
     with Session(engine) as session:
         pub = session.get(Publication, publicacao_id)
         assert pub is not None and pub.state == "agendado"
+
+
+@pytest.mark.parametrize("estado", ["enfileirada", "aguardando_quota"])
+def test_fc3_t07_cancelar_o_job_publicar_cancela_a_publicacao(app: FastAPI, estado: str) -> None:
+    """R3-A2: cancelar o job `publicar` na Fila não deixa a publicação presa sem job."""
+    [publicacao_id] = _semeia(app, [("tiktok", estado)])
+    engine = app.state.engine
+    with Session(engine) as session:
+        item_id = session.get(Publication, publicacao_id).item_id  # type: ignore[union-attr]
+    job_id = JobQueue(engine).enqueue(
+        item_id, "publicar", {"publication_id": publicacao_id}, now=AMANHA
+    )
+
+    resposta = TestClient(app).post(f"/api/v1/jobs/{job_id}/cancelar", headers=AUTH)
+
+    assert resposta.status_code == 200
+    assert resposta.json()["state"] == "cancelado"
+    with Session(engine) as session:
+        publicacao = session.get(Publication, publicacao_id)
+        assert publicacao is not None
+        assert publicacao.state == "cancelado"
