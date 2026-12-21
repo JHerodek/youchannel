@@ -439,6 +439,7 @@ Documentos escolhidos em 2026-12-21 (ver "Decisões tomadas"), em português do 
 | 2026-12-21 | FC1-T04/T05 | Testes de concorrência e de 409 | Adicionar os dois (Recomendado, escolha do usuário); vira FC1-T26 |
 | 2026-12-21 | LB-1 | Rótulo da linha de base colidia com FC1-T01 | Renomeado para LB-1 no plano de correção |
 | 2026-12-21 | FC1-T13 (incidente) | PR #116 mergeado às 15:12:35 por JHerodek, antes do CI do head terminar (15:14:30) | Código e `main` ficaram verdes depois; o relatório do agente afirmou CI verde antes do merge, o que os dados contradizem. Regra reforçada: merge só com CI verde |
+| 2026-12-21 | FC1-T20 | Vídeo sem fala (sem áudio ou silencioso): o que o pipeline deve fazer? | Falhar o job `transcrever` com aviso (Recomendado; escolha do usuário): o item continua `importado` e a cadeia não segue |
 
 ### Bloqueios
 Regida por `.claude/rules/plan-status.md` (seção "Bloqueios"). Uma linha por tarefa bloqueada; sai só quando a tarefa volta a `- [ ]` ou é concluída, com a resolução em "Decisões tomadas".
