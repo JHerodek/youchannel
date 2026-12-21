@@ -679,6 +679,7 @@ function paraMiniaturas(dados: MiniaturasJson): ListaDeMiniaturas {
 interface RevisaoJson {
   item: ItemJson
   transcript: { language: string; text: string } | null
+  networks_without_account?: string[]
   metadata: Array<{
     network: string
     title: string
@@ -717,6 +718,7 @@ function paraRevisao(dados: RevisaoJson): RevisaoDoVideo {
       scheduledFor: dados.item.scheduled_for,
     },
     transcript: dados.transcript,
+    redesSemConta: dados.networks_without_account ?? [],
     metadata: dados.metadata.map((linha) => ({
       network: linha.network,
       title: linha.title,

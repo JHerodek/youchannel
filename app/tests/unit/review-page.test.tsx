@@ -92,6 +92,25 @@ describe('tela Revisão (RF-05, RN-03)', () => {
     )
   })
 
+  it('fc1_t25_aprovar_sem_conta_avisa_a_rede_e_o_caminho', async () => {
+    const api = instalar({
+      aprovarRevisao: vi.fn().mockResolvedValue({
+        ...revisao({ state: 'aprovado', scheduledFor: '2026-12-20T13:30:00Z' }),
+        redesSemConta: ['youtube', 'instagram'],
+      }),
+    })
+    await abrirVideo()
+    fireEvent.change(screen.getByLabelText('Agendar para'), {
+      target: { value: '2026-12-20T10:30' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Aprovar e agendar' }))
+    await waitFor(() => expect(api.aprovarRevisao).toHaveBeenCalled())
+    const aviso = await screen.findByRole('status')
+    expect(aviso.textContent).toContain('YouTube')
+    expect(aviso.textContent).toContain('Instagram Reels')
+    expect(aviso.textContent).toContain('Contas')
+  })
+
   it('rf05_editar_e_aprovar: edita o título e aprova com o horário escolhido', async () => {
     const api = instalar({
       editarMetadados: vi.fn().mockResolvedValue(revisao()),
