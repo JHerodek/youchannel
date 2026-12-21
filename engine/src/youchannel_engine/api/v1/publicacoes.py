@@ -9,11 +9,11 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime
 from pathlib import PureWindowsPath
-from typing import Literal
+from typing import Any, Literal, cast
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import AwareDatetime, BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from youchannel_engine import settings_store
@@ -169,10 +169,19 @@ def _reagenda(session: Session, publicacao: Publication, horario: datetime) -> P
         raise HTTPException(
             status_code=409, detail="publicação com envio em andamento; tente de novo em instantes"
         ) from None
-    publicacao.scheduled_for = horario.astimezone(UTC)
-    publicacao.state = AGENDADO
-    publicacao.updated_at = datetime.now(UTC)
+    # UPDATE condicionado ao estado lido: se o tique mudou a publicação no meio, não sobrescreve.
+    resultado = session.execute(
+        update(Publication)
+        .where(Publication.id == publicacao.id, Publication.state == publicacao.state)
+        .values(scheduled_for=horario.astimezone(UTC), state=AGENDADO, updated_at=datetime.now(UTC))
+    )
+    if int(cast(Any, resultado).rowcount) == 0:
+        session.rollback()
+        raise HTTPException(
+            status_code=409, detail="publicação mudou de estado; tente de novo em instantes"
+        )
     session.commit()
+    session.refresh(publicacao)
     return _saida(session, publicacao)
 
 

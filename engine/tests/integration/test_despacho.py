@@ -542,3 +542,39 @@ def test_fc1_t26_dois_jobs_publicar_concorrentes_nao_enviam_em_duplicidade(
     assert erros == []
     assert adaptador.chamadas == [("upload", "t", "private")]
     assert _estado(banco, pid)[:2] == (PUBLICADO, "vid1")
+
+
+class _FilaQueReagendaNoMeio(JobQueue):
+    """Injeta o reagendamento do usuário entre a leitura e a gravação do tique (FC2-T08)."""
+
+    def __init__(self, engine: Engine, publicacao_id: int, novo_horario: datetime) -> None:
+        super().__init__(engine)
+        self._engine_db = engine
+        self._publicacao_id = publicacao_id
+        self._novo_horario = novo_horario
+
+    def enqueue(self, *args, **kwargs) -> int:  # type: ignore[no-untyped-def]
+        with Session(self._engine_db) as session:
+            pub = session.get(Publication, self._publicacao_id)
+            assert pub is not None
+            pub.scheduled_for = self._novo_horario
+            session.commit()
+        return super().enqueue(*args, **kwargs)
+
+
+def test_fc2_t08_reagendar_no_meio_do_tique_nao_e_sobrescrito(
+    banco: Engine, tmp_path: Path
+) -> None:
+    pid = _publicacao(banco, tmp_path, agendada=AGORA - timedelta(minutes=5))
+    novo = AGORA + timedelta(days=2)
+    fila = _FilaQueReagendaNoMeio(banco, pid, novo)
+
+    assert enfileira_vencidas(banco, fila, AGORA) == []
+
+    assert _estado(banco, pid)[0] == AGENDADO  # o tique não derruba o reagendamento
+    with Session(banco) as session:
+        pub = session.get(Publication, pid)
+        assert pub is not None
+        assert pub.scheduled_for == novo
+        jobs = session.scalars(select(Job)).all()
+    assert all(j.state == "cancelado" for j in jobs)  # nenhum job vivo no horário antigo

@@ -158,7 +158,7 @@ Decisões da caixa (2026-12-21):
 | R2-A5 | lógica | ReviewPage sem sugestão de pico (RF-11) | média | confirmado — FC2-T05 |
 | R2-A6 | lógica | etapas.py troca com publicação ativa | média | confirmado — FC2-T06 |
 | R2-A7 | lógica | contador de metadados do renderer ≠ motor (hashtags) | média | confirmado — FC2-T07 |
-| R2-B3 | execução | reagendar × tique do agendador (publica no horário antigo) | média | reproduzido — FC2-T08 |
+| R2-B3 | execução | reagendar × tique do agendador (publica no horário antigo) | média | corrigido — FC2-T08 |
 | R2-B4 | execução | vídeo sem áudio falha com IndexError | média | corrigido — FC2-T09 |
 | R2-B2 | execução | token por rede, não por conta | alta | decidido (token por conta) — FC2-T10 |
 | R2-A8 | lógica | visibilidade do YouTube | alta | decidido (configurável) — FC2-T11 |
@@ -180,6 +180,7 @@ Decisões da caixa (2026-12-21):
 - [ ] FC2-T11 — Visibilidade do YouTube configurável nas Configurações, a mesma no agendamento e no envio imediato. Grav.: alta. Arquivos: `engine/src/youchannel_engine/publishers/youtube.py`, `scheduler/dispatch.py`, `api/v1/settings.py`, `settings_store.py`. Depende de: FC1-T06 (concluída). Decisão: configurável, a mesma nos dois caminhos (Recomendado, escolha do usuário).
 
 ### Corrigidos (R2)
+- R2-B3 (média): o tique do agendador (`enfileira_vencidas`) lia a publicação e gravava o estado depois, sem checar se o usuário reagendou no meio, e o job saía no horário antigo. Agora a gravação é um UPDATE condicionado ao estado e ao horário lidos; se não casar, o tique cancela o job recém-criado e o reagendamento prevalece. A rota de reagendar também grava com UPDATE condicionado ao estado e responde 409 se nada for afetado (envio em andamento já respondia 409). Regressão: `test_fc2_t08_reagendar_no_meio_do_tique_nao_e_sobrescrito`. FC2-T08.
 - R2-A4 (média): `POST /publications/{id}/cancelar` agora chama `limpar_se_concluido` depois do cancelamento (falha na limpeza só é registrada em log); cancelar a última publicação pendente apaga os derivados e conclui o item (RF-21, RN-05). Regressão: `test_fc2_t04_cancelar_a_ultima_pendente_limpa_e_conclui_o_item`. FC2-T04.
 
 ### Informativos (R2)
