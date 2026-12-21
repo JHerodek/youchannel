@@ -90,6 +90,8 @@ class LimitesOut(BaseModel):
     tags_total_max: int | None
     tag_max: int | None
     forbidden_chars: str
+    hashtags_max: int | None
+    description_utf16: bool
 
 
 class MetadadosOut(BaseModel):

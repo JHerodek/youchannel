@@ -48,6 +48,8 @@ def _metadados_out(linha: ItemMetadata) -> MetadadosOut:
                 tags_total_max=limites.tags_total_max,
                 tag_max=limites.tag_max,
                 forbidden_chars=limites.forbidden_chars,
+                hashtags_max=limites.hashtags_max,
+                description_utf16=limites.description_utf16,
             )
         ),
     )

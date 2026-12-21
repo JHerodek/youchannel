@@ -19,6 +19,7 @@ const valoresIniciais = {
   timezone: 'America/Sao_Paulo',
   review_mode: 'revisao',
   start_with_windows: 'true',
+  youtube_visibility: 'private',
 }
 
 function instalar(overrides: Partial<YouChannelApi> = {}) {
@@ -46,6 +47,18 @@ describe('tela Configurações (RF-22)', () => {
       expect(api.gravarConfiguracoes).toHaveBeenCalledWith({ timezone: 'Europe/Lisbon' }),
     )
     expect(await screen.findByText('Configurações salvas.')).toBeTruthy()
+  })
+
+  it('fc2_t11_visibilidade_do_youtube_e_salva_nas_configuracoes', async () => {
+    const api = instalar()
+    render(<SettingsPage />)
+    const privado = (await screen.findByRole('radio', { name: 'Privado' })) as HTMLInputElement
+    expect(privado.checked).toBe(true)
+    fireEvent.click(screen.getByRole('radio', { name: 'Não listado' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar configurações' }))
+    await waitFor(() =>
+      expect(api.gravarConfiguracoes).toHaveBeenCalledWith({ youtube_visibility: 'unlisted' }),
+    )
   })
 
   it('rn08_chave_do_llm_vai_so_ao_canal_de_teste_e_some_da_tela', async () => {

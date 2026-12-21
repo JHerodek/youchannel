@@ -72,6 +72,10 @@ export interface LimitesDaRede {
   tagsTotalMax: number | null
   tagMax: number | null
   forbiddenChars: string
+  /** Máximo de hashtags (RN-04); o motor recusa acima disso. */
+  hashtagsMax: number | null
+  /** A descrição (com as hashtags) é medida em unidades UTF-16 (TikTok) e não em caracteres. */
+  descriptionUtf16: boolean
 }
 
 /** Metadados de um item para uma rede, como o motor os devolve (RF-04, RN-04). */
@@ -678,6 +682,7 @@ export const CHAVES_DE_CONFIGURACAO = [
   'reframe_enabled',
   'captions_enabled',
   'thumbnails_enabled',
+  'youtube_visibility',
 ] as const
 export type ChaveDeConfiguracao = (typeof CHAVES_DE_CONFIGURACAO)[number]
 

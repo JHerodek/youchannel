@@ -16,6 +16,7 @@ TRANSCRIPTION_MODELS: tuple[str, ...] = ("tiny", "base", "small", "medium", "lar
 REVIEW_MODES: tuple[str, ...] = ("revisao", "automatico")
 PROVEDORES_LLM: tuple[str, ...] = ("anthropic", "openai", "gemini")
 LANGUAGE_AUTO = "auto"
+VISIBILIDADES_YOUTUBE: tuple[str, ...] = ("public", "unlisted", "private")
 
 DEFAULTS: dict[str, str] = {
     "work_folder": "",
@@ -39,6 +40,9 @@ DEFAULTS: dict[str, str] = {
     # Limpeza pós-publicação (RN-05, RF-21): guardada como "1"/"0", que é o que jobs/cleanup.py lê.
     "cleanup_enabled": "1",
     "cleanup_raw_to_trash": "0",
+    # Visibilidade do vídeo no YouTube (R2-A8): a mesma no envio imediato e no agendado.
+    # O padrão é o que o despacho já usava: privado.
+    "youtube_visibility": "private",
 }
 
 
@@ -99,6 +103,10 @@ def valida(chave: str, valor: str) -> str:
         if valor in ("0", "false"):
             return "0"
         raise ValueError("valor booleano inválido")
+    if chave == "youtube_visibility":
+        if valor not in VISIBILIDADES_YOUTUBE:
+            raise ValueError(f"visibilidade do YouTube desconhecida: {valor!r}")
+        return valor
     if chave == "silence_threshold_db":
         limiar = _numero(valor, "limiar de silêncio")
         if not -90 <= limiar <= 0:

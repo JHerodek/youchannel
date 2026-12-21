@@ -578,3 +578,34 @@ def test_fc2_t08_reagendar_no_meio_do_tique_nao_e_sobrescrito(
         assert pub.scheduled_for == novo
         jobs = session.scalars(select(Job)).all()
     assert all(j.state == "cancelado" for j in jobs)  # nenhum job vivo no horário antigo
+
+
+def test_fc2_t11_visibilidade_configurada_vale_no_agendado_e_no_imediato(
+    banco: Engine, tmp_path: Path
+) -> None:
+    from youchannel_engine import settings_store
+
+    settings_store.gravar(banco, {"youtube_visibility": "unlisted"})
+    imediata = _publicacao(banco, tmp_path, rede="youtube", estado=ENFILEIRADA)
+    futura = datetime.now(UTC) + timedelta(hours=3)
+    agendada = _publicacao(banco, tmp_path, rede="youtube", agendada=futura, estado=ENFILEIRADA)
+    adaptador = PublisherFalso()
+    handler = criar_handler_publicacao(banco, {"youtube": adaptador}, lambda rede: "t")
+    handler(_ctx(banco, imediata))
+    handler(_ctx(banco, agendada))
+    assert adaptador.chamadas == [("upload", "t", "unlisted"), ("schedule", "t", "unlisted")]
+
+
+def test_fc2_t11_visibilidade_padrao_e_privada_e_so_vale_para_o_youtube(
+    banco: Engine, tmp_path: Path
+) -> None:
+    from youchannel_engine import settings_store
+
+    assert settings_store.valor(banco, "youtube_visibility") == "private"
+    with pytest.raises(ValueError):
+        settings_store.valida("youtube_visibility", "publico")
+    settings_store.gravar(banco, {"youtube_visibility": "public"})
+    pid = _publicacao(banco, tmp_path, rede="tiktok", estado=ENFILEIRADA)
+    adaptador = PublisherFalso()
+    criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")(_ctx(banco, pid))
+    assert adaptador.chamadas == [("upload", "t", "private")]
