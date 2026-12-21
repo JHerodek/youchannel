@@ -233,3 +233,30 @@ def test_rn12_token_so_no_cabecalho_de_autorizacao(tmp_path: Path) -> None:
     for _metodo, url, _cab, corpo in transporte.pedidos:
         assert TOKEN not in url
         assert TOKEN not in corpo.decode("latin-1")
+
+
+def test_fc4_t03_falha_no_processamento_descarta_o_id_guardado(tmp_path: Path) -> None:
+    descartes: list[bool] = []
+    transporte = TransporteGravado([_ok("status_falhou.json")])
+    retomada = Retomada(video_id=PUBLISH_ID, ao_descartar_video=lambda: descartes.append(True))
+    with pytest.raises(PublisherRejectedError, match="não publicou"):
+        TikTokPublisher(transporte, chunk_bytes=BLOCO).upload(
+            TOKEN, PEDIDO, _arquivo(tmp_path), retomada
+        )
+    # O ID de um envio que o TikTok recusou não serve mais: a próxima tentativa envia de novo.
+    assert descartes == [True]
+
+
+def test_fc4_t03_falha_logo_apos_o_envio_tambem_descarta_o_id(tmp_path: Path) -> None:
+    descartes: list[bool] = []
+    transporte = TransporteGravado(
+        [_ok("init_ok.json"), _parcial(), _final(), _ok("status_falhou.json")]
+    )
+    with pytest.raises(PublisherRejectedError):
+        TikTokPublisher(transporte, chunk_bytes=BLOCO).upload(
+            TOKEN,
+            PEDIDO,
+            _arquivo(tmp_path),
+            Retomada(ao_descartar_video=lambda: descartes.append(True)),
+        )
+    assert descartes == [True]

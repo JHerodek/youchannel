@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
 from youchannel_engine.db.models import (
@@ -739,3 +739,42 @@ def test_fc4_t01_handler_sem_nativo_vencido_alem_de_2h_nao_publica(
     criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")(_ctx(banco, pid))
     assert adaptador.chamadas == []
     assert _estado(banco, pid)[0] == ATRASADO
+
+
+def test_fc4_t03_recusa_no_processamento_apaga_o_id_e_a_repeticao_reenvia(
+    banco: Engine, tmp_path: Path
+) -> None:
+    pid = _publicacao(banco, tmp_path, rede="tiktok", estado=ENFILEIRADA)
+    with Session(banco) as session:
+        session.execute(update(Publication).where(Publication.id == pid).values(external_id="pub1"))
+        session.commit()
+
+    class _RecusaNoProcessamento(PublisherFalso):
+        def upload(
+            self,
+            token: str,
+            pedido: PedidoPublicacao,
+            arquivo: Path,
+            retomada: Retomada | None = None,
+        ) -> ResultadoEnvio:
+            assert retomada is not None
+            self.video_recebido = retomada.video_id
+            if retomada.video_id is not None:
+                retomada.ao_descartar_video()
+                raise PublisherRejectedError("o TikTok não publicou o vídeo")
+            return super().upload(token, pedido, arquivo, retomada)
+
+    adaptador = _RecusaNoProcessamento()
+    handler = criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")
+    with pytest.raises(PublisherRejectedError):
+        handler(_ctx(banco, pid))
+    with Session(banco) as session:
+        publicacao = session.get(Publication, pid)
+        assert publicacao is not None
+        assert publicacao.state == FALHOU
+        assert publicacao.external_id is None
+        publicacao.state = ENFILEIRADA  # "Repetir"
+        session.commit()
+    handler(_ctx(banco, pid))
+    assert adaptador.video_recebido is None
+    assert _estado(banco, pid)[0] == PUBLICADO

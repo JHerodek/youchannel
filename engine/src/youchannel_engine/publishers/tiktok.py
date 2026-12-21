@@ -145,7 +145,7 @@ class TikTokPublisher:
         retomada = retomada or Retomada()
         # RN-11: envio já completo na rede: só acompanha o estado, sem init nem envio de novo.
         if retomada.video_id is not None:
-            return self._aguarda_publicacao(token, retomada.video_id)
+            return self._aguarda_publicacao(token, retomada.video_id, retomada)
         privacidade = _privacidade(pedido.privacidade)
         if _legenda_utf16(pedido.descricao) > LEGENDA_MAXIMA_UTF16:
             raise PublisherRejectedError(
@@ -161,7 +161,7 @@ class TikTokPublisher:
         self._envia_partes(upload_url, arquivo, tamanho, tamanho_parte, partes)
         # Envio completo: a partir daqui o ID é guardado e uma retentativa não reenvia (RN-11).
         retomada.ao_receber_video(publish_id)
-        return self._aguarda_publicacao(token, publish_id)
+        return self._aguarda_publicacao(token, publish_id, retomada)
 
     def schedule(
         self,
@@ -260,12 +260,17 @@ class TikTokPublisher:
         motivo = bloco.get("fail_reason")
         return str(bloco["status"]), (motivo if isinstance(motivo, str) else None)
 
-    def _aguarda_publicacao(self, token: str, publish_id: str) -> ResultadoEnvio:
+    def _aguarda_publicacao(
+        self, token: str, publish_id: str, retomada: Retomada
+    ) -> ResultadoEnvio:
         for _ in range(TENTATIVAS_ESTADO):
             estado, motivo = self._consulta(token, publish_id)
             if estado == ESTADO_PUBLICADO:
                 return ResultadoEnvio(publish_id)
             if estado == ESTADO_FALHOU:
+                # O envio recusado não pode ser retomado: sem apagar o ID, toda nova tentativa
+                # só consultaria este mesmo estado `FAILED` e nunca reenviaria o vídeo.
+                retomada.ao_descartar_video()
                 detalhe = f": {motivo[:80]}" if motivo else ""
                 raise PublisherRejectedError(f"o TikTok não publicou o vídeo{detalhe}")
             self._espera(INTERVALO_ESTADO_S)
