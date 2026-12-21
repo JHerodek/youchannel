@@ -289,7 +289,7 @@ Decisões da caixa (2026-12-21):
 - [ ] FC4-T04 — YouTube reagendado não reaproveita sessão de upload antiga (R4-B4). Grav.: média.
 - [ ] FC4-T05 — `requer_acao` e descarte de token ao desconectar conta (R4-A4, D4-1). Grav.: alta.
 - [ ] FC4-T06 — Ação "Agendar nas redes que faltam" no item aprovado (R4-A12, D4-2). Grav.: média.
-- [ ] FC4-T07 — Calendário: compromisso de dia inteiro na data certa e reagendamento de publicação `falhou` (R4-A8, R4-A9). Grav.: média.
+- [x] FC4-T07 — Calendário: compromisso de dia inteiro na data certa e reagendamento de publicação `falhou` (R4-A8, R4-A9). Grav.: média. — concluída (PR #159, merge em 2026-12-21)
 - [ ] FC4-T08 — Limites do Instagram: menções e hashtags contadas na descrição (R4-A10). Grav.: média.
 - [ ] FC4-T09 — FFmpeg/ffprobe com UTF-8 explícito (R4-B5). Grav.: média.
 - [ ] FC4-T10 — Cancelar publicação respeita condição de estado (R4-B7). Grav.: baixa.
