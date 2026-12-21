@@ -249,7 +249,7 @@ Decisões da caixa (2026-12-21):
 
 ### Tarefas
 
-- [x] FC3-T07 — Cancelar o job `publicar` na Fila cancela também a publicação `enfileirada`/`aguardando_quota` (R3-A2). Grav.: média. Arquivos: `engine/src/youchannel_engine/api/v1/jobs.py`. Depende de: nada. — concluída (PR #PR, merge em 2026-12-21)
+- [x] FC3-T07 — Cancelar o job `publicar` na Fila cancela também a publicação `enfileirada`/`aguardando_quota` (R3-A2). Grav.: média. Arquivos: `engine/src/youchannel_engine/api/v1/jobs.py`. Depende de: nada. — concluída (PR #150, merge em 2026-12-21)
 - [x] FC3-T03 — Sugestão de pico da Revisão usa a primeira rede da regra de cross-posting vigente, não `metadata[0]`. Grav.: média. Arquivos: `engine/src/youchannel_engine/api/v1/revisao.py`, `schemas.py`, `app/src/renderer/src/features/review/ReviewPage.tsx`. Depende de: FC2-T05. — concluída (PR #145, merge em 2026-12-21)
 - [x] FC3-T05 — O app empacotado define `YOUCHANNEL_FFMPEG` e `YOUCHANNEL_FFPROBE` apontando para `<resources>/ffmpeg`. Grav.: alta. Arquivos: `app/src/main/engine/launch.ts`. Depende de: nada. — concluída (PR #148, merge em 2026-12-21)
 - [x] FC3-T06 — Coleta de métricas busca o token por conta dentro do laço e pula a conta sem token (desconectada), sem derrubar o job (R3-B3, regressão da FC2-T10). Grav.: média. Arquivos: `engine/src/youchannel_engine/jobs/metricas.py`. Depende de: FC2-T10. — concluída (PR #146, merge em 2026-12-21)
