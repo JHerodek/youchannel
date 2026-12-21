@@ -8,6 +8,7 @@ limite de descrição vale para o texto enviado, que é a descrição seguida da
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field, replace
 
 from youchannel_engine.pipeline.metadata.types import Network, NetworkMetadata
@@ -23,6 +24,7 @@ class NetworkLimits:
     tag_max: int | None = None
     forbidden_chars: str = ""
     hashtags_max: int | None = None
+    mentions_max: int | None = None
     description_utf16: bool = False  # TikTok mede a legenda em unidades UTF-16
 
 
@@ -36,8 +38,9 @@ LIMITS: dict[Network, NetworkLimits] = {
         forbidden_chars="<>",
         hashtags_max=60,  # EF-Q38
     ),
-    # Fonte: "IG User > Media" (docs/INTEGRACOES.md): legenda de 2.200 caracteres, 30 hashtags.
-    "instagram": NetworkLimits(description_max=2200, hashtags_max=30),
+    # Fonte: "IG User > Media" (docs/INTEGRACOES.md) e EF-Q06: legenda de 2.200 caracteres,
+    # 30 hashtags e 20 menções.
+    "instagram": NetworkLimits(description_max=2200, hashtags_max=30, mentions_max=20),
     # Fonte: Content Posting API, direct post (docs/INTEGRACOES.md): 2.200 UTF-16 runes.
     "tiktok": NetworkLimits(description_max=2200, description_utf16=True),
 }
@@ -55,6 +58,29 @@ class AdjustResult:
 
 def limits_for(network: Network) -> NetworkLimits | None:
     return LIMITS.get(network)
+
+
+_HASHTAG_RE = re.compile(r"(?<!\w)#\w+")
+_MENTION_RE = re.compile(r"(?<!\w)@[\w.]+")
+
+
+def _hashtag_count(description: str, hashtags: list[str]) -> int:
+    """Hashtags do envio: as da lista mais as da descrição que não estão na lista (sem caixa)."""
+    listed = {h.strip().casefold() for h in hashtags}
+    extra = [h for h in _HASHTAG_RE.findall(description) if h.casefold() not in listed]
+    return len(hashtags) + len(extra)
+
+
+def _drop_last_matches(text: str, pattern: re.Pattern[str], keep: int) -> str:
+    """Remove do texto as ocorrências de `pattern` além das `keep` primeiras."""
+    count = 0
+
+    def repl(m: re.Match[str]) -> str:
+        nonlocal count
+        count += 1
+        return m.group(0) if count <= keep else ""
+
+    return re.sub(r" {2,}", " ", pattern.sub(repl, text)).strip()
 
 
 def _strip_chars(text: str, forbidden: str) -> str:
@@ -121,9 +147,22 @@ def adjust_to_limits(network: Network, metadata: NetworkMetadata) -> AdjustResul
 
     description = _strip_chars(metadata.description, limits.forbidden_chars)
     hashtags = metadata.hashtags
-    if limits.hashtags_max is not None and len(hashtags) > limits.hashtags_max:
-        hashtags = hashtags[: limits.hashtags_max]
-        adjustments.append(f"hashtags: reduzidas a {limits.hashtags_max}")
+    if limits.hashtags_max is not None:
+        # O limite vale para as hashtags da lista e as escritas na descrição, sem repetir.
+        reduced = False
+        while hashtags and _hashtag_count(description, hashtags) > limits.hashtags_max:
+            hashtags = hashtags[:-1]
+            reduced = True
+        if _hashtag_count(description, hashtags) > limits.hashtags_max:
+            description = _drop_last_matches(description, _HASHTAG_RE, limits.hashtags_max)
+            reduced = True
+        if reduced:
+            adjustments.append(f"hashtags: reduzidas a {limits.hashtags_max}")
+    if limits.mentions_max is not None and len(_MENTION_RE.findall(description)) > (
+        limits.mentions_max
+    ):
+        description = _drop_last_matches(description, _MENTION_RE, limits.mentions_max)
+        adjustments.append(f"menções: reduzidas a {limits.mentions_max}")
     if limits.description_max is not None:
         utf16 = limits.description_utf16
         # O envio concatena descrição e hashtags: o limite vale para o conjunto.

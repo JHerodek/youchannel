@@ -290,13 +290,14 @@ Decisões da caixa (2026-12-21):
 - [ ] FC4-T05 — `requer_acao` e descarte de token ao desconectar conta (R4-A4, D4-1). Grav.: alta.
 - [ ] FC4-T06 — Ação "Agendar nas redes que faltam" no item aprovado (R4-A12, D4-2). Grav.: média.
 - [ ] FC4-T07 — Calendário: compromisso de dia inteiro na data certa e reagendamento de publicação `falhou` (R4-A8, R4-A9). Grav.: média.
-- [ ] FC4-T08 — Limites do Instagram: menções e hashtags contadas na descrição (R4-A10). Grav.: média.
+- [x] FC4-T08 — Limites do Instagram: menções e hashtags contadas na descrição (R4-A10). Grav.: média. — concluída (PR #<n>, merge em <data>)
 - [ ] FC4-T09 — FFmpeg/ffprobe com UTF-8 explícito (R4-B5). Grav.: média.
 - [ ] FC4-T10 — Cancelar publicação respeita condição de estado (R4-B7). Grav.: baixa.
 - [ ] FC4-T11 — Perguntas e avisos da sincronização do Google Agenda chegam ao usuário (R4-A3). Grav.: alta.
 - [ ] FC4-T12 — Verificar na doc da Meta o estado PUBLISHED do contêiner e corrigir só se confirmado (R4-B6). Grav.: média.
 
 ### Corrigidos (R4)
+- R4-A10 (média, FC4-T08): o Instagram passa a limitar 20 menções (EF-Q06) e as hashtags escritas na descrição entram na contagem junto com a lista, sem contar duas vezes a mesma; o ajuste vale na Revisão e no envio. Teste: `test_fc4_t08_*`.
 
 
 ## Rodadas
