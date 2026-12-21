@@ -397,3 +397,58 @@ def test_rn06_sem_token_a_publicacao_volta_a_enfileirada_mesmo_na_ultima_tentati
             _ctx(banco, pid, tentativas=MAX_RETRIES)
         )
     assert _estado(banco, pid)[0] == ENFILEIRADA
+
+
+class _PublisherQueGravaArquivo(PublisherFalso):
+    def __init__(self) -> None:
+        super().__init__()
+        self.arquivos: list[Path] = []
+
+    def upload(
+        self,
+        token: str,
+        pedido: PedidoPublicacao,
+        arquivo: Path,
+        retomada: Retomada | None = None,
+    ) -> ResultadoEnvio:
+        self.arquivos.append(arquivo)
+        return super().upload(token, pedido, arquivo, retomada)
+
+
+def _refaz_edicao(engine: Engine, pid: int, etapas: dict[str, bool], novo: Path) -> None:
+    """Simula a Revisão: troca etapas e o motor refaz a edição (derivado antigo some)."""
+    with Session(engine) as session:
+        pub = session.get(Publication, pid)
+        assert pub is not None
+        item = session.get(Item, pub.item_id)
+        assert item is not None
+        item.etapas = etapas
+        antigo = session.get(Derivative, pub.derivative_id)
+        assert antigo is not None
+        antigo.kind = "reenquadrado"
+        session.commit()
+        session.delete(antigo)
+        session.add(Derivative(item_id=item.id, kind="legendado", path=str(novo), params=None))
+        session.commit()
+
+
+def test_fc1_t17_publicacao_envia_o_derivado_final_apos_mudar_etapas(
+    banco: Engine, tmp_path: Path
+) -> None:
+    pid = _publicacao(banco, tmp_path, estado=ENFILEIRADA)
+    novo = tmp_path / "legendado-novo.mp4"
+    novo.write_bytes(b"novo")
+    _refaz_edicao(banco, pid, {"legendas": True, "reenquadramento": False, "corte": False}, novo)
+    adaptador = _PublisherQueGravaArquivo()
+    criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")(_ctx(banco, pid))
+    assert adaptador.arquivos == [novo]
+
+
+def test_fc1_t17_etapas_desligadas_publicam_o_bruto(banco: Engine, tmp_path: Path) -> None:
+    pid = _publicacao(banco, tmp_path, estado=ENFILEIRADA)
+    novo = tmp_path / "legendado-novo.mp4"
+    novo.write_bytes(b"novo")
+    _refaz_edicao(banco, pid, {"legendas": False, "reenquadramento": False, "corte": False}, novo)
+    adaptador = _PublisherQueGravaArquivo()
+    criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")(_ctx(banco, pid))
+    assert adaptador.arquivos == [tmp_path / "bruto.mp4"]
