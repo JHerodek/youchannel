@@ -30,7 +30,11 @@ from youchannel_engine import settings_store
 from youchannel_engine.db.models import Appointment, CalendarLink, Item, Publication, Setting
 from youchannel_engine.publishers.google_calendar import ErroDaAgenda, ErroHttpDaAgenda
 from youchannel_engine.scheduler.calendar_sync.api import SyncTokenExpirada
-from youchannel_engine.scheduler.dispatch import JobEmExecucaoError, cancela_jobs_pendentes
+from youchannel_engine.scheduler.dispatch import (
+    JobEmExecucaoError,
+    cancela_jobs_pendentes,
+    valores_da_sessao_ao_reagendar,
+)
 
 CHAVE_SYNC_TOKEN = "google_calendar_sync_token"
 # Mesma regra da rota de reagendar (api/v1/publicacoes.py): `falhou` também pode ser reagendada.
@@ -297,6 +301,7 @@ def _remoto_da_publicacao(
         horario_lido = publicacao.scheduled_for
         atualizado_lido = publicacao.updated_at
         sessao_lida = publicacao.upload_url
+        anterior_lida = publicacao.previous_upload_url
         # UPDATE condicional (FC3-T10): o tique do agendador pode ter marcado `enfileirada` (e
         # criado o job) depois da leitura acima; nesse caso o estado dele vale e nada muda aqui.
         # Gravar antes de cancelar os jobs também impede que o tique enfileire de novo: a
@@ -311,8 +316,8 @@ def _remoto_da_publicacao(
             .values(
                 state=ESTADO_AGENDADO,
                 scheduled_for=inicio,
-                upload_url=None,  # a sessão de upload antiga leva o horário velho (R4-B4)
                 updated_at=instante_remoto,
+                **valores_da_sessao_ao_reagendar(publicacao.network),
             )
         )
         session.expire(publicacao)
@@ -334,6 +339,7 @@ def _remoto_da_publicacao(
                     state=estado_lido,
                     scheduled_for=horario_lido,
                     upload_url=sessao_lida,
+                    previous_upload_url=anterior_lida,
                     updated_at=atualizado_lido,
                 )
             )

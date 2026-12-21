@@ -22,7 +22,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
-from sqlalchemy import Engine, or_, select, update
+from sqlalchemy import Engine, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from youchannel_engine import settings_store
@@ -191,6 +191,23 @@ def _reagenda(engine: Engine, publicacao_id: int, horario: datetime, agora: date
         publicacao.scheduled_for = horario
         publicacao.updated_at = agora
         session.commit()
+
+
+def valores_da_sessao_ao_reagendar(rede: str) -> dict[str, Any]:
+    """O que o reagendamento faz com a sessão de upload guardada, sem duplicar o vídeo (R7-1).
+
+    A rede pode ter aceitado o envio e a resposta final ter se perdido. No YouTube a sessão leva
+    o `publishAt` antigo (R4-B4): sai de `upload_url`, mas fica guardada para o envio conferir se
+    ela já virou vídeo antes de abrir outra. No Instagram o contêiner não leva horário: fica.
+    """
+    if rede != "youtube":
+        return {}
+    return {
+        "upload_url": None,
+        "previous_upload_url": func.coalesce(
+            Publication.upload_url, Publication.previous_upload_url
+        ),
+    }
 
 
 class JobEmExecucaoError(Exception):
@@ -541,6 +558,7 @@ def criar_handler_publicacao(
             )
             agendada = publicacao.scheduled_for
             sessao = publicacao.upload_url
+            sessao_anterior = publicacao.previous_upload_url
             video = publicacao.external_id
 
         adaptador = publicadores.get(rede)
@@ -554,7 +572,7 @@ def criar_handler_publicacao(
                 session.execute(
                     update(Publication)
                     .where(Publication.id == publicacao_id)
-                    .values(upload_url=url)
+                    .values(upload_url=url, previous_upload_url=None)
                 )
                 session.commit()
 
@@ -578,6 +596,7 @@ def criar_handler_publicacao(
 
         retomada = Retomada(
             sessao=sessao,
+            sessao_anterior=sessao_anterior,
             video_id=video,
             ao_criar_sessao=guarda_sessao,
             ao_receber_video=guarda_video,
