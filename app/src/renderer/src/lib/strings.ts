@@ -309,6 +309,8 @@ export const TEXTOS = {
     tiktok: 'TikTok',
     conectarTikTok: 'Conectar TikTok',
     desconectar: 'Desconectar',
+    precisaDeAcao: 'A conexão precisa da sua ação',
+    comoReconectar: (botao: string): string => `Use o botão "${botao}" abaixo para reconectar.`,
     erro: 'Não foi possível concluir a ação na conta. Tente de novo.',
     erroLista: 'Não foi possível carregar as contas.',
   },

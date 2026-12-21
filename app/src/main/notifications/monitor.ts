@@ -1,9 +1,11 @@
-import type { PublicacaoResumo } from '../../shared/ipc'
+import type { ContaDaRede, PublicacaoResumo } from '../../shared/ipc'
 import { type AvisoDePublicacao, avisosDasMudancas } from './avisos'
 
 export interface OpcoesDoMonitor {
   /** Lista todas as publicações do motor. Pode falhar se o motor ainda não estiver pronto. */
   listar: () => Promise<readonly PublicacaoResumo[]>
+  /** Para saber por que a publicação pede ação: conta desconectada ou conexão perdida. */
+  listarContas?: () => Promise<readonly ContaDaRede[]>
   notificar: (aviso: AvisoDePublicacao) => void
   registrar: (mensagem: string) => void
   intervaloMs?: number
@@ -26,12 +28,33 @@ export class MonitorDePublicacoes {
       const publicacoes = await this.opcoes.listar()
       const { avisos, estados } = avisosDasMudancas(this.vistos, publicacoes)
       this.vistos = estados
-      for (const aviso of avisos) this.opcoes.notificar(aviso)
+      const perdidas = await this.publicacoesComConexaoPerdida(publicacoes, avisos)
+      for (const aviso of avisos)
+        this.opcoes.notificar(
+          perdidas.has(aviso.publicacaoId) ? { ...aviso, conexaoPerdida: true } : aviso,
+        )
     } catch (erro) {
       const motivo = erro instanceof Error ? erro.message : 'erro desconhecido'
       this.opcoes.registrar(`Não foi possível consultar as publicações: ${motivo}`)
     } finally {
       this.verificando = false
+    }
+  }
+
+  /** Falha ao listar as contas não pode engolir o aviso: segue com o texto padrão. */
+  private async publicacoesComConexaoPerdida(
+    publicacoes: readonly PublicacaoResumo[],
+    avisos: readonly AvisoDePublicacao[],
+  ): Promise<ReadonlySet<number>> {
+    if (!this.opcoes.listarContas || !avisos.some((a) => a.tipo === 'requer_acao')) return new Set()
+    try {
+      const contas = await this.opcoes.listarContas()
+      const perdidas = new Set(contas.filter((c) => c.state === 'requer_acao').map((c) => c.id))
+      return new Set(publicacoes.filter((p) => perdidas.has(p.accountId)).map((p) => p.id))
+    } catch (erro) {
+      const motivo = erro instanceof Error ? erro.message : 'erro desconhecido'
+      this.opcoes.registrar(`Não foi possível consultar as contas: ${motivo}`)
+      return new Set()
     }
   }
 

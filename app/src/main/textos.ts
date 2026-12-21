@@ -42,6 +42,9 @@ export const TEXTOS_MAIN = {
       titulo: 'Publicação precisa da sua ação',
       mensagem: (item: string, rede: string): string =>
         `${item} não foi publicado no ${rede} porque a conta foi desconectada. Reconecte a conta em Contas e remarque a publicação.`,
+      /** Conta em `requer_acao`: ninguém desconectou, o token se perdeu (R6-4). */
+      mensagemConexaoPerdida: (item: string, rede: string): string =>
+        `${item} não foi publicado no ${rede} porque a conexão com a conta expirou ou foi revogada. Reconecte a conta em Contas e remarque a publicação.`,
     },
   },
   agendaGoogle: {
