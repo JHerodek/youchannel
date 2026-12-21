@@ -118,7 +118,7 @@ interface LembreteJson {
   ends_at: string
 }
 
-/** Resultado de um ciclo da agenda (F6-1-T06). Perguntas e avisos ainda não têm tela. */
+/** Resultado de um ciclo da agenda (F6-1-T06). Perguntas e avisos viram notificações no main. */
 export interface ResultadoDaSincronizacaoAgenda {
   enviados: number
   recebidos: number
