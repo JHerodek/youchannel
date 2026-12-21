@@ -254,5 +254,50 @@ Decisões da caixa (2026-12-21):
 - R3-B4 (média): com o envio antecipado (nativo, `public`) já enfileirado, se a visibilidade do YouTube mudava para `unlisted`/`private`, o handler `publicar` relia `_agendamento_nativo`, caía em `upload` e enviava antes do horário. Agora, com a publicação `enfileirada`, horário futuro e sem agendamento nativo, o handler a devolve a `agendado` e encerra o job sem publicar (decisão da caixa, 2026-12-21); o despacho normal publica no horário, com `upload` e sem `publishAt`. Nenhum estado novo (usa o mesmo mecanismo da R3-A1). Os testes `test_fc2_t11_...` e `test_fc2_t12_fora_de_public_...` tiveram só o setup ajustado (horário já chegado), sem mudar asserções. Regressão: `test_fc3_t09_visibilidade_nao_publica_devolve_envio_antecipado_a_agendado`. FC3-T09.- R3-B5 (média): `_remoto_da_publicacao` lia a publicação `agendado`, cancelava os jobs e atribuía `state = agendado` (mesmo valor lido, então o ORM não gravava o estado), alterando só o horário. Se o tique marcasse `enfileirada` e criasse o job entre a leitura e a gravação, o sync cancelava o job novo e mantinha `enfileirada`, sem job e sem como sair. Agora o sync grava estado e horário com UPDATE condicional ao estado e ao horário lidos (antes de cancelar os jobs); se o tique chegou primeiro, o estado dele vale, nada muda e o horário volta ao Google com aviso; se há job em execução, a gravação é desfeita. Nenhum estado novo. Regressão: `test_fc3_t10_tique_no_meio_do_sync_nao_deixa_enfileirada_sem_job` (falhava antes). FC3-T10.
 - R3-D1 (média): no YouTube nativo (`public`) o tique enfileirava sem olhar o atraso e o handler caía em `upload`, então com o computador desligado a publicação saía horas depois, sem a RN-07. Agora, vencido há mais de 2 h, o tique marca `atrasado` e o handler (job já enfileirado) também; até 2 h publica na hora, como nas demais redes (decisão da caixa, 2026-12-21). Envio automático inalterado; nenhum estado novo. Os testes `test_rf15_rede_nativa_antecipa_ate_24h` (vencida há 1 h em vez de 5 h) e `test_rf15_publicacao_com_janela_fechada_chega_a_publicado` (horário relativo ao relógio real) tiveram só o setup ajustado, sem mudar asserções. Regressão: `test_fc3_t11_youtube_nativo_vencido_alem_de_2h_vai_a_atrasado` e `test_fc3_t11_handler_nativo_enfileirado_e_vencido_alem_de_2h_nao_publica`. FC3-T11.
 
+## Rodada 4
+
+Auditoria R4 (rodada 4 de 5) sobre `origin/main` 83cd24a: auditores de lógica (EF) e de execução. Achados R4-A* (lógica) e R4-B* (execução); tarefas FC4-Txx.
+
+Decisões da caixa (2026-12-21):
+- D4-1 (R4-A4): criar o estado `requer_acao` para publicação de conta desconectada; descartar o token ao desconectar; aviso ao usuário (Recomendado, escolha do usuário).
+- D4-2 (R4-A12): ação "Agendar nas redes que faltam" no item aprovado, com os metadados já aprovados (Recomendado, escolha do usuário).
+- D4-3 (escopo): pendências de funcionalidade já declaradas no plano (cross-posting sem tela de regras, capa não enviada, configurações "em breve", Facebook/LinkedIn, bandeja sem resultado) ficam nas fases delas, não nesta correção (Recomendado, escolha do usuário).
+
+### Tabela de achados
+
+| ID | Auditor | Local | Gravidade | Status |
+|---|---|---|---|---|
+| R4-A1 / R4-B1 | lógica + execução | dispatch.py `_atrasada_no_nativo` e handler `publicar` sem RN-07 em redes sem nativo | alta | FC4-T01 |
+| R4-B2 | execução | main.py tique do agendador sem try: uma exceção mata a tarefa | alta | FC4-T02 |
+| R4-B3 | execução | tiktok.py: FAILED no processamento nunca reenvia | média | FC4-T03 |
+| R4-B4 | execução | youtube.py reaproveita sessão de upload após reagendar | média | FC4-T04 |
+| R4-A4 | lógica | conta desconectada publica com token em memória; `requer_acao` inexistente | alta | FC4-T05 |
+| R4-A12 | lógica | item aprovado sem conta não agenda as redes que faltam | média | FC4-T06 |
+| R4-A8 / R4-A9 | lógica | calendar_sync: compromisso de dia inteiro no dia errado; mover evento `falhou` com mensagem falsa | média | FC4-T07 |
+| R4-A10 | lógica | limites do Instagram: menções e hashtags incompletos | média | FC4-T08 |
+| R4-B5 | execução | ffmpeg/ffprobe com text=True quebra com acentos no Windows | média | FC4-T09 |
+| R4-B7 | execução | cancelar disputa com o handler (sem condição de estado) | baixa | FC4-T10 |
+| R4-A3 | lógica | perguntas e avisos da sincronização do Google Agenda não chegam ao usuário | alta | FC4-T11 |
+| R4-B6 | execução | contêiner do Instagram PUBLISHED vira falhou (suspeito, depende da doc da Meta) | média | FC4-T12 (verificação) |
+| R4-A2, R4-A5, R4-A6, R4-A7, R4-A11 | lógica | pendências declaradas de fases futuras | - | fora desta correção (D4-3) |
+
+### Tarefas (R4)
+
+- [ ] FC4-T01 — RN-07 vale para toda publicação pendente de rede (com ou sem nativo) e para quota/retentativas (R4-A1, R4-B1). Grav.: alta.
+- [ ] FC4-T02 — O tique do agendador sobrevive a exceção e o app percebe a falha (R4-B2). Grav.: alta.
+- [ ] FC4-T03 — TikTok com `FAILED` no processamento é reenviado ao repetir/reagendar/publicar agora (R4-B3). Grav.: média.
+- [ ] FC4-T04 — YouTube reagendado não reaproveita sessão de upload antiga (R4-B4). Grav.: média.
+- [ ] FC4-T05 — `requer_acao` e descarte de token ao desconectar conta (R4-A4, D4-1). Grav.: alta.
+- [ ] FC4-T06 — Ação "Agendar nas redes que faltam" no item aprovado (R4-A12, D4-2). Grav.: média.
+- [ ] FC4-T07 — Calendário: compromisso de dia inteiro na data certa e reagendamento de publicação `falhou` (R4-A8, R4-A9). Grav.: média.
+- [ ] FC4-T08 — Limites do Instagram: menções e hashtags contadas na descrição (R4-A10). Grav.: média.
+- [ ] FC4-T09 — FFmpeg/ffprobe com UTF-8 explícito (R4-B5). Grav.: média.
+- [ ] FC4-T10 — Cancelar publicação respeita condição de estado (R4-B7). Grav.: baixa.
+- [ ] FC4-T11 — Perguntas e avisos da sincronização do Google Agenda chegam ao usuário (R4-A3). Grav.: alta.
+- [ ] FC4-T12 — Verificar na doc da Meta o estado PUBLISHED do contêiner e corrigir só se confirmado (R4-B6). Grav.: média.
+
+### Corrigidos (R4)
+
+
 ## Rodadas
 - R1: em andamento (registro em `docs/FC1-registro-r1`).
