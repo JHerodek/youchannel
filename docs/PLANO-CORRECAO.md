@@ -91,7 +91,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - [x] FC1-T16 — Motor que cai depois de pronto vira `failed` com aviso e reinício limitado. Grav.: alta. Arquivos: `app/src/main/engine/lifecycle.ts`, `index.ts`. Depende de: nada. — concluída (PR #120, merge em 2026-12-21)
 - [x] FC1-T17 — Publicação envia o derivado final mesmo após mudança de etapas na Revisão. Grav.: média. Arquivos: `api/v1/etapas.py`, `scheduler/dispatch.py`. Depende de: FC1-T01. — concluída (PR #121, merge em 2026-12-21)
 - [x] FC1-T18 — Uma cadeia de edição por item por vez (409 se já há job de edição pendente). Grav.: média. Arquivos: `api/v1/etapas.py`. Depende de: nada. — concluída (PR #122, merge em 2026-12-21)
-- [ ] FC1-T19 — Sincronização da agenda não segura transação de escrita durante chamadas de rede. Grav.: média. Arquivos: `scheduler/calendar_sync/sync.py`. Depende de: nada.
+- [x] FC1-T19 — Sincronização da agenda não segura transação de escrita durante chamadas de rede. Grav.: média. Arquivos: `scheduler/calendar_sync/sync.py`. Depende de: nada. — concluída (PR #123, merge em 2026-12-21)
 - [ ] FC1-T20 — Vídeo sem áudio gera transcrição vazia e a cadeia segue. Grav.: média. Arquivos: `pipeline/transcribe/whisper.py`, `handler.py`. Depende de: nada.
 - [ ] FC1-T21 — Corte de silêncios usa grafo em arquivo (`-filter_complex_script`) e não passa do limite de linha de comando no Windows. Grav.: média. Arquivos: `pipeline/edit/silence.py`. Depende de: nada.
 - [ ] FC1-T22 — Encerramento do motor não deixa FFmpeg órfão (encerramento gracioso e `taskkill /T` como último recurso). Grav.: média. Arquivos: `app/src/main/engine/system.ts`, `index.ts`, motor `main.py`. Depende de: nada.
