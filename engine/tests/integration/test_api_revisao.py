@@ -305,3 +305,64 @@ def test_rf05_aprovar_com_conta_conectada_agenda_a_publicacao_com_titulo_editado
         assert meta is not None
         assert meta.title == "Título editado"
         assert meta.description == "Descrição editada"
+
+
+def _publicacao(app: FastAPI, video: int, estado: str) -> int:
+    with Session(app.state.engine) as session:
+        conta = Account(
+            network="youtube",
+            display_name="Canal",
+            external_id=f"canal-{estado}",
+            state="conectada",
+            created_at=T0,
+        )
+        session.add(conta)
+        session.flush()
+        publicacao = Publication(
+            item_id=video,
+            account_id=conta.id,
+            network="youtube",
+            scheduled_for=T0 + timedelta(days=30),
+            state=estado,
+        )
+        session.add(publicacao)
+        session.commit()
+        return publicacao.id
+
+
+def _estado_publicacao(app: FastAPI, publicacao_id: int) -> str:
+    with Session(app.state.engine) as session:
+        return session.get(Publication, publicacao_id).state  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize(
+    "estado", ["agendado", "enfileirada", "aguardando_quota", "atrasado", "falhou"]
+)
+def test_fc2_t02_descartar_cancela_publicacoes_nao_enviadas(
+    client: TestClient, app: FastAPI, estado: str
+) -> None:
+    video = _item_em_revisao(app)
+    client.post(
+        f"/api/v1/videos/{video}/aprovar", json={"scheduled_for": _em_uma_hora()}, headers=AUTH
+    )
+    publicacao = _publicacao(app, video, estado)
+    resposta = client.post(f"/api/v1/videos/{video}/descartar", headers=AUTH)
+    assert resposta.status_code == 200
+    assert _estado_publicacao(app, publicacao) == "cancelado"
+
+
+def test_fc2_t02_descartar_com_envio_em_andamento_responde_409(
+    client: TestClient, app: FastAPI
+) -> None:
+    video = _item_em_revisao(app)
+    client.post(
+        f"/api/v1/videos/{video}/aprovar", json={"scheduled_for": _em_uma_hora()}, headers=AUTH
+    )
+    agendada = _publicacao(app, video, "agendado")
+    enviando = _publicacao(app, video, "publicando")
+    resposta = client.post(f"/api/v1/videos/{video}/descartar", headers=AUTH)
+    assert resposta.status_code == 409
+    assert _estado_publicacao(app, enviando) == "publicando"
+    assert _estado_publicacao(app, agendada) == "agendado"
+    with Session(app.state.engine) as session:
+        assert session.get(Item, video).state == "aprovado"  # type: ignore[union-attr]
