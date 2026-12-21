@@ -1,8 +1,15 @@
 // Ciclo de sincronização com a agenda "YouChannel" (RF-31, RN-19, F6-1-T06): a cada 5 minutos,
 // quando a agenda está conectada. O processo main pega o token no cofre e o passa ao motor a
-// cada chamada; o motor não o grava (RN-08). Sem tela de perguntas/avisos nesta tarefa.
+// cada chamada; o motor não o grava (RN-08). Perguntas e avisos do motor viram notificações (FC4-T11).
 import type { AgendaGoogle } from '../../shared/ipc'
 import type { ResultadoDaSincronizacaoAgenda } from '../engine/http'
+import { TEXTOS_MAIN } from '../textos'
+
+/** Notificação ao usuário sobre o ciclo da agenda. */
+export interface AvisoDaAgenda {
+  titulo: string
+  mensagem: string
+}
 
 export const INTERVALO_DA_SINCRONIZACAO_MS = 5 * 60 * 1000
 
@@ -21,6 +28,8 @@ export interface OpcoesDoSincronizador {
   oauth: OAuthDaSincronizacao
   motor: () => MotorDaSincronizacao
   registrar: (mensagem: string) => void
+  /** Mostra ao usuário as perguntas, os avisos e a agenda ausente do ciclo. */
+  notificar?: (aviso: AvisoDaAgenda) => void
   intervaloMs?: number
 }
 
@@ -45,12 +54,28 @@ export class SincronizadorDaAgenda {
         this.parar()
         this.opcoes.registrar('agenda "YouChannel" ausente no Google: sincronização pausada')
       }
+      this.avisar(resultado)
       return resultado
     } catch (erro) {
       this.opcoes.registrar(`falha ao sincronizar a agenda: ${String(erro)}`)
       return null
     } finally {
       this.emCurso = false
+    }
+  }
+
+  private avisar(resultado: ResultadoDaSincronizacaoAgenda): void {
+    const notificar = this.opcoes.notificar
+    if (!notificar) return
+    const t = TEXTOS_MAIN.agendaGoogle
+    if (resultado.agendaAusente) {
+      notificar({ titulo: t.tituloAgendaAusente, mensagem: t.mensagemAgendaAusente })
+    }
+    for (const pergunta of resultado.perguntas) {
+      notificar({ titulo: t.tituloPergunta, mensagem: pergunta })
+    }
+    for (const aviso of resultado.avisos) {
+      notificar({ titulo: t.tituloAviso, mensagem: aviso })
     }
   }
 

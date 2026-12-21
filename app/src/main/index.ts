@@ -516,6 +516,7 @@ function iniciarSincronizacaoDaAgenda(logs: AppLog): void {
     oauth: oauthDaAgenda(),
     motor: motorPronto,
     registrar: (mensagem) => logs.escrever('erro', mensagem),
+    notificar: mostrarLembrete,
   })
   sincronizador.iniciar()
   app.on('will-quit', () => sincronizador.parar())
