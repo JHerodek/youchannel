@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from youchannel_engine import settings_store
 from youchannel_engine.core.config import Settings
 from youchannel_engine.db.migrate import migrate_database
-from youchannel_engine.db.models import Derivative, Item, Job, Transcript
+from youchannel_engine.db.models import Account, Derivative, Item, Job, Publication, Transcript
 from youchannel_engine.jobs.chain import KIND_LEGENDAR, depois_da_legendagem
 from youchannel_engine.jobs.queue import JobQueue
 from youchannel_engine.jobs.worker import JobContext, Worker
@@ -105,6 +105,33 @@ def test_fc1_t18_uma_cadeia_de_edicao_por_item(app: FastAPI, tmp_path: Path) -> 
     assert (
         client.put(caminho, json={"etapas": {"legendas": False}}, headers=AUTH).status_code == 200
     )
+
+
+@pytest.mark.parametrize("estado", ["enfileirada", "publicando"])
+def test_fc2_t06_etapas_com_publicacao_ativa_responde_409(
+    app: FastAPI, tmp_path: Path, estado: str
+) -> None:
+    item_id = _item_transcrito(app, tmp_path)
+    with Session(app.state.engine) as session:
+        conta = Account(network="youtube", display_name="c", external_id="ext", state="conectada")
+        session.add(conta)
+        session.flush()
+        session.add(
+            Publication(
+                item_id=item_id, account_id=conta.id, network="youtube", state=estado,
+                scheduled_for=T0,
+            )
+        )  # fmt: skip
+        session.commit()
+    client = TestClient(app)
+    caminho = f"/api/v1/videos/{item_id}/etapas"
+
+    resposta = client.put(caminho, json={"etapas": {"legendas": True}}, headers=AUTH)
+
+    assert resposta.status_code == 409
+    assert client.get(caminho, headers=AUTH).json()["etapas"]["legendas"]["personalizada"] is False
+    with Session(app.state.engine) as session:
+        assert session.scalars(select(Job).where(Job.item_id == item_id)).all() == []
 
 
 def test_rf22_etapas_configuraveis(app: FastAPI, tmp_path: Path) -> None:
