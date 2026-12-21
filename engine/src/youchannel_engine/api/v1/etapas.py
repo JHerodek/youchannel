@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from youchannel_engine.api.v1.deps import QueueDep, SessionDep
-from youchannel_engine.db.models import Item, Job, Transcript
+from youchannel_engine.db.models import Item, Job, Publication, Transcript
 from youchannel_engine.jobs.chain import (
     KIND_CORTAR_SILENCIOS,
     KIND_LEGENDAR,
@@ -22,6 +22,7 @@ from youchannel_engine.jobs.chain import (
 )
 from youchannel_engine.jobs.queue import JobState
 from youchannel_engine.pipeline.edit.etapas import etapas_do_item, salva_etapas_do_item
+from youchannel_engine.scheduler.dispatch import ENFILEIRADA, PUBLICANDO
 
 router = APIRouter(prefix="/videos", tags=["etapas"])
 
@@ -76,6 +77,11 @@ def gravar(
         raise HTTPException(status_code=409, detail="o vídeo ainda não foi transcrito")
     if _edicao_pendente(session, video_id):
         raise HTTPException(status_code=409, detail="já há uma edição em andamento para este vídeo")
+    if _publicacao_ativa(session, video_id):
+        raise HTTPException(
+            status_code=409,
+            detail="o vídeo tem publicação enfileirada ou em andamento; aguarde o envio terminar",
+        )
     try:
         salva_etapas_do_item(request.app.state.engine, video_id, corpo.etapas)
     except ValueError as erro:
@@ -99,6 +105,19 @@ def _edicao_pendente(session: Session, video_id: int) -> bool:
                 Job.item_id == video_id,
                 Job.kind.in_(_KINDS_DE_EDICAO),
                 Job.state.in_(_ESTADOS_PENDENTES),
+            )
+        ).first()
+        is not None
+    )
+
+
+def _publicacao_ativa(session: Session, video_id: int) -> bool:
+    # Refazer a edição agora trocaria o derivado que o adaptador está lendo ou vai ler (RN-11).
+    return (
+        session.scalars(
+            select(Publication.id).where(
+                Publication.item_id == video_id,
+                Publication.state.in_((ENFILEIRADA, PUBLICANDO)),
             )
         ).first()
         is not None
