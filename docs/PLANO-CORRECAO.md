@@ -223,7 +223,7 @@ Decisões da caixa (2026-12-21):
 
 ### Tarefas
 
-- [ ] FC3-T03 — Sugestão de pico da Revisão usa a primeira rede da regra de cross-posting vigente, não `metadata[0]`. Grav.: média. Arquivos: `engine/src/youchannel_engine/api/v1/revisao.py`, `schemas.py`, `app/src/renderer/src/features/review/ReviewPage.tsx`. Depende de: FC2-T05.
+- [x] FC3-T03 — Sugestão de pico da Revisão usa a primeira rede da regra de cross-posting vigente, não `metadata[0]`. Grav.: média. Arquivos: `engine/src/youchannel_engine/api/v1/revisao.py`, `schemas.py`, `app/src/renderer/src/features/review/ReviewPage.tsx`. Depende de: FC2-T05. — concluída (PR #145, merge em 2026-12-21)
 
 ### Corrigidos (R3)
 - R3-A4 (média): a Revisão sugeria o pico da rede de `metadata[0]`, mas o motor ordena os metadados por rede e `instagram` vem antes de `youtube`, então a tela sugeria o pico do Instagram com a regra padrão (só YouTube), divergindo do modo automático. `RevisaoOut` passou a expor `rule_networks` (redes da regra vigente, via `regra_ativa`, na ordem da regra) e o renderer usa `redesDaRegra[0]`. Regressão: `test_fc3_t03_revisao_expoe_as_redes_da_regra_na_ordem_da_regra` e `fc3_t03_sugere_o_pico_da_rede_da_regra_e_nao_da_ordem_dos_metadados` (Vitest); ambos falhavam antes. FC3-T03.
