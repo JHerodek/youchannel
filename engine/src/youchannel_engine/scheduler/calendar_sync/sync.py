@@ -20,9 +20,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from youchannel_engine.db.models import Appointment, CalendarLink, Item, Publication, Setting
@@ -268,19 +268,46 @@ def _remoto_da_publicacao(
         instante_remoto = _instante(evento.get("updated"))
         if instante_remoto is None or instante_remoto <= _utc(publicacao.updated_at):
             return  # a edição local é mais recente: o envio do ciclo vence (RN-19)
-        try:
-            # Mesmo efeito de reagendar pela API: tira o job de quota/fila do horário velho.
-            cancela_jobs_pendentes(session, ident)
-        except JobEmExecucaoError:
+        estado_lido = publicacao.state
+        horario_lido = publicacao.scheduled_for
+        atualizado_lido = publicacao.updated_at
+        # UPDATE condicional (FC3-T10): o tique do agendador pode ter marcado `enfileirada` (e
+        # criado o job) depois da leitura acima; nesse caso o estado dele vale e nada muda aqui.
+        # Gravar antes de cancelar os jobs também impede que o tique enfileire de novo: a
+        # transição dele é condicional ao horário que acabou de mudar.
+        gravou = session.execute(
+            update(Publication)
+            .where(
+                Publication.id == ident,
+                Publication.state == estado_lido,
+                Publication.scheduled_for == horario_lido,
+            )
+            .values(state=ESTADO_AGENDADO, scheduled_for=inicio, updated_at=instante_remoto)
+        )
+        session.expire(publicacao)
+        if int(cast(Any, gravou).rowcount) != 1:
             if link is not None:
                 link.synced_at = None
             resultado.avisos.append(
                 f"O horário da publicação {ident} não mudou: o envio está em andamento."
             )
             return
-        publicacao.scheduled_for = inicio
-        publicacao.state = ESTADO_AGENDADO
-        publicacao.updated_at = instante_remoto
+        try:
+            # Mesmo efeito de reagendar pela API: tira o job de quota/fila do horário velho.
+            cancela_jobs_pendentes(session, ident)
+        except JobEmExecucaoError:
+            session.execute(
+                update(Publication)
+                .where(Publication.id == ident)
+                .values(state=estado_lido, scheduled_for=horario_lido, updated_at=atualizado_lido)
+            )
+            session.expire(publicacao)
+            if link is not None:
+                link.synced_at = None
+            resultado.avisos.append(
+                f"O horário da publicação {ident} não mudou: o envio está em andamento."
+            )
+            return
         if link is not None:
             link.remote_etag = evento.get("etag")
             link.synced_at = agora
