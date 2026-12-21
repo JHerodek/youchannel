@@ -6,8 +6,10 @@ O vídeo nunca sai da máquina; este módulo não faz chamada de rede.
 
 from __future__ import annotations
 
+import contextlib
 import re
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -178,12 +180,21 @@ def cortar_silencios(
     else:
         partes.append(f"{rotulos}concat=n={len(fala)}:v=0:a=1[outa]")
         mapas = ["-map", "[outa]"]
+    # O grafo vai em arquivo: com muitos trechos ele passa do limite de linha de comando do Windows.
+    with tempfile.NamedTemporaryFile(
+        "w", suffix=".ffgraph", encoding="utf-8", dir=destino.parent, delete=False
+    ) as arquivo:
+        arquivo.write(";".join(partes))
+        script = Path(arquivo.name)
     comando = [
         ffmpeg, "-y", "-v", "error", "-i", str(video),
-        "-filter_complex", ";".join(partes), *mapas,
+        "-filter_complex_script", str(script), *mapas,
         "-c:a", "aac", "-movflags", "+faststart", str(destino),
     ]  # fmt: skip
     try:
         subprocess.run(comando, check=True, timeout=CUT_TIMEOUT_S, capture_output=True, text=True)
     except subprocess.CalledProcessError as erro:
         raise SilenceError(f"ffmpeg falhou ao cortar: {erro.stderr[-300:]}") from erro
+    finally:
+        with contextlib.suppress(OSError):
+            script.unlink()
