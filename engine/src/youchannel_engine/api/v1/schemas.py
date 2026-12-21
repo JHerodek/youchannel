@@ -110,6 +110,8 @@ class RevisaoOut(BaseModel):
     metadata: list[MetadadosOut]
     # Só preenchido ao aprovar: redes da regra sem conta conectada, que não foram agendadas.
     networks_without_account: list[str] = []
+    # Redes da regra de cross-posting vigente, na ordem da regra (base da sugestão de pico).
+    rule_networks: list[str] = []
 
 
 class MetadadosIn(BaseModel):

@@ -19,6 +19,7 @@ const revisao = {
     scheduledFor: null,
   },
   transcript: null,
+  redesDaRegra: [],
   metadata: [],
 }
 
