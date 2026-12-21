@@ -126,17 +126,18 @@ def agenda_na_revisao(
     return [rede for rede in regra.redes if rede in metadados and rede not in com_conta]
 
 
-def redes_a_agendar(session: Session, item_id: int) -> list[str]:
-    """Redes da regra com metadados e conta conectada, sem publicação ativa do item (D4-2)."""
+def redes_a_agendar(session: Session, item_id: int, *, cancelada_ocupa: bool = False) -> list[str]:
+    """Redes da regra com metadados e conta conectada, sem publicação ativa do item (D4-2).
+
+    Com `cancelada_ocupa`, a conta com publicação cancelada não conta como faltante: só a que
+    nunca teve publicação do item (limpeza, RF-21).
+    """
     regra = regra_ativa(session)
     contas, _ = alvos_de_publicacao(session, item_id, regra)
-    contas_ocupadas = set(
-        session.scalars(
-            select(Publication.account_id).where(
-                Publication.item_id == item_id, Publication.state != "cancelado"
-            )
-        ).all()
-    )
+    consulta = select(Publication.account_id).where(Publication.item_id == item_id)
+    if not cancelada_ocupa:
+        consulta = consulta.where(Publication.state != "cancelado")
+    contas_ocupadas = set(session.scalars(consulta).all())
     com_conta = {conta.network for conta in contas if conta.id not in contas_ocupadas}
     return [rede for rede in regra.redes if rede in com_conta]
 
