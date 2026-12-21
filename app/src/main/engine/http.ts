@@ -585,6 +585,11 @@ export class EngineHttp {
     })
   }
 
+  /** Token perdido (revogado ou expirado): conta `requer_acao` e publicações pendentes também (R5-B5). */
+  async marcarContaRequerAcao(id: number): Promise<void> {
+    await this.pedir('POST', `/api/v1/accounts/${id}/requires-action`)
+  }
+
   async desconectarConta(id: number): Promise<void> {
     await this.pedir('DELETE', `/api/v1/accounts/${id}`)
   }

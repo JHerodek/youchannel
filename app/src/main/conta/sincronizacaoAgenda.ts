@@ -4,6 +4,7 @@
 import type { AgendaGoogle } from '../../shared/ipc'
 import type { ResultadoDaSincronizacaoAgenda } from '../engine/http'
 import { TEXTOS_MAIN } from '../textos'
+import { renovacaoPerdida } from './renovacaoPerdida'
 
 /** Notificação ao usuário sobre o ciclo da agenda. */
 export interface AvisoDaAgenda {
@@ -36,6 +37,7 @@ export interface OpcoesDoSincronizador {
 export class SincronizadorDaAgenda {
   private timer: ReturnType<typeof setInterval> | null = null
   private emCurso = false
+  private tokenPerdidoAvisado = false
 
   constructor(private readonly opcoes: OpcoesDoSincronizador) {}
 
@@ -48,6 +50,7 @@ export class SincronizadorDaAgenda {
       const agenda = await motor.statusAgendaGoogle()
       if (!agenda.connected) return null
       const token = await this.opcoes.oauth.getAccessToken()
+      this.tokenPerdidoAvisado = false
       const resultado = await motor.sincronizarAgendaGoogle(token)
       if (resultado.agendaAusente) {
         // A agenda sumiu no Google: para até a pessoa responder se deve recriá-la.
@@ -58,6 +61,12 @@ export class SincronizadorDaAgenda {
       return resultado
     } catch (erro) {
       this.opcoes.registrar(`falha ao sincronizar a agenda: ${String(erro)}`)
+      if (renovacaoPerdida(erro) && !this.tokenPerdidoAvisado) {
+        // Só avisa: nada é revogado nem desconectado, o refresh token é o mesmo do YouTube (R5-B5).
+        this.tokenPerdidoAvisado = true
+        const t = TEXTOS_MAIN.agendaGoogle
+        this.opcoes.notificar?.({ titulo: t.tituloTokenPerdido, mensagem: t.mensagemTokenPerdido })
+      }
       return null
     } finally {
       this.emCurso = false

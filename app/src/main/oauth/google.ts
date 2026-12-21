@@ -59,7 +59,8 @@ export function agendaConectadaNoCofre(vault: VaultLike): boolean {
 export class OAuthError extends Error {
   constructor(
     message: string,
-    readonly codigo: 'negado' | 'estado_invalido' | 'troca_falhou' | 'sem_conta' | 'tempo_esgotado',
+    readonly codigo:
+      'negado' | 'estado_invalido' | 'troca_falhou' | 'sem_conta' | 'tempo_esgotado' | 'expirado',
   ) {
     super(message)
     this.name = 'OAuthError'
@@ -191,7 +192,11 @@ export class GoogleOAuth {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams(corpo).toString(),
     })
-    const dados = (await resposta.json()) as Partial<RespostaToken>
+    const dados = (await resposta.json()) as Partial<RespostaToken> & { error?: string }
+    if (!resposta.ok && corpo.grant_type === 'refresh_token' && dados.error === 'invalid_grant') {
+      // Refresh token revogado ou vencido: não adianta tentar de novo (R5-B5).
+      throw new OAuthError('A conexão com o Google expirou ou foi revogada.', 'expirado')
+    }
     if (
       !resposta.ok ||
       typeof dados.access_token !== 'string' ||
