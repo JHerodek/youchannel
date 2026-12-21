@@ -61,6 +61,7 @@ from youchannel_engine.pipeline.transcribe.modelo import (
 )
 from youchannel_engine.pipeline.transcribe.types import Transcriber, TranscriptResult
 from youchannel_engine.pipeline.transcribe.whisper import MODELS_DIRNAME, make_whisper_transcriber
+from youchannel_engine.publishers.base import Publisher
 from youchannel_engine.publishers.falso import (
     REDES_DE_TESTE,
     ColetorFalsoDeMetricas,
@@ -74,6 +75,9 @@ from youchannel_engine.publishers.google_calendar import (
     criar_agenda_real,
     http_json,
 )
+from youchannel_engine.publishers.instagram import InstagramPublisher
+from youchannel_engine.publishers.tiktok import TikTokPublisher
+from youchannel_engine.publishers.youtube import YouTubePublisher
 from youchannel_engine.scheduler.calendar_sync.api import ClienteDaAgenda
 from youchannel_engine.scheduler.calendar_sync.fake import AgendaFalsaDoGoogle
 from youchannel_engine.scheduler.dispatch import (
@@ -118,6 +122,7 @@ def handlers_do_pipeline(
     engine: Engine,
     fila: JobQueue,
     segredos: SegredosEmMemoria | None = None,
+    publicadores: Mapping[str, Publisher] | None = None,
 ) -> dict[str, Handler]:
     """Handlers padrão com o encadeamento importar → transcrever → metadados (RF-04, RF-06).
 
@@ -193,28 +198,45 @@ def handlers_do_pipeline(
         # Sem rede: o publicador falso aceita o envio (F2-4-T06b, só no modo de teste).
         tipos[KIND_PUBLICAR] = criar_handler_publicacao(
             engine,
-            {rede: PublicadorFalso(rede) for rede in REDES_DE_TESTE},
+            publicadores or {rede: PublicadorFalso(rede) for rede in REDES_DE_TESTE},
             lambda _rede: "token-de-teste",
         )
+    else:
+        # Produção: adaptadores reais; o token vem da memória do motor, empurrado pelo main (RN-08).
+        tipos[KIND_PUBLICAR] = criar_handler_publicacao(
+            engine, publicadores or _publicadores_reais(), segredos.token_de
+        )
     return tipos
+
+
+def _publicadores_reais() -> dict[str, Publisher]:
+    return {
+        "youtube": YouTubePublisher(),
+        "instagram": InstagramPublisher(),
+        "tiktok": TikTokPublisher(),
+    }
 
 
 INTERVALO_DO_AGENDADOR_S = 1.0
 
 
 async def _tique_do_agendador(engine: Engine, fila: JobQueue) -> None:
-    """Enfileira as publicações vencidas a cada segundo (RN-07). Roda só no modo de teste."""
+    """Enfileira as publicações vencidas a cada segundo (RN-07)."""
     while True:
         await asyncio.to_thread(enfileira_vencidas, engine, fila, datetime.now(UTC))
         await asyncio.sleep(INTERVALO_DO_AGENDADOR_S)
 
 
-def create_app(settings: Settings, handlers: Mapping[str, Handler] | None = None) -> FastAPI:
-    """`handlers` liga o tipo de job à função que o executa."""
+def create_app(
+    settings: Settings,
+    handlers: Mapping[str, Handler] | None = None,
+    publicadores: Mapping[str, Publisher] | None = None,
+) -> FastAPI:
+    """`handlers` liga o tipo de job à função que o executa; `publicadores`, a rede ao adaptador."""
     engine = create_sqlite_engine(database_path(settings.data_dir))
     fila = JobQueue(engine)
     segredos = SegredosEmMemoria()
-    tipos = handlers_do_pipeline(settings, engine, fila, segredos)
+    tipos = handlers_do_pipeline(settings, engine, fila, segredos, publicadores)
     tipos.update(handlers or {})
 
     @asynccontextmanager
@@ -231,17 +253,12 @@ def create_app(settings: Settings, handlers: Mapping[str, Handler] | None = None
         if settings.fake_pipeline and settings.fake_thumbnails:
             # Modo de teste do e2e de quadros e capa: liga a etapa no padrão das Configurações.
             settings_store.gravar(engine, {"thumbnails_enabled": "true"})
-        # O agendador só roda no modo de teste até a F3-3: sem ele, publicações não chegam à fila.
-        tique = (
-            asyncio.create_task(_tique_do_agendador(engine, fila))
-            if settings.fake_pipeline
-            else None
-        )
+        # O agendador roda também em produção: sem ele, publicações não chegam à fila (RN-07).
+        tique = asyncio.create_task(_tique_do_agendador(engine, fila))
         try:
             yield
         finally:
-            if tique is not None:
-                tique.cancel()
+            tique.cancel()
             pool.stop()
             engine.dispose()
 

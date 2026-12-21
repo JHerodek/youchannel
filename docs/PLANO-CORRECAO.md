@@ -73,7 +73,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 
 ### Tarefas
 
-- [ ] FC1-T01 — Publicação real em produção: handler `publicar` e tique do agendador fora do modo de teste; token entregue ao motor por chamada. Grav.: crítica. Arquivos: `engine/src/youchannel_engine/main.py`. Teste: `Publication` agendada no passado vira job `publicar` e chega ao adaptador. Depende de: nada.
+- [x] FC1-T01 — Publicação real em produção: handler `publicar` e tique do agendador fora do modo de teste; token entregue ao motor por chamada. Grav.: crítica. Arquivos: `engine/src/youchannel_engine/main.py`. Teste: `Publication` agendada no passado vira job `publicar` e chega ao adaptador. Depende de: nada. — concluída (PR #102, merge em 2026-12-21)
 - [ ] FC1-T02 — Aprovar na Revisão cria a Publication agendada com o título editado. Grav.: crítica. Arquivos: `review.py`, `api/v1/revisao.py`. Depende de: FC1-T01.
 - [ ] FC1-T03 — Falha definitiva reflete na publicação (`falhou`, aviso RF-16), inclusive em exceção genérica e com o token dentro do `try`. Grav.: alta/média. Arquivos: `scheduler/dispatch.py`. Depende de: FC1-T01.
 - [ ] FC1-T04 — Upload interrompido retomado após reinício (publicação `publicando` volta a ser processada com `upload_url`). Grav.: alta. Arquivos: `dispatch.py`, `jobs/queue.py`. Depende de: FC1-T03.
@@ -98,7 +98,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - [ ] FC1-T23 — Falha parcial na sincronização não deixa eventos marcados com ID revertido. Grav.: média. Arquivos: `scheduler/calendar_sync/sync.py`, `api/v1/calendario.py`. Depende de: FC1-T19.
 
 ## Corrigidos
-- (nenhum ainda)
+- R1-L1 = R1-B1 (crítica): handler `publicar` e tique do agendador agora também fora do modo de teste, com YouTube, Instagram e TikTok reais; o token chega por `PUT /accounts/{id}/token` (memória do motor, RN-08) e o main o entrega ao iniciar o motor, ao conectar e a cada 20 s. Sem token, o job volta à fila. FC1-T01.
 
 ## Descartados
 - (nenhum)

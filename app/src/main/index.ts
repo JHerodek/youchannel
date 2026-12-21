@@ -37,6 +37,7 @@ import { ContaYoutube } from './conta/contaYoutube'
 import { ContaInstagram } from './conta/contaInstagram'
 import { ContaTikTok } from './conta/contaTikTok'
 import { ContaAgenda } from './conta/contaAgenda'
+import { EntregadorDeTokens } from './conta/entregaDeTokens'
 import { SincronizadorDaAgenda } from './conta/sincronizacaoAgenda'
 import {
   ativoModoDeTesteOAuth,
@@ -168,6 +169,29 @@ function contaTikTok(): ContaTikTok {
   return contaTikTokServico
 }
 
+let entregador: EntregadorDeTokens | undefined
+
+/** Empurra os tokens para o motor logo após conectar uma conta; o resultado passa adiante. */
+async function entregarTokensAgora<T>(resultado: T): Promise<T> {
+  await entregador?.ciclo()
+  return resultado
+}
+
+/** Tokens das redes para a publicação em segundo plano: no início, ao conectar e a cada renovação. */
+function iniciarEntregaDeTokens(logs: AppLog): void {
+  entregador = new EntregadorDeTokens({
+    motor: motorPronto,
+    fontes: {
+      youtube: { getAccessToken: () => contaYoutube().getAccessToken() },
+      instagram: { getAccessToken: () => contaInstagram().getAccessToken() },
+      tiktok: { getAccessToken: () => contaTikTok().getAccessToken() },
+    },
+    registrar: (mensagem) => logs.escrever('erro', mensagem),
+  })
+  entregador.iniciar()
+  app.on('will-quit', () => entregador?.parar())
+}
+
 function motorPronto(): EngineHttp {
   if (!motor) throw new Error('o motor ainda não está pronto')
   return motor
@@ -263,6 +287,7 @@ async function startMotor(logs: AppLog): Promise<void> {
     motor = new EngineHttp({ baseUrl: `http://127.0.0.1:${engine.port}`, token: engine.token })
     engineStatus.set({ state: 'ready' })
     await entregarChaveNoInicio(logs)
+    iniciarEntregaDeTokens(logs)
     await sincronizarInicioComWindows(logs)
   } catch (error) {
     console.error(error)
@@ -334,9 +359,9 @@ void app.whenReady().then(() => {
   })
   registerAccountHandlers(ipcMain, {
     listar: () => motorPronto().listarContas(),
-    conectarYoutube: () => contaYoutube().conectar(),
-    conectarInstagram: () => contaInstagram().conectar(),
-    conectarTikTok: () => contaTikTok().conectar(),
+    conectarYoutube: () => contaYoutube().conectar().then(entregarTokensAgora),
+    conectarInstagram: () => contaInstagram().conectar().then(entregarTokensAgora),
+    conectarTikTok: () => contaTikTok().conectar().then(entregarTokensAgora),
     desconectar: async (id) => {
       const conta = (await motorPronto().listarContas()).find((c) => c.id === id)
       if (conta?.network === 'instagram') return contaInstagram().desconectar(id)

@@ -538,6 +538,14 @@ export class EngineHttp {
     return paraConta(conta)
   }
 
+  /** Empurra o access token da conta para a memória do motor (RN-08). */
+  async definirTokenDaConta(id: number, token: string, expiraEm: string): Promise<void> {
+    await this.pedir('PUT', `/api/v1/accounts/${id}/token`, {
+      access_token: token,
+      expira_em: expiraEm,
+    })
+  }
+
   async desconectarConta(id: number): Promise<void> {
     await this.pedir('DELETE', `/api/v1/accounts/${id}`)
   }

@@ -61,6 +61,8 @@ flowchart LR
 | API do motor | REST `/api/v1`, erros RFC 9457 |
 | Testes | Cobertura mínima 80% em `app/` e `engine/` |
 
+**Decisão da correção (2026-12-21, FC1-T01):** pergunta "como o motor recebe o token de rede para publicar em segundo plano?"; escolha: o main empurra o token para a memória do motor (`PUT /api/v1/accounts/{id}/token`), sem persistir (RN-08).
+
 **Decisões da especificação (EF v1.0, 2026-12-15):** detalhe em "Decisões tomadas" (seção 12) e na seção 15 da EF.
 | Decisão | Escolha |
 |---|---|
