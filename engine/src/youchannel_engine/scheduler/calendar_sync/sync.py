@@ -124,7 +124,7 @@ def _aplicar_remoto(
     escopo: frozenset[str],
     marcar: set[int],
 ) -> None:
-    chave = _chave_do_app(evento)
+    chave = _chave_do_app(evento) or _chave_do_vinculo(session, evento)
     if chave is None:
         if "compromisso" in escopo and evento.get("status") != "cancelled":
             _criar_compromisso_do_remoto(session, evento, agora, resultado, marcar)
@@ -147,6 +147,24 @@ def _chave_do_app(evento: dict[str, Any]) -> tuple[str, int] | None:
     if tipo not in {"compromisso", "publicacao"} or not ident.isdigit():
         return None
     return tipo, int(ident)
+
+
+def _chave_do_vinculo(session: Session, evento: dict[str, Any]) -> tuple[str, int] | None:
+    """Evento sem o ID do app, mas já vinculado: a marcação falhou num ciclo anterior (FC1-T23).
+
+    Sem isso, uma listagem completa devolveria o evento como novo e o ciclo criaria um
+    segundo compromisso (e quebraria na unicidade de `google_event_id`).
+    """
+    link = session.scalar(
+        select(CalendarLink).where(CalendarLink.google_event_id == str(evento.get("id")))
+    )
+    if link is None:
+        return None
+    if link.appointment_id is not None:
+        return "compromisso", link.appointment_id
+    if link.publication_id is not None:
+        return "publicacao", link.publication_id
+    return None
 
 
 def _criar_compromisso_do_remoto(

@@ -506,3 +506,47 @@ def test_fc1_t19_chamadas_de_rede_nao_seguram_o_lock_de_escrita(
     with _sessao(app) as session:
         assert session.scalar(select(Appointment).where(Appointment.title == "Criado no Google"))
         assert all(link.synced_at is not None for link in session.scalars(select(CalendarLink)))
+
+
+def test_fc1_t23_falha_ao_marcar_evento_do_google_nao_duplica_na_listagem_completa(
+    app: FastAPI, google: AgendaFalsaDoGoogle
+) -> None:
+    """O evento criado no Google ganha o ID do app num segundo passo; se ele falha, o evento
+    segue sem ID e o vínculo pendente. Uma listagem completa (token expirado) o devolve de
+    novo: ele tem de reconhecer o vínculo, não virar outro compromisso nem quebrar o ciclo."""
+    google.inserir(
+        {
+            "summary": "Criado no Google",
+            "start": _horario("2026-12-18T10:00:00Z"),
+            "end": _horario("2026-12-18T11:00:00Z"),
+        }
+    )
+
+    class FalhaAoMarcar(AgendaFalsaDoGoogle):
+        def atualizar(self, evento_id: str, corpo: dict[str, Any]) -> dict[str, Any]:
+            raise ErroHttpDaAgenda(503)
+
+    falha = FalhaAoMarcar(datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
+    falha._eventos = google._eventos  # noqa: SLF001
+    falha._alterados_em = google._alterados_em  # noqa: SLF001
+    falha._sequencia = google._sequencia  # noqa: SLF001
+    falha._contador = google._contador  # noqa: SLF001
+    with _sessao(app) as session:
+        with pytest.raises(ErroDaAgenda):
+            sincronizar(session, falha, datetime(2026, 12, 17, 11, 0, tzinfo=UTC))
+        session.rollback()
+
+    with _sessao(app) as session:
+        registro = session.get(Setting, CHAVE_SYNC_TOKEN)
+        assert registro is not None
+        registro.value = "token-velho"
+        session.commit()
+    google.token_expirado = True
+    _ciclo(app, google, datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
+
+    with _sessao(app) as session:
+        assert len(session.scalars(select(Appointment)).all()) == 1
+        link = session.scalar(select(CalendarLink))
+        assert link is not None and link.synced_at is not None
+    marcado = google.evento("evento1")["extendedProperties"]["private"]["youchannel_id"]
+    assert marcado.startswith("compromisso:")
