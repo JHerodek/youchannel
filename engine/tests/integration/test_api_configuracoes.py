@@ -90,9 +90,9 @@ def test_rf22_valor_invalido_e_recusado_sem_gravar(app: FastAPI, campo: str, val
 
 
 def test_rf22_campo_fora_da_lista_e_recusado(app: FastAPI) -> None:
-    # Limpeza e picos são de outras fases: o motor não grava o que não implementa.
+    # O motor não grava o que não implementa.
     resposta = _cliente(app).put(
-        "/api/v1/settings", json={"cleanup_raw_to_trash": True}, headers=AUTH
+        "/api/v1/settings", json={"peak_hours_enabled": True}, headers=AUTH
     )
     assert resposta.status_code == 422
 
@@ -173,3 +173,43 @@ def test_rf22_download_do_modelo_vira_job_da_fila(app: FastAPI) -> None:
         assert job is not None
         assert job.kind == "baixar_modelo"
         assert job.payload == {"model": "base"}
+
+
+def test_rf22_put_aceita_etapas_de_edicao(app: FastAPI) -> None:
+    with _cliente(app) as cliente:
+        resposta = cliente.put(
+            "/api/v1/settings",
+            headers=AUTH,
+            json={"reframe_enabled": True, "silence_cut_enabled": "true"},
+        )
+        assert resposta.status_code == 200, resposta.text
+        valores = resposta.json()["values"]
+        assert valores["reframe_enabled"] == "true"
+        assert valores["silence_cut_enabled"] == "true"
+        corpo = {"captions_enabled": True, "thumbnails_enabled": False}
+        assert cliente.put("/api/v1/settings", headers=AUTH, json=corpo).status_code == 200
+
+
+def test_rf21_rn05_settings_store_aceita_chaves_de_limpeza(app: FastAPI) -> None:
+    from youchannel_engine import settings_store
+
+    engine = app.state.engine
+    assert settings_store.valor(engine, "cleanup_enabled") == "1"
+    assert settings_store.valor(engine, "cleanup_raw_to_trash") == "0"
+    settings_store.gravar(engine, {"cleanup_enabled": "0", "cleanup_raw_to_trash": "true"})
+    assert settings_store.valor(engine, "cleanup_enabled") == "0"
+    assert settings_store.valor(engine, "cleanup_raw_to_trash") == "1"
+    with pytest.raises(ValueError):
+        settings_store.gravar(engine, {"cleanup_enabled": "talvez"})
+
+
+def test_rf21_put_aceita_chaves_de_limpeza(app: FastAPI) -> None:
+    with _cliente(app) as cliente:
+        resposta = cliente.put(
+            "/api/v1/settings",
+            headers=AUTH,
+            json={"cleanup_enabled": False, "cleanup_raw_to_trash": True},
+        )
+        assert resposta.status_code == 200, resposta.text
+        assert resposta.json()["values"]["cleanup_enabled"] == "0"
+        assert resposta.json()["values"]["cleanup_raw_to_trash"] == "1"
