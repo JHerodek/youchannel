@@ -48,8 +48,8 @@ Gravidade mínima média: baixas vão para "Informativos".
 | R1-B7 (exceção genérica, token fora do try) | execução | dispatch.py | média | confirmado — FC1-T03 |
 | R1-L4 = R1-B5 | lógico + execução | dispatch.py / queue.py (publicando preso após queda) | alta | corrigido — FC1-T04 |
 | R1-L5 (+B7 reagendar) | lógico + execução | publicacoes.py / dispatch.py (job de quota antigo) | alta | confirmado — FC1-T05 |
-| R1-L6 = R1-B3 | lógico + execução | settings.py (ConfiguracoesIn sem as etapas) | alta | confirmado — FC1-T06 |
-| R1-L14 | lógico | settings_store.py / cleanup.py (cleanup_enabled recusado) | média | confirmado — FC1-T06 |
+| R1-L6 = R1-B3 | lógico + execução | settings.py (ConfiguracoesIn sem as etapas) | alta | corrigido — FC1-T06 |
+| R1-L14 | lógico | settings_store.py / cleanup.py (cleanup_enabled recusado) | média | corrigido — FC1-T06 |
 | R1-L7 | lógico | metadata/limits.py (só YouTube; hashtags) | alta | confirmado — FC1-T07 |
 | R1-L8 | lógico | main.py (comentários e métricas sem ligação) | alta | confirmado — FC1-T08 |
 | R1-L9 | lógico | avisos.ts / monitor.ts (linha de base do monitor) | média | confirmado — FC1-T09 |
@@ -103,6 +103,8 @@ Gravidade mínima média: baixas vão para "Informativos".
 - R1-L3 (alta) e R1-B7 (parte: exceção genérica e token fora do `try`): o handler `publicar` agora marca a publicação `falhou` em exceção genérica (inclusive erro de `token_de()`) e quando a tentativa esgota `MAX_RETRIES`; o aviso do app (RF-16) sai da transição da publicação para `falhou`. Token ausente continua `enfileirada` (contrato do FC1-T01). Regressão: `test_rn06_*` em `engine/tests/integration/test_despacho.py`.
 - R1-L4 = R1-B5 (alta): o handler `publicar` agora retoma a publicação que ficou `publicando` após queda do motor (job recuperado por `recover_interrupted`), reaproveitando o `upload_url` guardado via `Retomada`; só não retoma se outro job da mesma publicação estiver em execução (RN-11). Regressão: `test_rf27_publicando_apos_queda_retoma_do_upload_url`. FC1-T04.
 - R1-L5 (alta) e R1-B7 (parte: reagendamento): reagendar uma publicação em `aguardando_quota` agora cancela os jobs `publicar` pendentes dela (fila, quota, pausa) na mesma transação, antes de voltar a `agendado`; o envio só sai pelo job criado no novo horário. Job em execução não é cancelado: a rota devolve 409. Regressão: `test_rf13_reagendar_em_quota_cancela_o_job_antigo` (YouTube, Instagram, TikTok). FC1-T05.
+- R1-L6 = R1-B3 (alta): `ConfiguracoesIn` agora declara `silence_cut_enabled`, `reframe_enabled`, `captions_enabled` e `thumbnails_enabled`; o PUT de Configurações não devolve mais 422 para as etapas. Regressão: `test_rf22_put_aceita_etapas_de_edicao`. FC1-T06.
+- R1-L14 (média): `cleanup_enabled` (padrão `1`) e `cleanup_raw_to_trash` (padrão `0`) entram em `DEFAULTS`, em `valida()` (aceita `1/0/true/false`, grava `1/0`, formato que `jobs/cleanup.py` lê) e em `ConfiguracoesIn`. Regressão: `test_rf21_rn05_settings_store_aceita_chaves_de_limpeza`. FC1-T06.
 
 ## Descartados
 - (nenhum)

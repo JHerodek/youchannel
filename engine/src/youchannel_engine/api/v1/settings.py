@@ -33,6 +33,12 @@ class ConfiguracoesIn(BaseModel):
     timezone: str | None = None
     review_mode: str | None = None
     start_with_windows: bool | None = None
+    silence_cut_enabled: bool | None = None
+    reframe_enabled: bool | None = None
+    captions_enabled: bool | None = None
+    thumbnails_enabled: bool | None = None
+    cleanup_enabled: bool | None = None
+    cleanup_raw_to_trash: bool | None = None
 
 
 class ConfiguracoesOut(BaseModel):

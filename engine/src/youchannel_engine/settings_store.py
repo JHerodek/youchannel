@@ -36,6 +36,9 @@ DEFAULTS: dict[str, str] = {
     # Reenquadramento 9:16 (RF-19) e legendas (RF-17): desligados por padrão (F4-T06).
     "reframe_enabled": "false",
     "captions_enabled": "false",
+    # Limpeza pós-publicação (RN-05, RF-21): guardada como "1"/"0", que é o que jobs/cleanup.py lê.
+    "cleanup_enabled": "1",
+    "cleanup_raw_to_trash": "0",
 }
 
 
@@ -90,6 +93,12 @@ def valida(chave: str, valor: str) -> str:
         if valor not in ("true", "false"):
             raise ValueError("valor booleano inválido")
         return valor
+    if chave in ("cleanup_enabled", "cleanup_raw_to_trash"):
+        if valor in ("1", "true"):
+            return "1"
+        if valor in ("0", "false"):
+            return "0"
+        raise ValueError("valor booleano inválido")
     if chave == "silence_threshold_db":
         limiar = _numero(valor, "limiar de silêncio")
         if not -90 <= limiar <= 0:
