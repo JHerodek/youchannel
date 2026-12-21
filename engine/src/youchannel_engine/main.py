@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import subprocess
+import sys
+import threading
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import IO
 
 import uvicorn
 from fastapi import FastAPI
@@ -325,6 +330,48 @@ def create_app(
     return app
 
 
+# Variável que o main do Electron define para o motor encerrar ao perder o pipe de stdin.
+EXIT_ON_STDIN_EOF_ENV = "YOUCHANNEL_EXIT_ON_STDIN_EOF"
+TASKKILL_TIMEOUT_S = 10.0
+
+
+def _executa_comando(comando: list[str], timeout: float) -> None:
+    subprocess.run(comando, check=False, timeout=timeout, capture_output=True)
+
+
+def encerrar_arvore_de_processos(
+    pid: int,
+    plataforma: str = sys.platform,
+    executa: Callable[[list[str], float], None] = _executa_comando,
+) -> None:
+    """No Windows, mata o processo e seus filhos (FFmpeg em andamento) com `taskkill /T`.
+
+    Sem isso, o FFmpeg lançado por um worker sobrevive ao motor como processo órfão (FC1-T22).
+    """
+    if plataforma != "win32":
+        return
+    try:
+        executa(["taskkill", "/PID", str(pid), "/T", "/F"], TASKKILL_TIMEOUT_S)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def vigiar_stdin(entrada: IO[str], ao_fechar: Callable[[], None]) -> threading.Thread:
+    """Chama `ao_fechar` quando o stdin chega ao fim: é o pedido de saída gracioso do main."""
+
+    def laco() -> None:
+        try:
+            while entrada.readline():
+                pass
+        except (OSError, ValueError):
+            pass
+        ao_fechar()
+
+    thread = threading.Thread(target=laco, name="stdin-watch", daemon=True)
+    thread.start()
+    return thread
+
+
 def run() -> None:
     try:
         settings = Settings.from_env()
@@ -335,4 +382,18 @@ def run() -> None:
         migrate_database(settings.data_dir)
     except MigrationError as exc:
         raise SystemExit(f"youchannel-engine: {exc}") from exc
-    uvicorn.run(create_app(settings), host=HOST, port=settings.port, log_level="warning")
+    config = uvicorn.Config(
+        create_app(settings), host=HOST, port=settings.port, log_level="warning"
+    )
+    server = uvicorn.Server(config)
+    if os.environ.get(EXIT_ON_STDIN_EOF_ENV) == "1":
+
+        def pede_saida() -> None:
+            server.should_exit = True
+
+        vigiar_stdin(sys.stdin, pede_saida)
+    try:
+        server.run()
+    finally:
+        # Depois do encerramento gracioso (workers parados), nenhum FFmpeg filho fica para trás.
+        encerrar_arvore_de_processos(os.getpid())

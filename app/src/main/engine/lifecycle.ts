@@ -6,7 +6,7 @@ export const HEALTH_POLL_INTERVAL_MS = 250
 export const MAX_ENGINE_RESTARTS = 3
 
 export interface EngineProcess {
-  kill: () => void
+  kill: () => void | Promise<void>
   onExit: (listener: (code: number | null) => void) => void
 }
 
@@ -22,7 +22,7 @@ export interface EngineDeps {
 export interface EngineHandle {
   port: number
   token: string
-  stop: () => void
+  stop: () => void | Promise<void>
   /** Avisa quando o processo encerra (queda depois de pronto). */
   onExit: (listener: (code: number | null) => void) => void
 }
@@ -56,7 +56,7 @@ export async function startEngine(
       return { port, token, stop: () => proc.kill(), onExit: (listener) => proc.onExit(listener) }
     }
     if (deps.now() >= deadline) {
-      proc.kill()
+      await proc.kill()
       throw new EngineStartError(`engine did not respond within ${timeoutMs} ms`)
     }
     await deps.sleep(HEALTH_POLL_INTERVAL_MS)
@@ -70,7 +70,7 @@ export interface SupervisorHooks {
 }
 
 export interface EngineSupervisor {
-  stop: () => void
+  stop: () => Promise<void>
 }
 
 // Sobe o motor e, se ele cair depois de pronto, reinicia até `maxRestarts` vezes; depois disso
@@ -113,9 +113,9 @@ export async function superviseEngine(
   await hooks.onReady(current)
 
   return {
-    stop: () => {
+    stop: async () => {
       stopped = true
-      current?.stop()
+      await current?.stop()
     },
   }
 }

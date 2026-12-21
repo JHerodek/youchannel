@@ -489,6 +489,12 @@ function iniciarAtualizacao(logs: AppLog): void {
 
 // Sem `window-all-closed`: fechar a janela não encerra o app; a saída é pelo menu da bandeja.
 
-app.on('will-quit', () => {
-  engine?.stop()
+// O motor encerra primeiro de forma graciosa e, só se não sair a tempo, à força com a árvore de
+// processos (FFmpeg incluso); por isso a saída espera por ele (FC1-T22).
+let motorEncerrado = false
+app.on('will-quit', (event) => {
+  if (motorEncerrado || engine === undefined) return
+  motorEncerrado = true
+  event.preventDefault()
+  void engine.stop().finally(() => app.quit())
 })
