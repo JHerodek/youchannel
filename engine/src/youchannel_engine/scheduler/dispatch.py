@@ -34,6 +34,7 @@ from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
 from youchannel_engine.jobs.queue import CANCELAVEIS, JobQueue, JobState
 from youchannel_engine.jobs.retry import MAX_RETRIES
 from youchannel_engine.jobs.worker import Handler, JobContext
+from youchannel_engine.pipeline.edit.etapas import DERIVADO_DA_ETAPA, derivado_final
 from youchannel_engine.publishers.base import (
     PedidoPublicacao,
     Privacidade,
@@ -277,6 +278,11 @@ def criar_handler_publicacao(
                 _marca(engine, publicacao_id, (PUBLICANDO,), FALHOU)
                 raise ValueError("publicação sem item ou metadados")
             arquivo = Path(derivado.path) if derivado is not None else Path(item.source_path)
+            if derivado is None or derivado.kind in DERIVADO_DA_ETAPA.values():
+                # O derivado guardado na publicação pode ter sido refeito ou desligado na Revisão
+                # (RF-22): envia o final de agora, ou o bruto se nenhuma etapa está ativa.
+                final = derivado_final(engine, publicacao.item_id)
+                arquivo = Path(final.path) if final is not None else Path(item.source_path)
             pedido = PedidoPublicacao(
                 titulo=meta.title,
                 descricao=" ".join([meta.description, *meta.hashtags]).strip(),

@@ -60,7 +60,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 | R1-B2 | execução | reframe.py (expressão aninhada > ~100 níveis) | alta | corrigido — FC1-T14 |
 | R1-B4 | execução | captions.py (ASS compartilhado entre workers) | alta | corrigido — FC1-T15 |
 | R1-B6 | execução | lifecycle.ts (motor morre depois de pronto) | alta | confirmado — FC1-T16 |
-| R1-B8 | execução | etapas.py / handlers (revisão altera derivado) | média | confirmado — FC1-T17 |
+| R1-B8 | execução | etapas.py / handlers (revisão altera derivado) | média | corrigido — FC1-T17 |
 | R1-B9 | execução | etapas.py (cadeias paralelas do mesmo item) | média | confirmado — FC1-T18 |
 | R1-B10 | execução | calendar_sync/sync.py (lock do SQLite na rede) | média | confirmado — FC1-T19 |
 | R1-B11 | execução | whisper.py (vídeo sem áudio) | média | confirmado — FC1-T20 |
@@ -118,6 +118,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - R1-B2 (alta): a expressão de `x` do recorte deixou de ser uma cadeia linear de `if` (uma chave por amostra, até 200 níveis, acima do limite do avaliador do FFmpeg em vídeos de ~50 s ou mais) e virou uma busca binária de `if`, de profundidade log2(n), com o mesmo resultado. Regressão: `test_fc1_t14_reframe_de_video_longo_nao_falha` e `test_fc1_t14_expressao_nao_cresce_em_profundidade_com_o_numero_de_chaves` em `engine/tests/unit/test_reframe.py`. FC1-T14.
 - R1-B4 (alta): as legendas queimadas deixaram de compartilhar `legendas.ass` entre itens; o ASS temporário agora leva o nome do destino (um por item) e é apagado no fim, também em falha do FFmpeg. Regressão: `test_fc1_t15_ass_por_item_e_apagado_mesmo_com_falha`. FC1-T15.
 - R1-B6 (alta): o main agora supervisiona o motor (`superviseEngine`): se ele cai depois de pronto, o estado volta a `starting`, o motor é reiniciado (até 3 vezes, nova porta e token, chave do LLM reentregue) e, esgotado o limite, vira `failed` com aviso ao usuário. Regressão: `fc1_t16_*` em `app/tests/unit/engine-lifecycle.test.ts`. FC1-T16.
+- R1-B8 (média): o handler `publicar` não confia mais no `derivative_id` guardado quando ele é um derivado de edição (ou está vazio): a Revisão refaz as etapas apagando e recriando derivados (o ID some, `SET NULL`), e o envio caía no bruto ou em arquivo velho. Agora usa `derivado_final` no momento do envio (etapas ativas e arquivo mais recente), ou o bruto se nenhuma está ativa. Regressão: `test_fc1_t17_publicacao_envia_o_derivado_final_apos_mudar_etapas`. FC1-T17.
 
 ## Descartados
 - (nenhum)
