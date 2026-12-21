@@ -283,7 +283,7 @@ Decisões da caixa (2026-12-21):
 
 ### Tarefas (R4)
 
-- [ ] FC4-T01 — RN-07 vale para toda publicação pendente de rede (com ou sem nativo) e para quota/retentativas (R4-A1, R4-B1). Grav.: alta.
+- [x] FC4-T01 — RN-07 vale para toda publicação pendente de rede (com ou sem nativo) e para quota/retentativas (R4-A1, R4-B1). Grav.: alta. — concluída (PR #160, merge em 2026-12-21)
 - [x] FC4-T02 — O tique do agendador sobrevive a exceção e o app percebe a falha (R4-B2). Grav.: alta. — concluída (PR #157, merge em 2026-12-21)
 - [ ] FC4-T03 — TikTok com `FAILED` no processamento é reenviado ao repetir/reagendar/publicar agora (R4-B3). Grav.: média.
 - [ ] FC4-T04 — YouTube reagendado não reaproveita sessão de upload antiga (R4-B4). Grav.: média.
@@ -302,6 +302,8 @@ Decisões da caixa (2026-12-21):
 - R4-B5 (média): chamadas ao FFmpeg/ffprobe com `text=True` sem codificação decodificavam a saída em cp1252 no Windows e quebravam com acentos no nome do arquivo. Corrigido em FC4-T09: `encoding="utf-8"` e `errors="replace"` em todas as chamadas que leem texto (probe, silêncio, reenquadramento, legendas, capa).
 
 - R4-B2 (alta, FC4-T02): o laço do tique do agendador captura a exceção da iteração, registra `scheduler tick failed` com traceback e segue no próximo intervalo; `CancelledError` continua propagando. Não há campo de erro no `/health` (é estático e o app não tem ponto para isso), então só log. Teste: `test_fc4_t02_tique_continua_apos_excecao`.
+
+- R4-A1 / R4-B1 (alta): o handler `publicar` só aplicava a RN-07 no agendamento nativo e nos estados `agendado`/`enfileirada`; uma publicação de rede sem nativo (TikTok, Instagram) enfileirada ou em `aguardando_quota` publicava horas depois do horário. Agora `_atrasada_alem_da_tolerancia` vale para toda rede e todos os estados publicáveis (inclui quota e retentativa): vencida há mais de 2 h vai a `atrasado`, sem estado novo. Regressão: `test_fc4_t01_handler_sem_nativo_vencido_alem_de_2h_nao_publica`. FC4-T01.
 
 
 ## Rodadas
