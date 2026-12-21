@@ -2,6 +2,7 @@
 // access token de cada conta para a memória do motor, que publica em segundo plano. Nunca vai ao SQLite, a log
 // ou a arquivo.
 import type { ContaDaRede } from '../../shared/ipc'
+import { renovacaoPerdida } from './renovacaoPerdida'
 
 /** Validade informada ao motor: curta, para ele esperar o próximo envio em vez de usar token velho. */
 export const VALIDADE_DO_TOKEN_MS = 50_000
@@ -15,6 +16,8 @@ export interface FonteDeToken {
 export interface MotorDaEntrega {
   listarContas(): Promise<ContaDaRede[]>
   definirTokenDaConta(id: number, token: string, expiraEm: string): Promise<void>
+  /** Renovação perdida: a conta passa a `requer_acao` e as publicações pendentes pedem ação (R5-B5). */
+  marcarContaRequerAcao?(id: number): Promise<void>
 }
 
 export interface OpcoesDaEntrega {
@@ -50,6 +53,7 @@ export class EntregadorDeTokens {
           entregues += 1
         } catch (erro) {
           this.opcoes.registrar(`token de ${conta.network} não entregue ao motor: ${String(erro)}`)
+          if (renovacaoPerdida(erro)) await this.marcarRequerAcao(motor, conta)
         }
       }
     } catch (erro) {
@@ -58,6 +62,16 @@ export class EntregadorDeTokens {
       this.emCurso = false
     }
     return entregues
+  }
+
+  private async marcarRequerAcao(motor: MotorDaEntrega, conta: ContaDaRede): Promise<void> {
+    try {
+      await motor.marcarContaRequerAcao?.(conta.id)
+    } catch (erro) {
+      this.opcoes.registrar(
+        `conta de ${conta.network} não marcada como requer ação: ${String(erro)}`,
+      )
+    }
   }
 
   iniciar(): void {

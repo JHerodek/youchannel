@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from youchannel_engine.api.v1.deps import QueueDep, SessionDep
@@ -86,6 +86,18 @@ def gravar(
         salva_etapas_do_item(request.app.state.engine, video_id, corpo.etapas)
     except ValueError as erro:
         raise HTTPException(status_code=422, detail=str(erro)) from erro
+    # A refeitura troca o derivado (outro tamanho): a sessão de envio retomável da publicação que
+    # ainda não foi enviada não vale mais. `external_id` não é tocado (RN-11).
+    session.execute(
+        update(Publication)
+        .where(
+            Publication.item_id == video_id,
+            Publication.external_id.is_(None),
+            Publication.upload_url.is_not(None),
+        )
+        .values(upload_url=None)
+    )
+    session.commit()
     # Só as etapas de edição rodam de novo: `so_edicao` faz a cadeia pular os metadados (LLM).
     fila.enqueue(video_id, KIND_CORTAR_SILENCIOS, {"so_edicao": True})
     return _saida(request, video_id)

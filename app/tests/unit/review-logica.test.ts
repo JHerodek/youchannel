@@ -29,6 +29,7 @@ describe('RN-04: contadores da revisão contra os limites da rede', () => {
         tagMax: 30,
         forbiddenChars: '<>',
         hashtagsMax: null,
+        mentionsMax: null,
         descriptionUtf16: false,
       },
     )
@@ -55,6 +56,7 @@ describe('FC2-T07: contador mede o mesmo que o motor (descrição + hashtags)', 
     tagMax: null,
     forbiddenChars: '',
     hashtagsMax: 2,
+    mentionsMax: null,
     descriptionUtf16: false,
   }
 
@@ -130,5 +132,45 @@ describe('RN-03 e RN-09: aprovação com horário em UTC', () => {
     expect(podeAprovar('transcrito', '2026-12-20T10:30', FUSO)).toBe(true)
     expect(podeAprovar('aprovado', '2026-12-20T10:30', FUSO)).toBe(false)
     expect(podeAprovar('descartado', '2026-12-20T10:30', FUSO)).toBe(false)
+  })
+})
+
+describe('R5-A4: contador mede hashtags da descrição e menções como o motor', () => {
+  const limites = {
+    titleMax: null,
+    descriptionMax: null,
+    tagsTotalMax: null,
+    tagMax: null,
+    forbiddenChars: '',
+    hashtagsMax: 30,
+    mentionsMax: 20,
+    descriptionUtf16: false,
+  }
+
+  it('test_r5_a4_hashtags_da_descricao_somam_as_da_lista_sem_repetir', () => {
+    const lista = Array.from({ length: 25 }, (_, i) => `#l${i}`)
+    const descricao = `${Array.from({ length: 10 }, (_, i) => `#d${i}`).join(' ')} #L0 texto`
+    const { hashtags } = contadoresDaRede(
+      { title: 't', description: descricao, hashtags: lista, tags: [] },
+      limites,
+    )
+    expect(hashtags).toEqual({ usado: 35, maximo: 30, excedido: true })
+  })
+
+  it('test_r5_a4_mencoes_da_descricao_contam_contra_o_limite', () => {
+    const descricao = Array.from({ length: 21 }, (_, i) => `@user${i}`).join(' ')
+    const { mencoes } = contadoresDaRede(
+      { title: 't', description: descricao, hashtags: [], tags: [] },
+      limites,
+    )
+    expect(mencoes).toEqual({ usado: 21, maximo: 20, excedido: true })
+  })
+
+  it('test_r5_a4_arroba_no_meio_de_palavra_nao_e_mencao', () => {
+    const { mencoes } = contadoresDaRede(
+      { title: 't', description: 'a@b.com @ok', hashtags: [], tags: [] },
+      limites,
+    )
+    expect(mencoes.usado).toBe(1)
   })
 })

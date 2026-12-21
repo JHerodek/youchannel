@@ -153,3 +153,45 @@ def test_fc4_t05_desconectar_descarta_o_token_e_pede_acao_nas_publicacoes(app: F
         "atrasado": "requer_acao",
         "publicado": "publicado",
     }
+
+
+def test_r5_b5_token_revogado_marca_a_conta_e_pede_acao_nas_publicacoes(app: FastAPI) -> None:
+    """R5-B5: renovação definitivamente falha no main: conta `requer_acao` e publicações idem."""
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy.orm import Session
+
+    from youchannel_engine.db.models import Item, Publication
+
+    cliente = TestClient(app)
+    conta_id = cliente.post(
+        "/api/v1/accounts",
+        json={"network": "youtube", "display_name": "Canal", "external_id": "UC1"},
+        headers=AUTH,
+    ).json()["id"]
+    agora = datetime.now(UTC)
+    with Session(app.state.engine) as session:
+        item = Item(source_path="a.mp4", file_hash="h", state="importado", created_at=agora)
+        session.add(item)
+        session.flush()
+        pub = Publication(
+            item_id=item.id,
+            account_id=conta_id,
+            network="youtube",
+            state="enfileirada",
+            scheduled_for=agora + timedelta(days=1),
+            created_at=agora,
+            updated_at=agora,
+        )
+        session.add(pub)
+        session.commit()
+        pub_id = pub.id
+
+    resposta = cliente.post(f"/api/v1/accounts/{conta_id}/requires-action", headers=AUTH)
+    assert resposta.status_code == 204
+
+    conta = cliente.get("/api/v1/accounts", headers=AUTH).json()["items"][0]
+    assert conta["state"] == "requer_acao"
+    with Session(app.state.engine) as session:
+        assert session.get(Publication, pub_id).state == "requer_acao"  # type: ignore[union-attr]
+    assert cliente.post("/api/v1/accounts/999/requires-action", headers=AUTH).status_code == 404

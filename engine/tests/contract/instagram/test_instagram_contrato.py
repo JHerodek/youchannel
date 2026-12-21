@@ -352,3 +352,29 @@ def test_rn12_token_so_no_cabecalho(tmp_path: Path) -> None:
 def test_rf09_recurso_de_resposta_e_json_valido_no_contrato() -> None:
     for nome in ("publicacao.json", "conteiner_criado.json", "contas_paginas.json"):
         assert isinstance(json.loads(_gravada(nome)), dict)
+
+
+def test_r5_a1_conteiner_ja_publicado_grava_midia_sem_reenviar_bytes(tmp_path: Path) -> None:
+    recebidos: list[str] = []
+    transporte = TransporteGravado(
+        [
+            _ok("contas_paginas.json"),
+            _ok("teto_uso.json"),
+            _ok("conteiner_publicado.json"),  # sessão guardada já virou mídia
+            _ok("midia_existe.json"),  # id da mídia do contêiner
+        ]
+    )
+    resultado = InstagramPublisher(transporte, chunk_bytes=TAMANHO).upload(
+        TOKEN,
+        PEDIDO,
+        _arquivo(tmp_path),
+        Retomada(sessao=CONTEINER, ao_receber_video=recebidos.append),
+    )
+    assert resultado.external_id == MIDIA
+    assert recebidos == [MIDIA]
+    assert not any("rupload" in url for _m, url, _c, _b in transporte.pedidos)
+    assert not any(url.endswith("/media_publish") for _m, url, _c, _b in transporte.pedidos)
+    assert not any(
+        m == "POST" and url.endswith("/media?upload_type=resumable")
+        for m, url, _c, _b in transporte.pedidos
+    )

@@ -134,6 +134,39 @@ def test_fc2_t06_etapas_com_publicacao_ativa_responde_409(
         assert session.scalars(select(Job).where(Job.item_id == item_id)).all() == []
 
 
+def test_r5_a5_troca_de_etapas_apaga_upload_url_das_nao_enviadas(
+    app: FastAPI, tmp_path: Path
+) -> None:
+    item_id = _item_transcrito(app, tmp_path)
+    with Session(app.state.engine) as session:
+        conta = Account(network="youtube", display_name="c", external_id="ext", state="conectada")
+        session.add(conta)
+        session.flush()
+        sem_envio = Publication(
+            item_id=item_id, account_id=conta.id, network="youtube", state="falhou",
+            scheduled_for=T0, upload_url="https://upload.example/sessao-antiga",
+        )  # fmt: skip
+        com_envio = Publication(
+            item_id=item_id, account_id=conta.id, network="youtube", state="falhou",
+            scheduled_for=T0, upload_url="https://upload.example/outra", external_id="yt-1",
+        )  # fmt: skip
+        session.add_all([sem_envio, com_envio])
+        session.commit()
+        sem_id, com_id = sem_envio.id, com_envio.id
+    client = TestClient(app)
+
+    resposta = client.put(
+        f"/api/v1/videos/{item_id}/etapas", json={"etapas": {"legendas": True}}, headers=AUTH
+    )
+
+    assert resposta.status_code == 200
+    with Session(app.state.engine) as session:
+        assert session.get(Publication, sem_id).upload_url is None  # type: ignore[union-attr]
+        mantida = session.get(Publication, com_id)
+        assert mantida is not None and mantida.external_id == "yt-1"
+        assert mantida.upload_url == "https://upload.example/outra"
+
+
 def test_rf22_etapas_configuraveis(app: FastAPI, tmp_path: Path) -> None:
     item_id = _item_transcrito(app, tmp_path)
     engine = app.state.engine

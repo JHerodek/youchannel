@@ -183,3 +183,27 @@ def test_rn20_quota_no_meio_guarda_o_que_ja_foi_lido(engine: Engine) -> None:
     # Nada guardado antes: as 10 conversas da página 1 são novas, e a página 2 bate na quota.
     assert len(_todos(engine)) == 10
     assert coletor.chamadas == [None, "PAGINA2"]
+
+
+def test_r5_b3_coleta_retoma_na_pagina_que_falhou(engine: Engine) -> None:
+    # Coleta 1: página 1 gravada, quota na página 2. Coleta 2 (com a página 1 já conhecida no
+    # topo) deve retomar a página 2 em vez de parar no primeiro comentário conhecido.
+    paginas = {
+        None: _pagina("comentarios_pagina_1.json"),
+        "PAGINA2": _pagina("comentarios_pagina_2.json"),
+    }
+    with pytest.raises(QuotaExceededError):
+        _handler(engine, ColetorFalso(paginas, quota_em="PAGINA2"))(_contexto(engine))
+    antes = len(_todos(engine))
+    assert antes == 10
+
+    coletor = ColetorFalso(paginas)
+    _handler(engine, coletor)(_contexto(engine))
+
+    assert coletor.chamadas == [None, "PAGINA2"]  # topo (para no conhecido) e depois a pendente
+    assert len(_todos(engine)) > antes
+
+    # Em dia: sem pendência, a coleta seguinte só olha o topo.
+    em_dia = ColetorFalso(paginas)
+    _handler(engine, em_dia)(_contexto(engine))
+    assert em_dia.chamadas == [None]

@@ -820,3 +820,21 @@ def test_r5_b1_publicando_apos_queda_com_conta_desconectada_vai_a_requer_acao(
 
     assert adaptador.chamadas == []
     assert _estado(banco, pid)[0] == "requer_acao"
+
+
+def test_r5_b5_handler_com_conta_requer_acao_nao_publica_e_vai_a_requer_acao(
+    banco: Engine, tmp_path: Path
+) -> None:
+    """R5-B5: conta marcada `requer_acao` (token revogado) não publica nem gasta tentativas."""
+    pid = _publicacao(
+        banco, tmp_path, agendada=datetime.now(UTC) - timedelta(minutes=1), estado="enfileirada"
+    )
+    with Session(banco) as session:
+        session.scalars(select(Account)).one().state = "requer_acao"
+        session.commit()
+    adaptador = PublisherFalso()
+
+    criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda _c: "tok")(_ctx(banco, pid))
+
+    assert adaptador.chamadas == []
+    assert _estado(banco, pid)[0] == "requer_acao"

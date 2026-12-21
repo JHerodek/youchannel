@@ -33,6 +33,8 @@ export interface GoogleOAuthDeps {
   scopes?: string[]
   now?: () => number
   timeoutMs?: number
+  /** Verdadeiro quando a concessão é usada por outro recurso (Agenda): então não se revoga no Google. */
+  concessaoEmUso?: () => boolean
 }
 
 interface TokensGuardados {
@@ -42,10 +44,23 @@ interface TokensGuardados {
   scope: string
 }
 
+/** A Agenda está conectada na chave global do cofre (escopo do calendário concedido)? */
+export function agendaConectadaNoCofre(vault: VaultLike): boolean {
+  const bruto = vault.get(VAULT_KEY_GOOGLE)
+  if (!bruto) return false
+  try {
+    const { scope } = JSON.parse(bruto) as { scope?: string }
+    return (scope ?? '').split(' ').includes(CALENDAR_APP_CREATED_SCOPE)
+  } catch {
+    return false
+  }
+}
+
 export class OAuthError extends Error {
   constructor(
     message: string,
-    readonly codigo: 'negado' | 'estado_invalido' | 'troca_falhou' | 'sem_conta' | 'tempo_esgotado',
+    readonly codigo:
+      'negado' | 'estado_invalido' | 'troca_falhou' | 'sem_conta' | 'tempo_esgotado' | 'expirado',
   ) {
     super(message)
     this.name = 'OAuthError'
@@ -145,6 +160,11 @@ export class GoogleOAuth {
   async disconnect(): Promise<void> {
     const tokens = this.ler()
     if (!tokens) return
+    // A revogação vale para a concessão inteira: com a Agenda usando o mesmo token, só apaga o local.
+    if (this.deps.concessaoEmUso?.()) {
+      this.deps.vault.delete(VAULT_KEY_GOOGLE)
+      return
+    }
     try {
       await this.deps.fetch(this.endpoints.revoke, {
         method: 'POST',
@@ -172,7 +192,11 @@ export class GoogleOAuth {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams(corpo).toString(),
     })
-    const dados = (await resposta.json()) as Partial<RespostaToken>
+    const dados = (await resposta.json()) as Partial<RespostaToken> & { error?: string }
+    if (!resposta.ok && corpo.grant_type === 'refresh_token' && dados.error === 'invalid_grant') {
+      // Refresh token revogado ou vencido: não adianta tentar de novo (R5-B5).
+      throw new OAuthError('A conexão com o Google expirou ou foi revogada.', 'expirado')
+    }
     if (
       !resposta.ok ||
       typeof dados.access_token !== 'string' ||

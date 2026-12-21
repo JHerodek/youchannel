@@ -75,6 +75,8 @@ export interface LimitesDaRede {
   forbiddenChars: string
   /** Máximo de hashtags (RN-04); o motor recusa acima disso. */
   hashtagsMax: number | null
+  /** Máximo de @menções na descrição (RN-04); o motor recusa acima disso. */
+  mentionsMax: number | null
   /** A descrição (com as hashtags) é medida em unidades UTF-16 (TikTok) e não em caracteres. */
   descriptionUtf16: boolean
 }

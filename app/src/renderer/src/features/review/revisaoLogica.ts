@@ -20,6 +20,19 @@ function tamanho(texto: string, utf16: boolean): number {
   return utf16 ? texto.length : [...texto].length
 }
 
+// Mesmas regras do motor (`pipeline/metadata/limits.py`): \w do Python é Unicode.
+const HASHTAG_NA_DESCRICAO = /(?<![\p{L}\p{N}_])#[\p{L}\p{N}_]+/gu
+const MENCAO_NA_DESCRICAO = /(?<![\p{L}\p{N}_])@[\p{L}\p{N}_.]+/gu
+
+/** Hashtags do envio: as da lista mais as da descrição que não estão na lista (sem caixa). */
+function totalDeHashtags(descricao: string, lista: readonly string[]): number {
+  const listadas = new Set(lista.map((hashtag) => hashtag.trim().toLowerCase()))
+  const extras = (descricao.match(HASHTAG_NA_DESCRICAO) ?? []).filter(
+    (hashtag) => !listadas.has(hashtag.toLowerCase()),
+  )
+  return lista.length + extras.length
+}
+
 /**
  * Contadores de um texto de metadados contra RN-04. A descrição vale com as hashtags, que o motor
  * envia juntas (descrição, um espaço e as hashtags separadas por espaço).
@@ -27,7 +40,13 @@ function tamanho(texto: string, utf16: boolean): number {
 export function contadoresDaRede(
   metadados: Pick<MetadadosDaRede, 'title' | 'description' | 'hashtags' | 'tags'>,
   limites: LimitesDaRede | null,
-): { titulo: Contador; descricao: Contador; hashtags: Contador; tags: Contador } {
+): {
+  titulo: Contador
+  descricao: Contador
+  hashtags: Contador
+  mencoes: Contador
+  tags: Contador
+} {
   const totalDeTags = metadados.tags.reduce((soma, tag) => soma + tag.length, 0)
   const utf16 = limites?.descriptionUtf16 ?? false
   const textoDasHashtags = metadados.hashtags.join(' ')
@@ -37,7 +56,14 @@ export function contadoresDaRede(
   return {
     titulo: contador(metadados.title.length, limites?.titleMax ?? null),
     descricao: contador(usadoNaDescricao, limites?.descriptionMax ?? null),
-    hashtags: contador(metadados.hashtags.length, limites?.hashtagsMax ?? null),
+    hashtags: contador(
+      totalDeHashtags(metadados.description, metadados.hashtags),
+      limites?.hashtagsMax ?? null,
+    ),
+    mencoes: contador(
+      (metadados.description.match(MENCAO_NA_DESCRICAO) ?? []).length,
+      limites?.mentionsMax ?? null,
+    ),
     tags: contador(totalDeTags, limites?.tagsTotalMax ?? null),
   }
 }
