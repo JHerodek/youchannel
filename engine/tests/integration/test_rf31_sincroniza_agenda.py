@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi import FastAPI
@@ -598,3 +599,82 @@ def test_fc3_t10_tique_no_meio_do_sync_nao_deixa_enfileirada_sem_job(
         else:
             assert publicacao.state == "agendado"
             assert not jobs_vivos
+
+
+def test_fc4_t07_mover_evento_de_publicacao_falhou_reagenda(
+    app: FastAPI, google: AgendaFalsaDoGoogle
+) -> None:
+    publicacao_id = _publicacao(app, datetime(2026, 12, 20, 10, 0, tzinfo=UTC), "falhou")
+    _ciclo(app, google, datetime(2026, 12, 17, 11, 0, tzinfo=UTC))
+    evento = _evento_de_publicacao(google, publicacao_id)
+
+    google.editar_no_google(
+        evento["id"],
+        start=_horario("2026-12-21T18:00:00Z"),
+        end=_horario("2026-12-21T18:30:00Z"),
+    )
+    resultado = _ciclo(app, google, datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
+
+    assert resultado.avisos == []
+    with _sessao(app) as session:
+        publicacao = session.get(Publication, publicacao_id)
+        assert publicacao is not None
+        assert publicacao.scheduled_for == datetime(2026, 12, 21, 18, 0, tzinfo=UTC)
+        assert publicacao.state == "agendado"
+
+
+def _definir_fuso(app: FastAPI, fuso: str) -> None:
+    with _sessao(app) as session:
+        session.merge(Setting(key="timezone", value=fuso))
+        session.commit()
+
+
+@pytest.mark.parametrize("fuso", ["America/Sao_Paulo", "Asia/Tokyo", "Pacific/Auckland"])
+def test_fc4_t07_dia_inteiro_do_google_vira_inicio_do_dia_no_fuso_do_usuario(
+    app: FastAPI, google: AgendaFalsaDoGoogle, fuso: str
+) -> None:
+    _definir_fuso(app, fuso)
+    google.inserir(
+        {
+            "summary": "Feriado",
+            "start": {"date": "2026-12-25"},
+            "end": {"date": "2026-12-26"},
+        }
+    )
+    _ciclo(app, google, datetime(2026, 12, 17, 11, 0, tzinfo=UTC), "compromissos")
+
+    with _sessao(app) as session:
+        compromisso = session.scalars(select(Appointment)).one()
+    assert compromisso.all_day is True
+    local = compromisso.starts_at.replace(tzinfo=UTC).astimezone(ZoneInfo(fuso))
+    assert (local.year, local.month, local.day, local.hour) == (2026, 12, 25, 0)
+    fim = compromisso.ends_at.replace(tzinfo=UTC).astimezone(ZoneInfo(fuso))
+    assert (fim.month, fim.day, fim.hour) == (12, 26, 0)
+
+
+@pytest.mark.parametrize("fuso", ["America/Sao_Paulo", "Asia/Tokyo", "Pacific/Auckland"])
+def test_fc4_t07_dia_inteiro_do_app_vai_ao_google_no_mesmo_dia(
+    app: FastAPI, google: AgendaFalsaDoGoogle, fuso: str
+) -> None:
+    _definir_fuso(app, fuso)
+    zona = ZoneInfo(fuso)
+    with _sessao(app) as session:
+        session.add(
+            Appointment(
+                kind="outro",
+                title="Folga",
+                all_day=True,
+                starts_at=datetime(2026, 12, 25, tzinfo=zona).astimezone(UTC),
+                ends_at=datetime(2026, 12, 26, tzinfo=zona).astimezone(UTC),
+                state="ativo",
+                created_at=datetime(2026, 12, 17, 9, 0, tzinfo=UTC),
+                updated_at=datetime(2026, 12, 17, 9, 0, tzinfo=UTC),
+            )
+        )
+        session.commit()
+
+    _ciclo(app, google, datetime(2026, 12, 17, 11, 0, tzinfo=UTC), "compromissos")
+
+    evento = next(iter(google.eventos_ativos().values()))
+    assert evento["start"] == {"date": "2026-12-25"}
+    assert evento["end"] == {"date": "2026-12-26"}
