@@ -284,7 +284,7 @@ Decisões da caixa (2026-12-21):
 ### Tarefas (R4)
 
 - [ ] FC4-T01 — RN-07 vale para toda publicação pendente de rede (com ou sem nativo) e para quota/retentativas (R4-A1, R4-B1). Grav.: alta.
-- [ ] FC4-T02 — O tique do agendador sobrevive a exceção e o app percebe a falha (R4-B2). Grav.: alta.
+- [x] FC4-T02 — O tique do agendador sobrevive a exceção e o app percebe a falha (R4-B2). Grav.: alta. — concluída (PR #157, merge em 2026-12-21)
 - [ ] FC4-T03 — TikTok com `FAILED` no processamento é reenviado ao repetir/reagendar/publicar agora (R4-B3). Grav.: média.
 - [ ] FC4-T04 — YouTube reagendado não reaproveita sessão de upload antiga (R4-B4). Grav.: média.
 - [ ] FC4-T05 — `requer_acao` e descarte de token ao desconectar conta (R4-A4, D4-1). Grav.: alta.
@@ -297,6 +297,8 @@ Decisões da caixa (2026-12-21):
 - [ ] FC4-T12 — Verificar na doc da Meta o estado PUBLISHED do contêiner e corrigir só se confirmado (R4-B6). Grav.: média.
 
 ### Corrigidos (R4)
+
+- R4-B2 (alta, FC4-T02): o laço do tique do agendador captura a exceção da iteração, registra `scheduler tick failed` com traceback e segue no próximo intervalo; `CancelledError` continua propagando. Não há campo de erro no `/health` (é estático e o app não tem ponto para isso), então só log. Teste: `test_fc4_t02_tique_continua_apos_excecao`.
 
 
 ## Rodadas
