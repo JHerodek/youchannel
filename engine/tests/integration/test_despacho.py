@@ -655,3 +655,29 @@ def test_fc2_t11_visibilidade_padrao_e_publica_e_so_vale_para_o_youtube(
     adaptador = PublisherFalso()
     criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")(_ctx(banco, pid))
     assert adaptador.chamadas == [("upload", "t", "private")]
+
+
+def test_fc3_t08_edicao_em_andamento_adia_o_envio_sem_enviar_derivado_parcial(
+    banco: Engine, tmp_path: Path
+) -> None:
+    pid = _publicacao(banco, tmp_path, estado=ENFILEIRADA)
+    with Session(banco) as session:
+        pub = session.get(Publication, pid)
+        assert pub is not None
+        item_id = pub.item_id
+    JobQueue(banco).enqueue(item_id, "legendar", {"so_edicao": True})
+    adaptador = _PublisherQueGravaArquivo()
+    handler = criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")
+
+    with pytest.raises(QuotaExceededError):
+        handler(_ctx(banco, pid))
+
+    assert adaptador.arquivos == []
+    assert _estado(banco, pid)[0] == ENFILEIRADA  # segue na fila, sem mudar de estado
+
+    with Session(banco) as session:  # a edição termina: o envio segue com o derivado final
+        for job in session.scalars(select(Job).where(Job.kind == "legendar")):
+            job.state = "concluido"
+        session.commit()
+    handler(_ctx(banco, pid))
+    assert len(adaptador.arquivos) == 1

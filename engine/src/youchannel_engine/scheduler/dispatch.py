@@ -33,6 +33,12 @@ from youchannel_engine.db.models import (
     Publication,
     PublicationAttempt,
 )
+from youchannel_engine.jobs.chain import (
+    KIND_CORTAR_SILENCIOS,
+    KIND_LEGENDAR,
+    KIND_QUADROS,
+    KIND_REENQUADRAR,
+)
 from youchannel_engine.jobs.cleanup import limpar_se_concluido
 from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
 from youchannel_engine.jobs.queue import CANCELAVEIS, JobQueue, JobState
@@ -68,6 +74,14 @@ MAX_MENSAGEM_DE_ERRO = 500
 REDES_COM_AGENDAMENTO_NATIVO = frozenset({"youtube"})
 JANELA_AGENDAMENTO_NATIVO = timedelta(hours=24)
 TOLERANCIA_ATRASO = timedelta(hours=2)
+ESPERA_DA_EDICAO = timedelta(minutes=1)
+_KINDS_DE_EDICAO = (KIND_CORTAR_SILENCIOS, KIND_REENQUADRAR, KIND_LEGENDAR, KIND_QUADROS)
+_ESTADOS_DE_EDICAO_PENDENTE = (
+    JobState.NA_FILA,
+    JobState.EM_EXECUCAO,
+    JobState.AGUARDANDO_QUOTA,
+    JobState.PAUSADO,
+)
 # `falhou` entra para que "Repetir" na Fila (job volta a `na_fila`) publique de novo (R2-A3).
 _ESTADOS_PUBLICAVEIS = (AGENDADO, ENFILEIRADA, AGUARDANDO_QUOTA, FALHOU)
 
@@ -231,6 +245,26 @@ def _antes_do_horario(engine: Engine, publicacao_id: int) -> bool:
         return horario > agora
 
 
+def _item_da_publicacao(engine: Engine, publicacao_id: int) -> int | None:
+    with Session(engine) as session:
+        return session.scalar(select(Publication.item_id).where(Publication.id == publicacao_id))
+
+
+def _edicao_pendente(engine: Engine, item_id: int) -> bool:
+    """Há job de edição do item pendente: os derivados podem estar pela metade (R3-A5)."""
+    with Session(engine) as session:
+        return (
+            session.scalars(
+                select(Job.id).where(
+                    Job.item_id == item_id,
+                    Job.kind.in_(_KINDS_DE_EDICAO),
+                    Job.state.in_(_ESTADOS_DE_EDICAO_PENDENTE),
+                )
+            ).first()
+            is not None
+        )
+
+
 def _marca(engine: Engine, publicacao_id: int, de: tuple[str, ...], para: str) -> int:
     """Transição condicional: só muda se o estado atual estiver em `de`. Devolve linhas afetadas."""
     with Session(engine) as session:
@@ -306,6 +340,18 @@ def criar_handler_publicacao(
         if _antes_do_horario(engine, publicacao_id):
             _log.info("publication %s still scheduled for later; job skipped", publicacao_id)
             return  # job antigo reenfileirado ("Repetir") após reagendar: não antecipa (R3-A1)
+        item_da_publicacao = _item_da_publicacao(engine, publicacao_id)
+        if item_da_publicacao is not None and _edicao_pendente(engine, item_da_publicacao):
+            # Etapas alteradas depois do agendamento: a edição ainda refaz os derivados. Não envia
+            # o parcial; o job espera sem gastar tentativa e a publicação segue como está (R3-A5).
+            _log.info(
+                "item %s still being edited; publication %s deferred",
+                item_da_publicacao,
+                publicacao_id,
+            )
+            raise QuotaExceededError(
+                "edição do vídeo em andamento", retry_at=datetime.now(UTC) + ESPERA_DA_EDICAO
+            )
         if _marca(engine, publicacao_id, _ESTADOS_PUBLICAVEIS, PUBLICANDO) == 0 and not (
             _retomavel_apos_queda(engine, publicacao_id, ctx)
         ):
