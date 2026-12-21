@@ -207,5 +207,26 @@ Decisões da caixa (2026-12-21):
 - R2-A3 (média): `falhou` deixou de ser estado final. `reagendar`, `publicar-agora` e `cancelar` aceitam publicação `falhou` (motor e `podeReagendar`/`podeCancelar` do Calendário), e o handler `publicar` aceita `falhou` como origem, de modo que "Repetir" na Fila (job volta a `na_fila`) publica de novo; antes o handler ignorava a publicação e o job concluía sem enviar. `filaLogica.ts` já oferecia `repetir` para job `falhou`. Regressão: `test_fc2_t03_publicacao_falhou_pode_ser_reagendada`, `test_fc2_t03_publicacao_falhou_pode_ser_cancelada`, `test_fc2_t03_repetir_o_job_falho_publica_a_publicacao_falhou` e `fc2_t03_publicacao_falhou_pode_ser_reagendada_e_cancelada` (Vitest). FC2-T03.
 - R2-B2 (alta): o token OAuth agora é por conta, não por rede. O motor guarda o token por `account_id` (`PUT /accounts/{id}/token`), o `publicar` usa o da conta da publicação, e as coletas de métricas e comentários usam o token da conta delas. No app, `conta/tokensPorConta.ts` guarda a sessão OAuth de cada conta no cofre (`conta.<id>.<chave>`) e entrega ao motor o token da conta; desconectar atua só na conta. Contas conectadas antes precisam ser reconectadas. Regressão: `test_fc2_t10_duas_contas_da_mesma_rede_cada_publicacao_usa_o_token_da_sua_conta` e `fc2_t10_*` em `app/tests/unit/tokens-por-conta.test.ts`. FC2-T10.
 
+## Rodada 3
+
+Auditoria R3 pela leitura do código, com testes temporários, sobre `origin/main`.
+
+Decisões da caixa (2026-12-21):
+- R3-D1: aplicar a RN-07 (atrasado) também ao YouTube nativo (`public`) quando o computador ficou desligado além do horário (Recomendado, escolha do usuário).
+- R3-D2: vídeo sem fala (só música ou B-roll) continua falhando na transcrição e o item fica `importado`; decisão registrada (Recomendado, escolha do usuário).
+
+### Tabela de achados
+
+| ID | Local | Gravidade | Status |
+|---|---|---|---|
+| R3-A3 | review.py `descarta` (não chama `limpar_se_concluido`) | média | corrigido — FC3-T02 |
+
+### Tarefas
+
+- [x] FC3-T02 — Descartar um item com alguma rede já publicada também roda `limpar_se_concluido` (RF-21, RN-05). Grav.: média. Arquivos: `engine/src/youchannel_engine/review.py`, `jobs/cleanup.py`. Depende de: FC2-T04. — concluída (PR #<n>, merge em <data>)
+
+### Corrigidos (R3)
+- R3-A3 (média): `descarta` cancelava as publicações não enviadas mas não chamava `limpar_se_concluido`; com YouTube `publicado` e TikTok `agendado`, descartar deixava o derivado `legendado` no disco para sempre (mesma causa do R2-A4, pelo caminho do descarte). Agora `descarta` roda a limpeza depois do commit (falha só é registrada em log). A EF (RF-21) só define `concluido` para a limpeza após publicação; para item descartado não define estado final, então o item continua `descartado` (`limpar_se_concluido(..., manter_estado=True)`). Regressão: `test_fc3_t02_descartar_com_rede_publicada_limpa_os_derivados`. FC3-T02.
+
 ## Rodadas
 - R1: em andamento (registro em `docs/FC1-registro-r1`).
