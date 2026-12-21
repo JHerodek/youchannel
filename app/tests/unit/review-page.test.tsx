@@ -34,6 +34,8 @@ const revisao = (sobrescrita: Partial<RevisaoDoVideo['item']> = {}): RevisaoDoVi
         tagsTotalMax: 500,
         tagMax: 30,
         forbiddenChars: '<>',
+        hashtagsMax: 60,
+        descriptionUtf16: false,
       },
     },
   ],
@@ -203,5 +205,28 @@ describe('tela Revisão (RF-05, RN-03)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Salvar metadados' }))
     expect(await screen.findByRole('alert')).toBeTruthy()
+  })
+
+  it('fc2_t07_o_422_mostra_o_motivo_do_motor', async () => {
+    instalar({
+      editarMetadados: vi
+        .fn()
+        .mockRejectedValue(
+          new Error(
+            "Error invoking remote method 'review:edit-metadata': EngineRequestError: o motor respondeu HTTP 422: hashtags: reduzidas a 30",
+          ),
+        ),
+    })
+    await abrirVideo()
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar metadados' }))
+    const alerta = await screen.findByRole('alert')
+    expect(alerta.textContent).toContain('hashtags: reduzidas a 30')
+  })
+
+  it('fc2_t07_o_contador_da_descricao_soma_as_hashtags', async () => {
+    instalar()
+    await abrirVideo()
+    // 'Descrição' (9) + espaço + '#aula' (5) = 15 caracteres
+    expect(screen.getByText('15 de 5000 caracteres')).toBeTruthy()
   })
 })
