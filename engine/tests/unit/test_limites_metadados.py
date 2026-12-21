@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from youchannel_engine.pipeline.metadata.limits import adjust_to_limits, limits_for
 from youchannel_engine.pipeline.metadata.types import NetworkMetadata
 
@@ -93,3 +95,21 @@ def test_rn04_tiktok_mede_utf16_com_hashtags() -> None:
 def test_rn04_youtube_corta_hashtags_acima_de_60() -> None:
     r = adjust_to_limits("youtube", _meta(hashtags=["#a"] * 70))
     assert len(r.metadata.hashtags) == 60
+
+
+def test_fc4_t08_instagram_limita_mencoes_a_20() -> None:
+    desc = "Com " + " ".join(f"@user{i}" for i in range(25))
+    r = adjust_to_limits("instagram", _meta(description=desc, hashtags=[]))
+    assert len(re.findall(r"@\w+", r.metadata.description)) == 20
+    assert any("menções" in a for a in r.adjustments)
+
+
+def test_fc4_t08_instagram_conta_hashtags_da_descricao_e_da_lista() -> None:
+    desc = "Texto " + " ".join(f"#d{i}" for i in range(40))
+    r = adjust_to_limits("instagram", _meta(description=desc, hashtags=["#extra", "#D1"]))
+    na_descricao = [h.casefold() for h in re.findall(r"#\w+", r.metadata.description)]
+    extras = [h for h in r.metadata.hashtags if h.casefold() not in na_descricao]
+    assert len(na_descricao) + len(extras) <= 30
+    # A mesma hashtag na descrição e na lista conta uma vez só.
+    ok = adjust_to_limits("instagram", _meta(description="#a #b", hashtags=["#A", "#b", "#c"]))
+    assert not ok.adjusted

@@ -290,7 +290,7 @@ Decisões da caixa (2026-12-21):
 - [ ] FC4-T05 — `requer_acao` e descarte de token ao desconectar conta (R4-A4, D4-1). Grav.: alta.
 - [ ] FC4-T06 — Ação "Agendar nas redes que faltam" no item aprovado (R4-A12, D4-2). Grav.: média.
 - [x] FC4-T07 — Calendário: compromisso de dia inteiro na data certa e reagendamento de publicação `falhou` (R4-A8, R4-A9). Grav.: média. — concluída (PR #159, merge em 2026-12-21)
-- [ ] FC4-T08 — Limites do Instagram: menções e hashtags contadas na descrição (R4-A10). Grav.: média.
+- [x] FC4-T08 — Limites do Instagram: menções e hashtags contadas na descrição (R4-A10). Grav.: média. — concluída (PR #161, merge em 2026-12-21)
 - [x] FC4-T09 — FFmpeg/ffprobe com UTF-8 explícito (R4-B5). Grav.: média. — concluída (PR #158, merge em 2026-12-21)
 - [ ] FC4-T10 — Cancelar publicação respeita condição de estado (R4-B7). Grav.: baixa.
 - [ ] FC4-T11 — Perguntas e avisos da sincronização do Google Agenda chegam ao usuário (R4-A3). Grav.: alta.
@@ -302,6 +302,8 @@ Decisões da caixa (2026-12-21):
 - R4-B5 (média): chamadas ao FFmpeg/ffprobe com `text=True` sem codificação decodificavam a saída em cp1252 no Windows e quebravam com acentos no nome do arquivo. Corrigido em FC4-T09: `encoding="utf-8"` e `errors="replace"` em todas as chamadas que leem texto (probe, silêncio, reenquadramento, legendas, capa).
 
 - R4-B2 (alta, FC4-T02): o laço do tique do agendador captura a exceção da iteração, registra `scheduler tick failed` com traceback e segue no próximo intervalo; `CancelledError` continua propagando. Não há campo de erro no `/health` (é estático e o app não tem ponto para isso), então só log. Teste: `test_fc4_t02_tique_continua_apos_excecao`.
+- R4-A10 (média, FC4-T08): o Instagram passa a limitar 20 menções (EF-Q06) e as hashtags escritas na descrição entram na contagem junto com a lista, sem contar duas vezes a mesma; o ajuste vale na Revisão e no envio. Teste: `test_fc4_t08_*`.
+
 
 - R4-A1 / R4-B1 (alta): o handler `publicar` só aplicava a RN-07 no agendamento nativo e nos estados `agendado`/`enfileirada`; uma publicação de rede sem nativo (TikTok, Instagram) enfileirada ou em `aguardando_quota` publicava horas depois do horário. Agora `_atrasada_alem_da_tolerancia` vale para toda rede e todos os estados publicáveis (inclui quota e retentativa): vencida há mais de 2 h vai a `atrasado`, sem estado novo. Regressão: `test_fc4_t01_handler_sem_nativo_vencido_alem_de_2h_nao_publica`. FC4-T01.
 
