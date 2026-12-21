@@ -48,7 +48,7 @@ Fonte: https://developers.google.com/youtube/v3/docs/videos (`status.publishAt`)
 - Ao usar `videos.update` para definir `status.publishAt`, é preciso enviar também `status.privacyStatus` como `private`, mesmo que o vídeo já esteja privado.
 - Agendar um horário no passado publica o vídeo imediatamente.
 
-**Consequência para F2-3-T03:** o agendamento nativo do YouTube exige o vídeo em `private` no envio. Quando o agendamento nativo for usado, o adaptador envia o vídeo como privado com `publishAt` e o torna público no horário. Quando não for usado, o despacho do motor (F2-3-T04) publica no horário, sem `publishAt`.
+**Consequência para F2-3-T03:** o agendamento nativo do YouTube exige o vídeo em `private` no envio. Quando o agendamento nativo for usado, o adaptador envia o vídeo como privado com `publishAt` e o torna público no horário. Quando não for usado, o despacho do motor (F2-3-T04) publica no horário, sem `publishAt`. Decisão FC2-T12: o agendamento nativo só é usado com a visibilidade configurada `public`; com `unlisted` ou `private` o motor publica no horário, sem `publishAt`, com a visibilidade configurada.
 
 ### Visibilidade de projetos não verificados (EF-Q08)
 

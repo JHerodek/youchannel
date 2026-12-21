@@ -1,7 +1,10 @@
 """Despacho no horário (RF-15, RN-07).
 
 - Redes com agendamento nativo comprovado (YouTube, `publishAt`): a publicação é enviada
-  antecipadamente, até 24 h antes do horário; a regra de atraso não se aplica (RN-07).
+  antecipadamente, até 24 h antes do horário; a regra de atraso não se aplica (RN-07). No
+  YouTube só com a visibilidade `public`: `publishAt` exige `private` no envio e o vídeo vira
+  público no horário, então com `unlisted` ou `private` vale o despacho no horário, sem
+  `publishAt` (FC2-T12).
 - Demais redes: a publicação é enfileirada quando o horário chega. Atraso de até 2 h publica
   na hora e registra o atraso no payload do job; acima de 2 h não publica e vai a `atrasado`,
   à espera de "Publicar agora" ou "Remarcar" (RN-07).
@@ -69,6 +72,15 @@ TOLERANCIA_ATRASO = timedelta(hours=2)
 _ESTADOS_PUBLICAVEIS = (AGENDADO, ENFILEIRADA, AGUARDANDO_QUOTA, FALHOU)
 
 
+def _agendamento_nativo(engine: Engine, rede: str) -> bool:
+    """Rede com agendamento nativo em uso: o YouTube só com visibilidade `public` (FC2-T12)."""
+    if rede not in REDES_COM_AGENDAMENTO_NATIVO:
+        return False
+    if rede == "youtube":
+        return settings_store.valor(engine, "youtube_visibility") == "public"
+    return True
+
+
 def _utc(momento: datetime) -> datetime:
     if momento.tzinfo is None:
         raise ValueError("horário sem fuso (RN-09: datas em UTC)")
@@ -93,7 +105,7 @@ def enfileira_vencidas(engine: Engine, queue: JobQueue, agora: datetime) -> list
         for publicacao in candidatas:
             assert publicacao.scheduled_for is not None
             horario = _utc(publicacao.scheduled_for)
-            if publicacao.network in REDES_COM_AGENDAMENTO_NATIVO:
+            if _agendamento_nativo(engine, publicacao.network):
                 if horario > agora + JANELA_AGENDAMENTO_NATIVO:
                     continue
                 atraso_s = 0
@@ -362,7 +374,11 @@ def criar_handler_publicacao(
             _marca(engine, publicacao_id, (PUBLICANDO,), FALHOU)
             raise
         try:
-            if agendada is not None and _utc(agendada) > agora:
+            if (
+                agendada is not None
+                and _utc(agendada) > agora
+                and _agendamento_nativo(engine, rede)
+            ):
                 resultado = adaptador.schedule(token, pedido, arquivo, agendada, retomada)
             else:
                 resultado = adaptador.upload(token, pedido, arquivo, retomada)

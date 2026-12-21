@@ -114,7 +114,11 @@ def test_rf15_derivado_de_teste_liga_publicacoes_sem_derivado(
 def test_rf15_publicacao_com_janela_fechada_chega_a_publicado(
     banco: Engine, tmp_path: Path
 ) -> None:
-    # YouTube tem agendamento nativo: o job entra na fila até 24 h antes do horário.
+    # YouTube tem agendamento nativo (só com visibilidade `public`, FC2-T12): o job entra na
+    # fila até 24 h antes do horário.
+    from youchannel_engine import settings_store
+
+    settings_store.gravar(banco, {"youtube_visibility": "public"})
     pid = _publicacao_sem_derivado(banco, tmp_path, AGORA + timedelta(hours=1))
     item_id = _item_da_publicacao(banco, pid)
     preparar_derivado_de_teste(banco, item_id)
