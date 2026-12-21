@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# PreToolUse hook (Bash): bloqueia force push, push direto na main e rm -rf fora do projeto.
+# PreToolUse hook (Bash): bloqueia force push, push direto na main (explícito ou implícito),
+# rm -rf fora do projeto e leitura/edição de .env* pelo Bash (o deny do settings.json só cobre Read/Edit).
 #
 # ATENÇÃO: filtro por padrão de texto é rede de proteção, não fronteira de segurança.
 # A barreira real são as regras `deny` do .claude/settings.json e credenciais de escopo mínimo.
@@ -52,5 +53,64 @@ if printf '%s' "$norm" | grep -Eq '(^|[;&| ])rm -[a-zA-Z]*r[a-zA-Z]*f|(^|[;&| ])
     esac
   done
 fi
+
+# 4) Push implícito na main: `git push`, `git push origin` ou `git push origin HEAD` com a main em checkout,
+#    e `--all`/`--mirror`/`--branches` (enviam a main junto). Push de tag (`git push origin vX.Y.Z`) passa.
+while IFS= read -r seg; do
+  case "$seg" in *git*push*) ;; *) continue ;; esac
+  read -r -a toks <<< "$seg"
+  n=${#toks[@]}
+  i=0
+  while [ "$i" -lt "$n" ] && [ "${toks[$i]}" != "git" ]; do i=$((i + 1)); done
+  [ "$i" -lt "$n" ] || continue
+  i=$((i + 1))
+  dir="."
+  while [ "$i" -lt "$n" ]; do
+    case "${toks[$i]}" in
+      -C) dir="${toks[$((i + 1))]:-.}"; i=$((i + 2)) ;;
+      -c) i=$((i + 2)) ;;
+      push) break ;;
+      *) i=$n ;;
+    esac
+  done
+  [ "$i" -lt "$n" ] && [ "${toks[$i]}" = "push" ] || continue
+  i=$((i + 1))
+  positional=()
+  while [ "$i" -lt "$n" ]; do
+    t="${toks[$i]}"
+    case "$t" in
+      --all | --mirror | --branches) block "git push $t envia a main junto; empurre só a branch da tarefa." ;;
+      --repo | --push-option | -o | --receive-pack | --exec) i=$((i + 1)) ;;
+      -*) ;;
+      *) positional+=("$t") ;;
+    esac
+    i=$((i + 1))
+  done
+  branch="$(git -C "$dir" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
+  [ "$branch" = "main" ] || continue
+  if [ "${#positional[@]}" -le 1 ]; then
+    block "push implícito com a main em checkout; crie a branch da tarefa e abra um PR."
+  fi
+  for r in "${positional[@]:1}"; do
+    case "$r" in
+      HEAD | @) block "push de HEAD com a main em checkout equivale a push na main; use a branch da tarefa." ;;
+    esac
+  done
+done <<< "$(printf '%s' "$norm" | tr ';&|' '\n\n\n')"
+
+# 5) Leitura ou edição de .env* pelo Bash (exceto .env.example). Regra inviolável do CLAUDE.md.
+set -f # sem expansão de glob ao separar o comando em palavras
+for t in $norm; do
+  t="${t//\"/}"
+  t="${t//\'/}"
+  t="${t##*=}"
+  t="${t#[<>]}"
+  t="${t#[<>]}"
+  base="${t##*/}"
+  case "$base" in
+    .env.example) ;;
+    .env | .env.*) block "ler ou editar $t é proibido (segredos ficam só em variáveis de ambiente); use .env.example para ver os nomes." ;;
+  esac
+done
 
 exit 0

@@ -47,7 +47,9 @@
       "Bash(gh release view *)",
       "Bash(gh release list *)",
       "Bash(gh secret list *)",
-      "Bash(gh secret list)"
+      "Bash(gh secret list)",
+      "Bash(.claude/scripts/plan-progress.sh)",
+      "Bash(.claude/scripts/plan-progress.sh *)"
     ],
     "ask": [
       "Bash(gh pr merge *)",
@@ -65,6 +67,7 @@
       "Bash(git push * --force*)",
       "Bash(git push * -f*)",
       "Bash(git push --force-with-lease*)",
+      "Bash(git push * +*)",
       "Bash(git push origin main*)",
       "Bash(git push origin HEAD:main*)",
       "Read(./.env)",

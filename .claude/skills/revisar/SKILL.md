@@ -1,5 +1,5 @@
 ---
-name: review
+name: revisar
 description: Revisa o diff atual (ou um PR) do YouChannel com os agentes de revisão. Use quando o usuário pedir uma revisão de código, de um PR ou das mudanças atuais.
 argument-hint: "[número-do-PR]"
 ---

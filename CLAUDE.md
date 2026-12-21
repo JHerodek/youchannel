@@ -4,45 +4,50 @@ App desktop (Windows) que recebe vídeos brutos por arrastar e soltar, processa 
 
 ## Stack
 - **`app/`** — Electron + React + Vite + TypeScript + Tailwind (layout electron-vite: `src/main`, `src/preload`, `src/renderer`). pnpm.
-- **`engine/`** — motor Python local (uv, src layout): FastAPI em `127.0.0.1` (REST `/api/v1`), fila de jobs persistida em SQLite, FFmpeg, Whisper local, detecção de rosto, clientes das APIs das redes. Iniciado e encerrado pelo processo main do Electron.
+- **`engine/`** — motor Python local (uv, src layout): FastAPI em `127.0.0.1` (REST `/api/v1`), fila de jobs persistida em SQLite, FFmpeg, Whisper local (faster-whisper, `int8`), detecção de rosto, clientes das APIs das redes. Iniciado e encerrado pelo processo main do Electron.
 - **`services/oauth-callback/`** — Cloudflare Worker de callback OAuth (pnpm): troca o código pelo segredo do app e devolve ao `127.0.0.1`; não grava nada (RN-15). Deploy pelo CI (`.github/workflows/oauth-callback.yml`).
 - **Dados:** SQLite por instalação, migrações com Alembic. Tokens OAuth no cofre do sistema (Electron `safeStorage`/Credential Manager), nunca no SQLite.
-- **Distribuição (= produção):** instalador `.exe` (electron-builder) publicado no GitHub Releases pelo CI em runner Windows; auto-update com electron-updater.
+- **Distribuição (= produção):** instalador `.exe` (electron-builder) publicado no GitHub Releases pelo CI em runner Windows, disparado pela tag `v*`; auto-update com electron-updater.
 
-## Comandos
-Todos **não verificados**: o projeto ainda está vazio e a Fase 1 do plano cria o `Makefile`.
-- `make install` — `uv sync` (engine) e `pnpm install` (app)
+## Comandos (raiz; cada um entra em `engine/`, `app/` e `services/oauth-callback/`)
+Conferidos na nuvem Linux em 2026-12-21: `install` e `lint` passam; `test` passa no motor (443 testes, cobertura 92%), exceto 2 testes de reenquadramento que exigem `libEGL.so.1` (ausente no contêiner; passam no CI); app e Worker não chegaram a rodar por isso. `dev`, `build` e `dist`: não verificados aqui.
+- `make install` — `uv sync` (engine) e `pnpm install` (app e Worker)
 - `make dev` — app Electron em modo dev, subindo o motor Python
-- `make test` — `uv run pytest --cov` e `pnpm test` (Vitest); cobertura mínima 80% em cada parte
-- `make lint` — `ruff check`, `ruff format --check`, `mypy` (engine); `eslint`, `prettier --check`, `tsc --noEmit` (app)
-- `make build` — build do app e empacotamento do motor
+- `make api` — exporta o OpenAPI do motor e gera o cliente do renderer (`lib/api/schema.ts`, fora do git); `test`, `lint` e `build` já o rodam
+- `make test` — `pytest` com cobertura ≥ 80% e sem os testes `slow`; Vitest com cobertura no app e no Worker
+- `make lint` — `ruff check`, `ruff format --check`, `mypy` (engine); `eslint`, `prettier --check`, `tsc --noEmit` (app); `tsc` (Worker)
+- `make build` — motor com PyInstaller (`youchannel_engine.spec`) e build do app
 - `make dist` — instalador Windows; **só no CI** (runner Windows). Esta nuvem é Linux.
+- `.claude/scripts/plan-progress.sh [prefixo]` — linha de progresso do plano
 
 ## Mapa da arquitetura
 ```
 renderer (React) --IPC tipado via preload--> main (Electron) --HTTP 127.0.0.1 + token--> engine (FastAPI)
                                                |                                          |
                                      bandeja, auto-start,                       fila SQLite -> workers:
-                                     cofre de tokens, updater             transcrever, metadados (LLM),
+                                     cofre de tokens, OAuth, updater      transcrever, metadados (LLM),
                                                                           editar (FFmpeg), thumbnail,
                                                                           publicar (adaptador por rede)
 ```
 Detalhes e árvore de pastas: `.claude/rules/project-structure.md`.
 
 ## Regras invioláveis
-- Toda dúvida sobre o projeto é feita pela caixa de perguntas (`AskUserQuestion`), com opções e uma recomendada; veja `.claude/rules/asking-questions.md`.
+- Dúvidas e conflitos vão pela caixa de perguntas (`AskUserQuestion`), todos antes de cada subfase, com opções e uma recomendada; veja `.claude/rules/asking-questions.md`.
 - **O vídeo nunca sai da máquina**, exceto no upload final para a rede escolhida. Ao LLM vai só texto (transcrição e contexto). Nada de storage em nuvem.
 - Publicação real numa rede, com conta real, só com confirmação explícita do usuário. Testes usam adaptadores com mocks; veja `.claude/rules/platform-integrations.md`.
 - Segredos (chave do LLM, client secrets OAuth) só em variáveis de ambiente; nunca leia nem edite `.env*` (o `.env.example` pode).
-- Nunca force push nem push direto na `main`: tudo entra por PR. Quem abre o PR faz o merge na `main` logo após a verificação passar (lint, testes e CI verdes), sem pilha; ver "Entrega na `main`" em `.claude/rules/plan-status.md`. Tag e release só pelo `/implantar`.
+- Tudo entra na `main` por PR; quem abre o PR faz o merge logo após a verificação passar (lint, testes e CI verdes), sem pilha ("Entrega na `main`" em `.claude/rules/plan-status.md`).
+- Nunca: force push, push direto na `main`, tag, release ou operação em produção fora do `/implantar`; segredo em arquivo.
 - Processamento pesado (FFmpeg, Whisper) nunca roda no processo main nem no renderer: sempre na fila do motor.
 - Documentação em português do Brasil; código, nomes de arquivos e identificadores em inglês.
 
 ## Convenções
-- Commits: Conventional Commits (`feat(upload): ...`). Branches: `<tipo>/<ID-da-tarefa>-<slug>`, ex.: `feat/F2-1-T03-drag-drop`.
+- Commits: Conventional Commits (`feat(upload): ... [F2-1-T03]`). Branches: `<tipo>/<ID-da-tarefa>-<slug>`, ex.: `feat/F2-1-T03-drag-drop`.
 - Estilo: `.claude/rules/code-style.md`. Testes: `.claude/rules/testing.md`. API do motor: `.claude/rules/api-conventions.md`.
 
 ## Plano de desenvolvimento
-A especificação funcional (EF) está em `docs/ESPECIFICACAO-FUNCIONAL.md` e norteia todo o desenvolvimento: quando EF e plano divergem, vale a EF, e mudança de requisito passa por `/especificar mudanca`. O plano está em `docs/PLANO-DESENVOLVIMENTO.md`, em fases e subfases que terminam em produção (release pública no GitHub Releases, verificada). A ordem dos fluxos é: `/especificar` (Opus) escreve a EF e define as fases; `/executar-plano` (Haiku) cumpre uma tarefa por vez, com um PR por tarefa que ele mesmo leva à `main`, e só para por dúvida ou limite; `/corrigir` (auditores Opus, correções Sonnet) repete auditoria e correção até uma rodada sem achados; `/validar-e-limpar` (Sonnet) valida e limpa; `/implantar` (Opus) leva a aplicação a produção. O projeto só está concluído em produção e verificado. Tarefa concluída `- [x]` é a que teve o PR mergeado na main; o próprio fluxo marca no PR, antes do merge. `- [~]` fica só para PR aberto com merge pendente (`.claude/rules/plan-status.md`).
+A especificação funcional (EF) está em `docs/ESPECIFICACAO-FUNCIONAL.md` e norteia tudo: quando EF e plano divergem, vale a EF; mudança de requisito passa por `/especificar mudanca`. O plano está em `docs/PLANO-DESENVOLVIMENTO.md`, em fases e subfases que terminam em produção (release pública no GitHub Releases, verificada). Ordem dos fluxos: `/especificar` (Opus) → `/executar-plano` (Haiku, um PR por tarefa levado à `main`) → `/corrigir` (auditores Opus, correções Sonnet, até uma rodada limpa) → `/validar-e-limpar` (Sonnet) → `/documentar` (Sonnet) → `/implantar` (Opus); `/desbloquear` (Opus) resolve tarefas bloqueadas e `/criar-agente` (Opus) cria agentes. Cada fluxo começa ao ser chamado e só para por dúvida, conflito, bloqueio, limite ou pela confirmação de produção; bloqueio aberto (tabela Bloqueios do plano) para o plano na fronteira da subfase até o `/desbloquear` resolvê-lo. O projeto só está concluído em produção e verificado. Tarefa concluída `- [x]` é a que teve o PR mergeado na `main`; `- [~]` fica só para PR aberto com merge pendente (`.claude/rules/plan-status.md`).
 
-Outras skills: `/review`, `/fix-issue <n>`, `/testar-plataforma [rede]`.
+Outras skills: `/revisar [PR]`, `/fix-issue <n>`, `/testar-plataforma [rede]`.
+
+<!-- gerado por CLAUDE-SETUP em 2026-12-21 (adoção de setup de outra origem) -->

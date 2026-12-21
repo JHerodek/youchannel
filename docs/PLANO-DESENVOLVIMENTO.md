@@ -1,7 +1,7 @@
 # Plano de desenvolvimento — YouChannel
 
 ## 1. Estado do plano
-**Aprovado com a EF v1.0 em 2026-12-15; atualizado com a EF v1.1 (identidade visual) e a EF v1.2 (agenda Google e análise de comentários) em 2026-12-15; EF v1.3 (registro das verificações de API, sem mudança de requisito) e EF v1.4 (RN-15 com renovação do TikTok no callback) em 2026-12-16; EF v1.5 (Instagram na coleta de comentários) em 2026-12-17.** Fonte dos requisitos: `docs/ESPECIFICACAO-FUNCIONAL.md` (quando EF e plano divergem, vale a EF). Próximas executáveis: F2-3-T02 (P0, OAuth do Google; depende de F2-3-T01 entregue); F2-2-T05 é liberada pela entrega de F2-3-T01; F2-2-T03 está BLOQUEADA (ver a linha dela).
+**Aprovado com a EF v1.0 em 2026-12-15; atualizado com a EF v1.1 (identidade visual) e a EF v1.2 (agenda Google e análise de comentários) em 2026-12-15; EF v1.3 (registro das verificações de API, sem mudança de requisito) e EF v1.4 (RN-15 com renovação do TikTok no callback) em 2026-12-16; EF v1.5 (Instagram na coleta de comentários) em 2026-12-17.** Fonte dos requisitos: `docs/ESPECIFICACAO-FUNCIONAL.md` (quando EF e plano divergem, vale a EF). Em 2026-12-21: todas as tarefas das fases 0 a 6 concluídas (`- [x]`), nenhum bloqueio aberto; fase de documentação (FD) incluída pela adequação do setup do Claude Code. Próxima executável: `FC-T00` (`/corrigir`).
 
 ## 2. Objetivo e escopo
 **Objetivo:** lançar o MVP de um app desktop (Windows) que recebe vídeos brutos, processa tudo localmente com IA e agenda a publicação multiplataforma, até uma release pública verificada no GitHub Releases.
@@ -19,7 +19,7 @@
 Plataforma para gestão, automação e agendamento multiplataforma de vídeos curtos (Shorts, Reels, TikTok) e longos. O usuário só envia o vídeo bruto (ou arrasta a pasta) e o sistema processa, gera metadados com IA e agenda. Inclui fila em lote; transcrição; metadados por plataforma; legendas estilo retenção, corte de silêncio e reenquadramento 9:16 com rastreamento; thumbnails; integração por APIs oficiais; calendário com dias/horários de pico; cross-posting com intervalos; visão em calendário e lista; área de revisão (automático ou aprovar antes); logs e métricas básicas; limpeza automática de arquivos após a confirmação de postagem. Decisão posterior do usuário: **app Electron com os vídeos mantidos localmente.** Pedido posterior (EF v1.2): agendador de compromissos integrado ao Google Agenda e aba de análise de críticas e sugestões dos comentários dos vídeos (temas sugeridos, o que pode melhorar etc.).
 
 ## 3. Estado atual
-Não se aplica: repositório novo e vazio (`JHerodek/youchannel`, branch `main` sem commits).
+Em 2026-12-21: fases 0 a 6 concluídas na `main` (último merge: PR #98); release `v0.1.0` só como rascunho (F1-3-T04, ver `docs/IMPLANTACAO.md`); nenhuma release pública. Faltam as fases de correção, validação e limpeza, documentação e produção. Na especificação (2026-12-15), o repositório estava vazio.
 
 ## 4. Premissas e restrições
 - **Prazo:** sem prazo fixo. **Equipe:** 1 desenvolvedor, com o Claude Code rodando na nuvem (Linux).
@@ -93,8 +93,9 @@ Definido com a EF v1.0. Estimativas: o usuário não deu prazo, ficam `[PREENCHE
 | 5 | Redes extras + métricas | Facebook, LinkedIn, pesquisa do Kwai, métricas e sugestão de picos | RF-23 a RF-26, RF-28 | Adaptadores extras e painel de métricas | CI Windows | Testes de aceite da fase passando | `/executar-plano` | [PREENCHER] |
 | 6 | Agenda Google + análise de comentários | Compromissos com Google Agenda bidirecional; coleta e análise de comentários do YouTube | RF-30 a RF-34; RN-18 a RN-20 | Calendário com compromissos sincronizado e aba Comentários | CI Windows | Testes de aceite da fase passando (Google Agenda, YouTube e LLM por respostas gravadas) | `/executar-plano` | [PREENCHER] |
 | 7 (FC) | Correção | Ciclo de auditoria até rodada limpa | todos | `docs/PLANO-CORRECAO.md` convergido | CI Windows | Rodada limpa registrada | `corrigir` | [PREENCHER] |
-| 8 (FV) | Validação e limpeza | Remover o que não é usado, organizar | todos | PR de limpeza | CI Windows | Testes, lint e build como na linha de base | `sonnet` | [PREENCHER] |
-| 9 (FP) | Implementação em produção | Release pública verificada | RP-* | Release `v1.0.0` pública | Máquinas dos usuários | Smoke do instalador publicado OK, registrado em `docs/IMPLANTACAO.md` | `implantar` | [PREENCHER] |
+| 8 (FV) | Validação e limpeza | Validar contra a EF, remover o que não é usado, organizar | todos | PR de limpeza | CI Windows | Testes, lint, build, critérios P0/P1 da EF, licenças e controles de segurança e privacidade como na linha de base | `validar-e-limpar` | [PREENCHER] |
+| 9 (FD) | Documentação | README, documentação técnica, manual do usuário e avisos de licença conferidos contra o código | todos | `README.md`, `docs/manual/`, `THIRD-PARTY-NOTICES.md` | CI Linux | Todo comando citado roda, todo link resolve, nada descreve o que não existe | `documentar` | [PREENCHER] |
+| 10 (FP) | Implementação em produção | Release pública verificada | RP-* | Release `v1.0.0` pública | Máquinas dos usuários | Smoke do instalador publicado OK, registrado em `docs/IMPLANTACAO.md` | `implantar` | [PREENCHER] |
 
 ### Subfases
 | Subfase | Objetivo | Requisitos | Entregável | Onde roda | Aceite | Depende de |
@@ -122,7 +123,8 @@ flowchart LR
   F5 --> F6[Fase 6: Agenda Google + comentários]
   F6 --> FC[Correção]
   FC --> FV[Validação e limpeza]
-  FV --> FP[Produção: GitHub Release pública]
+  FV --> FD[Documentação]
+  FD --> FP[Produção: GitHub Release pública]
 ```
 
 ## 7. Fase 0: Especificação (`executor: especificar`)
@@ -241,20 +243,30 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 ## 9. Fase de correção (`executor: corrigir`)
 - [ ] FC-T00 — Ciclo de correção convergido. Depende de: todas as tarefas das fases de desenvolvimento (até F6-2-T05). Aceite: `docs/PLANO-CORRECAO.md` registra uma rodada limpa. As tarefas `FC<n>-Txx` ficam em `docs/PLANO-CORRECAO.md`.
 
-## 10. Fase de validação e limpeza (`executor: sonnet`)
-- [ ] FV-T01 — Validação inicial (linha de base: `make test`, `make lint`, `make build`). Depende de: FC-T00 e todas as tarefas anteriores. Aceite: resultado registrado no PR.
+## 10. Fase de validação e limpeza (`executor: validar-e-limpar`)
+- [ ] FV-T01 — Validação inicial (linha de base: `make test`, `make lint`, `make build`; critérios de aceite P0 e P1 da EF; dependências vulneráveis e segredos; licenças das dependências; controles de segurança e privacidade da EF; RNF-04). Depende de: FC-T00 e todas as tarefas anteriores. Aceite: resultado registrado no PR; critério da EF que falha volta para `/corrigir`.
 - [ ] FV-T02 — Código morto (arquivos, funções, exports, dependências, canais IPC, rotas). Depende de: FV-T01. Aceite: validação igual à linha de base.
 - [ ] FV-T03 — Documentos obsoletos ou duplicados. Depende de: FV-T01. Aceite: nenhum doc contradiz código ou EF.
 - [ ] FV-T04 — Dados de banco sem uso (migração Alembic reversível no PR). Depende de: FV-T01. Aceite: `alembic upgrade` e `downgrade` passam num SQLite de teste.
 - [ ] FV-T05 — Organização de pastas e nomes. Depende de: FV-T01. Aceite: estrutura conforme `.claude/rules/project-structure.md`.
 - [ ] FV-T06 — Validação final. Depende de: FV-T02 a FV-T05. Aceite: testes, lint e build passam como na linha de base.
 
-## 11. Fase de implementação em produção (`executor: implantar`)
-- [ ] FP-T01 — Prontidão: secrets do workflow, `latest.yml`, backup do SQLite antes de migrar, health check, smoke test do instalador, logs. Depende de: todas as FV. Aceite: checklist do passo 2 do `/implantar` verde.
+## 11. Fases de documentação e de implementação em produção
+
+### 11.1 Fase de documentação (`executor: documentar`)
+Documentos escolhidos em 2026-12-21 (ver "Decisões tomadas"), em português do Brasil. Requisitos: todos (a documentação descreve o que a EF e o código já fazem).
+- [ ] FD-T01 — README: atualizar `README.md` (o que é, requisitos, instalar, aviso do SmartScreen do RP-10, variáveis pelos nomes de `.env.example`, rodar, testar, estrutura, licença). Depende de: todas as FV. Arquivos: `README.md`. Aceite: todo comando citado executado (ou marcado "não verificado" com o motivo); todo link interno resolve.
+- [ ] FD-T02 — Documentação técnica: `docs/manual/ARQUITETURA.md` (Mermaid a partir do código), `MODELO-DE-DADOS.md` (modelos e migrações), `API.md` (do OpenAPI do motor) e `adr/NNNN-*.md` (das "Decisões tomadas"). Depende de: todas as FV. Arquivos: `docs/manual/`. Aceite: todo endpoint, modelo e migração citado existe no código; Mermaid válido.
+- [ ] FD-T03 — Manual do usuário: `docs/manual/MANUAL-DO-USUARIO.md` com os fluxos `FL-nn` da EF, as telas, conectar contas e as mensagens de erro. Depende de: todas as FV. Arquivos: `docs/manual/MANUAL-DO-USUARIO.md`. Aceite: toda tela e mensagem citada existe no app.
+- [ ] FD-T04 — Avisos de licença: `THIRD-PARTY-NOTICES.md` com as dependências de produção do app, do motor e do FFmpeg empacotado. Depende de: todas as FV. Arquivos: `THIRD-PARTY-NOTICES.md`. Aceite: lista gerada pelas ferramentas da stack, sem dependência de produção faltando.
+- [ ] FD-T05 — Conferência final da documentação contra o código. Depende de: FD-T01 a FD-T04. Aceite: nada descreve o que não existe; divergência com a EF ou o código vira pergunta ou achado para `/corrigir`.
+
+### 11.2 Fase de implementação em produção (`executor: implantar`)
+- [ ] FP-T01 — Prontidão: secrets do workflow, `latest.yml`, backup do SQLite antes de migrar, health check, smoke test do instalador, logs. Depende de: todas as FD. Aceite: checklist do passo 2 do `/implantar` verde.
 - [ ] FP-T02 — Integração na `main` dos PRs que ficaram com merge pendente (`- [~]`), na ordem do plano. Depende de: FP-T01. Aceite: todas as tarefas anteriores `- [x]`.
 - [ ] FP-T03 — Fechar a versão (versão + CHANGELOG). Depende de: FP-T02. Aceite: CI Windows verde na `main`.
 - [ ] FP-T04 — Confirmação do usuário e publicação (tag → `release.yml`). Depende de: FP-T03. Aceite: release `vX.Y.Z` pública com `.exe` e `latest.yml`.
-- [ ] FP-T05 — Verificação em produção. Depende de: FP-T04. Aceite: smoke do instalador publicado e health check OK, registrados em `docs/IMPLANTACAO.md`.
+- [ ] FP-T05 — Verificação em produção, janela de observação e retrospectiva. Depende de: FP-T04. Aceite: smoke do instalador publicado e health check OK, observação concluída e retrospectiva registradas em `docs/IMPLANTACAO.md`.
 
 ## 12. Decisões tomadas
 | Data | ID da tarefa | Pergunta | Escolha |
@@ -409,6 +421,20 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 | 2026-12-17 | F2-2-T03 | Qual hardware de referência para RNF-04? | `windows-latest` do GitHub (Recomendado, escolha do usuário); a EF não define hardware mínimo com números |
 | 2026-12-17 | F2-2-T03 | A medição falhou: `av` 19.x removeu `metadata_errors`, usado pelo faster-whisper 1.2.1. Como corrigir? | Limitar `av>=11,<19` no engine e atualizar o lock; o teste no Linux passou com PyAV 18.1.1 (Recomendado, escolha do usuário) |
 | 2026-12-17 | F2-2-T03 | A meta RNF-04 não foi atingida com o padrão (1,538×). Adotar `int8` na produção, mudar a meta ou medir a qualidade antes? | Adotar `int8` (Recomendado, escolha do usuário): 0,899× com o mesmo modelo; WER não medido, fica como pendência |
+| 2026-12-21 | SETUP | Adequação do setup do Claude Code ao CLAUDE-SETUP: o diagnóstico e o mapa de adaptação estão corretos? | Tudo certo (Recomendado, escolha do usuário): corrigir `CLAUDE.md`, rules, hook, settings e plano; criar `/desbloquear`, `/documentar`, `/criar-agente`, o agente `test-writer` e `.claude/scripts/plan-progress.sh` |
+| 2026-12-21 | SETUP | Como os fluxos entregam no git: merge por tarefa (atual) ou PRs empilhados com merge só no `/implantar`? | Manter merge por tarefa (Recomendado, escolha do usuário): sem `pr-stack.md`; o `gh` 2.89 também não tem o `gh stack` |
+| 2026-12-21 | SETUP | A skill `/review` usa nome reservado (alias do `/code-review`). O que fazer? | Renomear para `/revisar` (Recomendado, escolha do usuário), mantendo os agentes de revisão próprios |
+| 2026-12-21 | SETUP | Quais documentos a fase FD gera? | README, documentação técnica e manual do usuário (escolha do usuário); `THIRD-PARTY-NOTICES.md` sempre, por ser app distribuído ao público; sem política de privacidade |
+| 2026-12-21 | SETUP | Criar agentes de execução por área? | Nenhum agora (Recomendado, escolha do usuário): não há tarefa de desenvolvimento pendente; `/criar-agente` cria quando houver ciclo novo |
+| 2026-12-21 | SETUP | Rollout da v1.0.0? | Tudo de uma vez na v1.0.0 (Recomendado, escolha do usuário); gradual pelo `stagingPercentage` a partir da v1.0.1 |
+| 2026-12-21 | SETUP | Se a verificação em produção falhar? | Despublicar (release volta a rascunho) e avisar (Recomendado, escolha do usuário) |
+
+### Bloqueios
+Regida por `.claude/rules/plan-status.md` (seção "Bloqueios"). Uma linha por tarefa bloqueada; sai só quando a tarefa volta a `- [ ]` ou é concluída, com a resolução em "Decisões tomadas".
+
+| ID | Tipo | Causa | O que desbloqueia | Dono | Desde | Tentativas | Acompanhar em |
+|---|---|---|---|---|---|---|---|
+| — | — | Nenhum bloqueio aberto em 2026-12-21 | — | — | — | — | — |
 
 ## 13. Estratégia de testes
 - **Unidade:** pytest (engine) e Vitest (app), cobertura mínima 80% em cada parte, exigida no `make test` e no CI.
@@ -438,16 +464,18 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 | Instalador sem assinatura mostra aviso do SmartScreen | Médio | Alta | Documentar; certificado opcional `[PREENCHER]` |
 | Desenvolvimento só na nuvem Linux; build Windows só no CI | Médio | Alta | CI Windows desde a Fase 1; e2e em Linux com xvfb |
 | `gh` sem autenticação na sessão impede PRs | Alto | Alta | Autenticar antes do `/executar-plano` |
-| Pilha de PRs: mudança num PR de baixo exige rebase dos de cima | Médio | Média | PRs pequenos; integração de baixo para cima no `/implantar` |
 | Remover algo ainda usado na limpeza | Médio | Baixa | Checagem de usos dinâmicos; commit por categoria; revert se quebrar |
 | Ciclo de correção não convergir (custo, falsos positivos, correção que gera bug) | Médio | Média | Confirmação de cada achado, teste de regressão, limite de 5 rodadas e paradas de segurança |
 | Migração quebrar o SQLite do usuário | Alto | Baixa | Backup automático antes de migrar; `downgrade` obrigatório; teste de upgrade/downgrade |
 | EF incompleta ou mudança de requisito no meio | Médio | Média | Fase 0 e `/especificar mudanca` com controle de mudanças |
-| Tarefas entregues e sem merge até o fim | Médio | Alta | Build Windows a cada fase; integração de baixo para cima no `/implantar` |
+| Tarefa entregue fica com merge pendente (`- [~]`) | Médio | Baixa | Merge por tarefa logo após o CI verde; `- [~]` só como exceção, integrado pelo `/implantar` (FP-T02) |
+| Bloqueio esquecido trava o plano em silêncio | Médio | Baixa | Tabela Bloqueios, trava na fronteira da subfase e `/desbloquear` |
+| Licença de dependência incompatível com app distribuído ao público | Alto | Baixa | Checagem de licenças na FV-T01; `THIRD-PARTY-NOTICES.md` na FD-T04 |
+| Documentação descreve o que não existe | Médio | Média | Todo comando citado é executado e a FD-T05 confere tudo contra o código |
 
 ## 15. Definição de pronto
-- **Tarefa concluída (`- [x]`):** critério de aceite, `make lint` e `make test` passam; PR com base `main` e merge feito pelo próprio fluxo. `- [~]` só para merge pendente.
-- **Tarefa concluída (`- [x]`):** PR mergeado na `main` (registrado pela sincronização).
+- **Tarefa entregue (`- [~]`):** critério de aceite, `make lint` e `make test` passam e o PR com base `main` está aberto, mas o merge ficou pendente (CI vermelho, conflito); é a exceção.
+- **Tarefa concluída (`- [x]`):** PR mergeado na `main`, pelo próprio fluxo logo após o CI verde, ou registrado pela sincronização quando mergeado por fora.
 - **Projeto concluído:** todas as tarefas `- [x]` e release pública no GitHub Releases com a verificação em produção passando e registrada em `docs/IMPLANTACAO.md`.
 
 ## 16. Cronograma
@@ -457,10 +485,12 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 Sem prazo fixo definido pelo usuário.
 
 ## 17. Próximos passos
-1. Revisar e fazer merge do PR da Fase 0 (EF v1.0 e plano).
-2. Autenticar o `gh` no ambiente, se ainda não estiver (necessário para abrir os PRs e fazer o merge na `main`).
-3. `/executar-plano` — Fase 1 (F1-1-T01 em diante).
-4. Para as tarefas de verificação de documentação (F2-3-T01, F3-1-T01, F5-T01, F5-T02), liberar na rede do ambiente: developers.google.com, developers.facebook.com, developers.tiktok.com, learn.microsoft.com.
+Atualizado em 2026-12-21; as fases 0 a 6 estão concluídas.
+1. `/corrigir` — ciclo de correção até uma rodada limpa (`FC-T00`).
+2. `/validar-e-limpar` — FV-T01 a FV-T06.
+3. `/documentar` — FD-T01 a FD-T05.
+4. `/implantar` — FP-T01 a FP-T05 (release `v1.0.0` pública, tudo de uma vez).
+5. Em qualquer ponto, bloqueio aberto vai para `/desbloquear`; a linha de progresso sai de `.claude/scripts/plan-progress.sh`.
 
 ## Sugestões fora do escopo
 - F3-2-T02: o TikTok exige que `privacy_level` esteja entre as opções devolvidas por "Query Creator Info" (doc lida). O adaptador não consulta essa lista; antes de usar com conta real, implementar a consulta ou confirmar que as opções fixas bastam.
