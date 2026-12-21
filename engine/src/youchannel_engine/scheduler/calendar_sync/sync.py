@@ -84,11 +84,15 @@ def sincronizar(
             resultado.agenda_ausente = True
             return resultado
         raise
-    for evento in mudancas:
-        _aplicar_remoto(session, remoto, evento, agora, resultado, escopo)
-    _enviar_locais(session, remoto, agora, resultado, escopo)
-    _gravar_token(session, novo_token)
+    # Sem transação aberta durante a rede: a leitura acima não segura lock do SQLite (FC1-T19).
     session.commit()
+    marcar: set[int] = set()
+    for evento in mudancas:
+        _aplicar_remoto(session, evento, agora, resultado, escopo, marcar)
+    _gravar_token(session, novo_token)
+    # A escrita local do que veio do Google é uma transação só, sem nenhuma chamada de rede.
+    session.commit()
+    _enviar_locais(session, remoto, agora, resultado, escopo, marcar)
     return resultado
 
 
@@ -114,16 +118,16 @@ def _gravar_token(session: Session, token: str) -> None:
 
 def _aplicar_remoto(
     session: Session,
-    remoto: ClienteRemoto,
     evento: dict[str, Any],
     agora: datetime,
     resultado: Resultado,
     escopo: frozenset[str],
+    marcar: set[int],
 ) -> None:
     chave = _chave_do_app(evento)
     if chave is None:
         if "compromisso" in escopo and evento.get("status") != "cancelled":
-            _criar_compromisso_do_remoto(session, remoto, evento, agora, resultado)
+            _criar_compromisso_do_remoto(session, evento, agora, resultado, marcar)
         return
     tipo, ident = chave
     if tipo not in escopo:
@@ -147,10 +151,10 @@ def _chave_do_app(evento: dict[str, Any]) -> tuple[str, int] | None:
 
 def _criar_compromisso_do_remoto(
     session: Session,
-    remoto: ClienteRemoto,
     evento: dict[str, Any],
     agora: datetime,
     resultado: Resultado,
+    marcar: set[int],
 ) -> None:
     inicio, fim, dia_inteiro = _intervalo(evento)
     instante = _instante(evento.get("updated")) or agora
@@ -168,16 +172,17 @@ def _criar_compromisso_do_remoto(
     )
     session.add(compromisso)
     session.flush()
-    # Marca o evento com o ID do app, para o próximo ciclo reconhecê-lo.
-    marcado = remoto.atualizar(str(evento["id"]), _corpo_compromisso(compromisso))
+    # O vínculo nasce pendente (`synced_at` nulo): o envio do mesmo ciclo marca o evento com
+    # o ID do app, fora da transação, e uma falha ali deixa o vínculo para o ciclo seguinte.
     session.add(
         CalendarLink(
             appointment_id=compromisso.id,
             google_event_id=str(evento["id"]),
-            remote_etag=marcado.get("etag") or evento.get("etag"),
-            synced_at=agora,
+            remote_etag=evento.get("etag"),
+            synced_at=None,
         )
     )
+    marcar.add(compromisso.id)
     resultado.recebidos += 1
 
 
@@ -274,68 +279,113 @@ def _remoto_da_publicacao(
 # --- Envio ao Google -----------------------------------------------------------------------
 
 
-def _enviar_locais(
-    session: Session,
-    remoto: ClienteRemoto,
-    agora: datetime,
-    resultado: Resultado,
-    escopo: frozenset[str],
-) -> None:
+@dataclass
+class _Envio:
+    """Uma chamada ao Google planejada a partir do estado local."""
+
+    acao: str  # "inserir", "atualizar" ou "apagar"
+    compromisso_id: int | None
+    publicacao_id: int | None
+    link_id: int | None
+    evento_id: str | None
+    corpo: dict[str, Any]
+    conta: bool
+
+
+def _planejar_envios(session: Session, escopo: frozenset[str], marcar: set[int]) -> list[_Envio]:
+    envios: list[_Envio] = []
     for compromisso in (
         session.scalars(select(Appointment)).all() if "compromisso" in escopo else []
     ):
         link = _link_do_compromisso(session, compromisso.id)
         if compromisso.state == ESTADO_CANCELADO_COMPROMISSO:
             if link is not None:
-                _apagar(remoto, link.google_event_id)
-                session.delete(link)
-                resultado.enviados += 1
+                envios.append(
+                    _Envio("apagar", compromisso.id, None, link.id, link.google_event_id, {}, True)
+                )
             continue
         corpo = _corpo_compromisso(compromisso)
+        conta = compromisso.id not in marcar
         if link is None:
-            evento = remoto.inserir(corpo)
-            session.add(
-                CalendarLink(
-                    appointment_id=compromisso.id,
-                    google_event_id=str(evento["id"]),
-                    remote_etag=evento.get("etag"),
-                    synced_at=agora,
+            envios.append(_Envio("inserir", compromisso.id, None, None, None, corpo, conta))
+        elif link.synced_at is None or _utc(compromisso.updated_at) > _utc(link.synced_at):
+            envios.append(
+                _Envio(
+                    "atualizar", compromisso.id, None, link.id, link.google_event_id, corpo, conta
                 )
             )
-            resultado.enviados += 1
-        elif link.synced_at is None or _utc(compromisso.updated_at) > _utc(link.synced_at):
-            evento = remoto.atualizar(link.google_event_id, corpo)
-            link.remote_etag = evento.get("etag")
-            link.synced_at = agora
-            resultado.enviados += 1
 
     for publicacao in session.scalars(select(Publication)).all() if "publicacao" in escopo else []:
         link = _link_da_publicacao(session, publicacao.id)
         if publicacao.state == ESTADO_CANCELADO_PUBLICACAO:
             if link is not None:
-                _apagar(remoto, link.google_event_id)
-                session.delete(link)
-                resultado.enviados += 1
+                envios.append(
+                    _Envio("apagar", None, publicacao.id, link.id, link.google_event_id, {}, True)
+                )
             continue
         if publicacao.scheduled_for is None:
             continue
         corpo = _corpo_publicacao(session, publicacao)
         if link is None:
-            evento = remoto.inserir(corpo)
-            session.add(
-                CalendarLink(
-                    publication_id=publicacao.id,
-                    google_event_id=str(evento["id"]),
-                    remote_etag=evento.get("etag"),
-                    synced_at=agora,
-                )
-            )
-            resultado.enviados += 1
+            envios.append(_Envio("inserir", None, publicacao.id, None, None, corpo, True))
         elif link.synced_at is None or _utc(publicacao.updated_at) > _utc(link.synced_at):
-            evento = remoto.atualizar(link.google_event_id, corpo)
-            link.remote_etag = evento.get("etag")
-            link.synced_at = agora
+            envios.append(
+                _Envio("atualizar", None, publicacao.id, link.id, link.google_event_id, corpo, True)
+            )
+    return envios
+
+
+def _enviar_locais(
+    session: Session,
+    remoto: ClienteRemoto,
+    agora: datetime,
+    resultado: Resultado,
+    escopo: frozenset[str],
+    marcar: set[int],
+) -> None:
+    """Planeja com leitura, chama o Google sem transação aberta e grava cada retorno atômico.
+
+    Gravar o retorno logo após cada chamada evita perder o vínculo (e duplicar o evento no
+    ciclo seguinte) se uma chamada posterior falhar.
+    """
+    envios = _planejar_envios(session, escopo, marcar)
+    session.commit()  # encerra a transação de leitura antes da rede
+    for envio in envios:
+        evento: dict[str, Any] = {}
+        if envio.acao == "apagar":
+            assert envio.evento_id is not None
+            _apagar(remoto, envio.evento_id)
+        elif envio.acao == "inserir":
+            evento = remoto.inserir(envio.corpo)
+        else:
+            assert envio.evento_id is not None
+            evento = remoto.atualizar(envio.evento_id, envio.corpo)
+        _gravar_envio(session, envio, evento, agora)
+        session.commit()
+        if envio.conta:
             resultado.enviados += 1
+
+
+def _gravar_envio(session: Session, envio: _Envio, evento: dict[str, Any], agora: datetime) -> None:
+    if envio.acao == "inserir":
+        session.add(
+            CalendarLink(
+                appointment_id=envio.compromisso_id,
+                publication_id=envio.publicacao_id,
+                google_event_id=str(evento["id"]),
+                remote_etag=evento.get("etag"),
+                synced_at=agora,
+            )
+        )
+        return
+    link = session.get(CalendarLink, envio.link_id)
+    if link is None:
+        return
+    if envio.acao == "apagar":
+        session.delete(link)
+    else:
+        link.remote_etag = evento.get("etag")
+        link.synced_at = agora
 
 
 def _apagar(remoto: ClienteRemoto, evento_id: str) -> None:
