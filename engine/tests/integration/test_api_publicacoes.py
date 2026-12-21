@@ -442,3 +442,27 @@ def test_fc1_t26_reagendar_com_job_em_execucao_devolve_409(app: FastAPI, estado:
         assert pub is not None and pub.state == estado
         assert pub.scheduled_for is not None
         assert pub.scheduled_for.replace(tzinfo=UTC) == AMANHA
+
+
+def test_fc2_t04_cancelar_a_ultima_pendente_limpa_e_conclui_o_item(
+    app: FastAPI, tmp_path: Path
+) -> None:
+    """RF-21, RN-05: cancelar a última publicação pendente dispara a limpeza do item."""
+    youtube_id, tiktok_id = _semeia(app, [("youtube", "publicado"), ("tiktok", "agendado")])
+    derivado = tmp_path / "corte.mp4"
+    derivado.write_bytes(b"corte")
+    with Session(app.state.engine) as session:
+        publicacao = session.get(Publication, youtube_id)
+        assert publicacao is not None
+        item_id = publicacao.item_id
+        session.add(Derivative(item_id=item_id, kind="corte", path=str(derivado)))
+        session.commit()
+
+    resposta = TestClient(app).post(f"/api/v1/publications/{tiktok_id}/cancelar", headers=AUTH)
+
+    assert resposta.status_code == 200
+    assert not derivado.exists()
+    with Session(app.state.engine) as session:
+        item = session.get(Item, item_id)
+        assert item is not None
+        assert item.state == "concluido"
