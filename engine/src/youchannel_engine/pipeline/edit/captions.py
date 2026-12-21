@@ -3,12 +3,14 @@
 A transcrição (palavras com tempo) vira blocos de até MAX_PALAVRAS numa linha, separados
 também por pausas longas. Cada bloco vai para um arquivo ASS com `\\k` (destaque por palavra),
 e o FFmpeg queima com o filtro `ass` (libass). O arquivo ASS fica ao lado do destino e o FFmpeg
-roda com esse diretório como cwd, para não escapar caminhos do Windows no filtro.
+roda com esse diretório como cwd, para não escapar caminhos do Windows no filtro. O nome do ASS
+deriva do destino (um por item, sem colisão entre workers) e o arquivo é apagado no fim.
 Sem chamada de rede; lista de argumentos e timeout (code-style.md).
 """
 
 from __future__ import annotations
 
+import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,7 +20,6 @@ from youchannel_engine.pipeline.edit.silence import SilenceError
 
 MAX_PALAVRAS = 6
 PAUSA_QUEBRA_S = 0.8
-ARQUIVO_ASS = "legendas.ass"
 CAPTIONS_TIMEOUT_S = 3600.0
 FONTE = "Arial"
 TAMANHO_FONTE = 72
@@ -125,11 +126,12 @@ def queima_legendas(
     """Grava `destino` com as legendas queimadas; o áudio é copiado sem reencode."""
     pasta = destino.parent
     pasta.mkdir(parents=True, exist_ok=True)
-    ass = pasta / ARQUIVO_ASS
+    # Nome por destino (um por item) e só com caracteres seguros para o filtro `ass`.
+    ass = pasta / f"{re.sub(r'[^A-Za-z0-9_-]', '_', destino.stem)}.ass"
     ass.write_text(gera_ass(blocos), encoding="utf-8")
     comando = [
         ffmpeg, "-y", "-v", "error", "-i", str(video.resolve()),
-        "-vf", f"ass={ARQUIVO_ASS}",
+        "-vf", f"ass={ass.name}",
         "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast",
         "-crf", "23", "-c:a", "copy", "-movflags", "+faststart", destino.name,
     ]  # fmt: skip
@@ -144,3 +146,5 @@ def queima_legendas(
         )
     except subprocess.CalledProcessError as erro:
         raise SilenceError(f"ffmpeg falhou ao queimar legendas: {erro.stderr[-300:]}") from erro
+    finally:
+        ass.unlink(missing_ok=True)
