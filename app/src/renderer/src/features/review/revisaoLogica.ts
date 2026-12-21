@@ -15,17 +15,38 @@ export function contador(usado: number, maximo: number | null): Contador {
   return { usado, maximo, excedido: maximo !== null && usado > maximo }
 }
 
-/** Contadores de um texto de metadados (título, descrição e tags totais) contra RN-04. */
+/** Tamanho como o motor mede: caracteres, ou unidades UTF-16 quando a rede mede assim (TikTok). */
+function tamanho(texto: string, utf16: boolean): number {
+  return utf16 ? texto.length : [...texto].length
+}
+
+/**
+ * Contadores de um texto de metadados contra RN-04. A descrição vale com as hashtags, que o motor
+ * envia juntas (descrição, um espaço e as hashtags separadas por espaço).
+ */
 export function contadoresDaRede(
-  metadados: Pick<MetadadosDaRede, 'title' | 'description' | 'tags'>,
+  metadados: Pick<MetadadosDaRede, 'title' | 'description' | 'hashtags' | 'tags'>,
   limites: LimitesDaRede | null,
-): { titulo: Contador; descricao: Contador; tags: Contador } {
+): { titulo: Contador; descricao: Contador; hashtags: Contador; tags: Contador } {
   const totalDeTags = metadados.tags.reduce((soma, tag) => soma + tag.length, 0)
+  const utf16 = limites?.descriptionUtf16 ?? false
+  const textoDasHashtags = metadados.hashtags.join(' ')
+  const usadoNaDescricao =
+    tamanho(metadados.description, utf16) +
+    (metadados.hashtags.length > 0 ? tamanho(textoDasHashtags, utf16) + 1 : 0)
   return {
     titulo: contador(metadados.title.length, limites?.titleMax ?? null),
-    descricao: contador(metadados.description.length, limites?.descriptionMax ?? null),
+    descricao: contador(usadoNaDescricao, limites?.descriptionMax ?? null),
+    hashtags: contador(metadados.hashtags.length, limites?.hashtagsMax ?? null),
     tags: contador(totalDeTags, limites?.tagsTotalMax ?? null),
   }
+}
+
+/** Motivo da recusa (HTTP 422) que o main põe na mensagem do erro do IPC; null se não for 422. */
+export function motivoDoMotor(erro: unknown): string | null {
+  if (!(erro instanceof Error)) return null
+  const achado = /HTTP 422: (.+)$/s.exec(erro.message)
+  return achado ? achado[1].trim() : null
 }
 
 /** Texto digitado com itens separados por vírgula; remove vazios e espaços das pontas. */

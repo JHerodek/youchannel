@@ -118,6 +118,7 @@ export const TEXTOS = {
     tempoMiniatura: (segundos: number) => `aos ${segundos.toFixed(1)} s`,
     erroMiniaturas: 'Não foi possível carregar os quadros. Tente abrir o vídeo de novo.',
     erroAcao: 'Não foi possível concluir a ação. Confira os dados e tente de novo.',
+    recusadoPeloMotor: (motivo: string): string => `O motor recusou os dados: ${motivo}`,
     transcricao: 'Transcrição',
     semTranscricao: 'Este vídeo ainda não tem transcrição.',
     idioma: (idioma: string): string => `Idioma: ${idioma}`,
@@ -130,6 +131,8 @@ export const TEXTOS = {
     tagsCampo: 'Tags (separadas por vírgula)',
     contador: (usado: number, maximo: number | null): string =>
       maximo === null ? `${usado} caracteres` : `${usado} de ${maximo} caracteres`,
+    contadorHashtags: (usado: number, maximo: number | null): string =>
+      maximo === null ? `${usado} hashtags` : `${usado} de ${maximo} hashtags`,
     excedido: 'Passa do limite da rede. Encurte antes de salvar.',
     salvar: 'Salvar metadados',
     salvando: 'Salvando…',

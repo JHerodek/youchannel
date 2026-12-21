@@ -26,6 +26,8 @@ const revisaoJson = {
         tags_total_max: 500,
         tag_max: 30,
         forbidden_chars: '<>',
+        hashtags_max: 30,
+        description_utf16: false,
       },
     },
   ],
@@ -40,6 +42,21 @@ function http(resposta: unknown = revisaoJson, status = 200) {
 }
 
 describe('RF-05: cliente do main para as rotas de revisão', () => {
+  it('fc2_t07_422_leva_o_motivo_do_motor_na_mensagem', async () => {
+    const { cliente } = http({ detail: 'hashtags: reduzidas a 30' }, 422)
+    await expect(
+      cliente.editarMetadados(7, 'instagram', {
+        title: 'T',
+        description: 'D',
+        hashtags: [],
+        tags: [],
+      }),
+    ).rejects.toMatchObject({
+      status: 422,
+      message: 'o motor respondeu HTTP 422: hashtags: reduzidas a 30',
+    })
+  })
+
   it('fc2_t05_le_o_proximo_pico_da_rede', async () => {
     const { cliente, fetch } = http({
       rede: 'youtube',
@@ -61,6 +78,8 @@ describe('RF-05: cliente do main para as rotas de revisão', () => {
     expect(fetch.mock.calls[0]?.[0]).toBe('http://127.0.0.1:9/api/v1/videos/7/revisao')
     expect(revisao.item.sourcePath).toBe('C:/v/aula.mp4')
     expect(revisao.metadata[0]?.limits?.titleMax).toBe(100)
+    expect(revisao.metadata[0]?.limits?.hashtagsMax).toBe(30)
+    expect(revisao.metadata[0]?.limits?.descriptionUtf16).toBe(false)
   })
 
   it('rf05_edita_metadados_com_PUT_e_corpo_snake_case_do_motor', async () => {

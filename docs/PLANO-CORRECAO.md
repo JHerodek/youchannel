@@ -157,7 +157,7 @@ Decisões da caixa (2026-12-21):
 | R2-A4 | lógica | publicacoes.py `cancelar` não dispara limpeza | média | corrigido — FC2-T04 |
 | R2-A5 | lógica | ReviewPage sem sugestão de pico (RF-11) | média | corrigido — FC2-T05 |
 | R2-A6 | lógica | etapas.py troca com publicação ativa | média | confirmado — FC2-T06 |
-| R2-A7 | lógica | contador de metadados do renderer ≠ motor (hashtags) | média | confirmado — FC2-T07 |
+| R2-A7 | lógica | contador de metadados do renderer ≠ motor (hashtags) | média | corrigido — FC2-T07 |
 | R2-B3 | execução | reagendar × tique do agendador (publica no horário antigo) | média | corrigido — FC2-T08 |
 | R2-B4 | execução | vídeo sem áudio falha com IndexError | média | corrigido — FC2-T09 |
 | R2-B2 | execução | token por rede, não por conta | alta | decidido (token por conta) — FC2-T10 |
@@ -193,6 +193,7 @@ Decisões da caixa (2026-12-21):
 - R2-A5 (média): a Revisão agora sugere o próximo pico da primeira rede da regra (`metadata[0]`) e o usa como horário inicial do agendamento: novo canal IPC tipado `review:next-peak` (renderer, preload, main com validação da rede) para `GET /peaks/{rede}/proximo`, com texto centralizado e conversão UTC para o fuso do motor; sem pico, o campo continua vazio (RF-11). O endpoint do motor já tinha teste. Regressão: `fc2_t05_sugere_o_proximo_pico_da_primeira_rede_da_regra` (Vitest), `fc2_t05_proximo_pico_valida_a_rede` e `fc2_t05_le_o_proximo_pico_da_rede`. FC2-T05.
 - R2-A6 (média): `PUT /videos/{id}/etapas` agora devolve 409, sem gravar a escolha nem enfileirar a cadeia `so_edicao`, quando o item tem publicação `enfileirada` ou `publicando`; antes a cadeia podia regravar o derivado que o adaptador lia ou publicar um derivado diferente das etapas escolhidas (RF-22, RN-11). Regressão: `test_fc2_t06_etapas_com_publicacao_ativa_responde_409`. FC2-T06.
 - R2-B4 (média): o transcritor Whisper agora lê o cabeçalho do vídeo antes de carregar o modelo e, sem trilha de áudio, levanta a mesma mensagem "vídeo sem fala detectável" do FC1-T20 (antes o `decode_audio` do faster-whisper quebrava com `IndexError`). Regressão: `test_fc2_t09_video_sem_trilha_de_audio_falha_com_mensagem_de_sem_fala`. FC2-T09.
+- R2-A7 (média): o contador da Revisão contava só a descrição, enquanto o motor mede descrição + um espaço + hashtags (e as hashtags em quantidade); o usuário via "ok" e o motor recusava com 422 sem o motivo aparecer. `LimitesOut` passou a expor `hashtags_max` e `description_utf16`; o renderer mede como o motor (caracteres, ou UTF-16 no TikTok), mostra o contador de hashtags e exibe o motivo do 422 (mensagem do motor, texto centralizado). Regressão: `test_fc2_t07_revisao_expoe_limite_de_hashtags_e_medida_utf16` e `fc2_t07_*` (Vitest). FC2-T07.
 
 ## Rodadas
 - R1: em andamento (registro em `docs/FC1-registro-r1`).
