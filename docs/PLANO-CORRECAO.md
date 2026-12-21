@@ -161,7 +161,7 @@ Decisões da caixa (2026-12-21):
 | R2-B3 | execução | reagendar × tique do agendador (publica no horário antigo) | média | corrigido — FC2-T08 |
 | R2-B4 | execução | vídeo sem áudio falha com IndexError | média | corrigido — FC2-T09 |
 | R2-B2 | execução | token por rede, não por conta | alta | decidido (token por conta) — FC2-T10 |
-| R2-A8 | lógica | visibilidade do YouTube | alta | decidido (configurável) — FC2-T11 |
+| R2-A8 | lógica | visibilidade do YouTube | alta | corrigido — FC2-T11 |
 
 ### Tarefas
 
@@ -193,6 +193,7 @@ Decisões da caixa (2026-12-21):
 - R2-A5 (média): a Revisão agora sugere o próximo pico da primeira rede da regra (`metadata[0]`) e o usa como horário inicial do agendamento: novo canal IPC tipado `review:next-peak` (renderer, preload, main com validação da rede) para `GET /peaks/{rede}/proximo`, com texto centralizado e conversão UTC para o fuso do motor; sem pico, o campo continua vazio (RF-11). O endpoint do motor já tinha teste. Regressão: `fc2_t05_sugere_o_proximo_pico_da_primeira_rede_da_regra` (Vitest), `fc2_t05_proximo_pico_valida_a_rede` e `fc2_t05_le_o_proximo_pico_da_rede`. FC2-T05.
 - R2-A6 (média): `PUT /videos/{id}/etapas` agora devolve 409, sem gravar a escolha nem enfileirar a cadeia `so_edicao`, quando o item tem publicação `enfileirada` ou `publicando`; antes a cadeia podia regravar o derivado que o adaptador lia ou publicar um derivado diferente das etapas escolhidas (RF-22, RN-11). Regressão: `test_fc2_t06_etapas_com_publicacao_ativa_responde_409`. FC2-T06.
 - R2-B4 (média): o transcritor Whisper agora lê o cabeçalho do vídeo antes de carregar o modelo e, sem trilha de áudio, levanta a mesma mensagem "vídeo sem fala detectável" do FC1-T20 (antes o `decode_audio` do faster-whisper quebrava com `IndexError`). Regressão: `test_fc2_t09_video_sem_trilha_de_audio_falha_com_mensagem_de_sem_fala`. FC2-T09.
+- R2-A8 (alta): a visibilidade do YouTube estava fixa no despacho (`private`, sem leitura de configuração), então o envio imediato e o agendado não tinham escolha do usuário. Nova configuração `youtube_visibility` (`public`, `unlisted` ou `private`, padrão `private`, o que o código já usava) em `settings_store.py`, `api/v1/settings.py` e na tela Configurações (rádio "Visibilidade no YouTube"); `criar_handler_publicacao` lê o valor a cada envio e o usa nos dois caminhos (`upload` e `schedule`). Ressalva da API: `status.publishAt` exige `privacyStatus` `private` no envio e o YouTube torna o vídeo público no horário; o adaptador mantém essa exigência (doc em `docs/INTEGRACOES.md`). Teste: `test_fc2_t11_visibilidade_configurada_vale_no_agendado_e_no_imediato` (falhava antes) e Vitest da tela.
 
 ## Rodadas
 - R1: em andamento (registro em `docs/FC1-registro-r1`).

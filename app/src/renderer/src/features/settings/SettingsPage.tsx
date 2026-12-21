@@ -233,6 +233,22 @@ export function SettingsPage() {
           ))}
           <p className="text-sm">{textos.modoAjuda}</p>
         </fieldset>
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">{textos.visibilidadeYoutube}</legend>
+          {(['private', 'unlisted', 'public'] as const).map((visibilidade) => (
+            <label key={visibilidade} className="flex items-center gap-2 text-sm">
+              <input
+                type="radio"
+                name="visibilidade-youtube"
+                value={visibilidade}
+                checked={valores.youtube_visibility === visibilidade}
+                onChange={() => mudar('youtube_visibility', visibilidade)}
+              />
+              {textos.visibilidades[visibilidade]}
+            </label>
+          ))}
+          <p className="text-sm">{textos.visibilidadeAjuda}</p>
+        </fieldset>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"

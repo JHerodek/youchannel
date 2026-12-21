@@ -21,6 +21,7 @@ from typing import Any, cast
 from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
+from youchannel_engine import settings_store
 from youchannel_engine.db.models import (
     Derivative,
     Item,
@@ -265,7 +266,8 @@ def criar_handler_publicacao(
 
     `token_de` entrega o access token da rede a cada chamada (vem do main, RN-08).
     `privacidade` é `private` por padrão: a publicação real só vai ao público por escolha do
-    usuário (EF, RN do checklist de aprovações).
+    usuário (EF, RN do checklist de aprovações). No YouTube vale a visibilidade configurada
+    (`youtube_visibility`), lida a cada envio e a mesma no envio imediato e no agendado (R2-A8).
     """
 
     def publicar(ctx: JobContext) -> None:
@@ -305,7 +307,11 @@ def criar_handler_publicacao(
                 titulo=meta.title,
                 descricao=" ".join([meta.description, *meta.hashtags]).strip(),
                 tags=tuple(meta.tags),
-                privacidade=privacidade,
+                privacidade=(
+                    cast(Privacidade, settings_store.valor(engine, "youtube_visibility"))
+                    if rede == "youtube"
+                    else privacidade
+                ),
             )
             agendada = publicacao.scheduled_for
             sessao = publicacao.upload_url

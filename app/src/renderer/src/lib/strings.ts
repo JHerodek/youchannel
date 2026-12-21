@@ -199,6 +199,13 @@ export const TEXTOS = {
       revisao: 'Revisão (eu aprovo cada vídeo)',
       automatico: 'Automático (agenda sem aprovação)',
     },
+    visibilidadeYoutube: 'Visibilidade no YouTube',
+    visibilidades: {
+      private: 'Privado',
+      unlisted: 'Não listado',
+      public: 'Público',
+    },
+    visibilidadeAjuda: 'Vale para o envio imediato e para o agendado.',
     modoAjuda:
       'No automático, o vídeo é agendado na próxima hora cheia, com uma conta do YouTube conectada.',
     iniciarComWindows: 'Iniciar com o Windows',
