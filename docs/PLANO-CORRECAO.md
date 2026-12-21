@@ -291,12 +291,13 @@ Decisões da caixa (2026-12-21):
 - [ ] FC4-T06 — Ação "Agendar nas redes que faltam" no item aprovado (R4-A12, D4-2). Grav.: média.
 - [ ] FC4-T07 — Calendário: compromisso de dia inteiro na data certa e reagendamento de publicação `falhou` (R4-A8, R4-A9). Grav.: média.
 - [ ] FC4-T08 — Limites do Instagram: menções e hashtags contadas na descrição (R4-A10). Grav.: média.
-- [ ] FC4-T09 — FFmpeg/ffprobe com UTF-8 explícito (R4-B5). Grav.: média.
+- [x] FC4-T09 — FFmpeg/ffprobe com UTF-8 explícito (R4-B5). Grav.: média. — concluída (PR #158, merge em 2026-12-21)
 - [ ] FC4-T10 — Cancelar publicação respeita condição de estado (R4-B7). Grav.: baixa.
 - [ ] FC4-T11 — Perguntas e avisos da sincronização do Google Agenda chegam ao usuário (R4-A3). Grav.: alta.
 - [ ] FC4-T12 — Verificar na doc da Meta o estado PUBLISHED do contêiner e corrigir só se confirmado (R4-B6). Grav.: média.
 
 ### Corrigidos (R4)
+- R4-B5 (média): chamadas ao FFmpeg/ffprobe com `text=True` sem codificação decodificavam a saída em cp1252 no Windows e quebravam com acentos no nome do arquivo. Corrigido em FC4-T09: `encoding="utf-8"` e `errors="replace"` em todas as chamadas que leem texto (probe, silêncio, reenquadramento, legendas, capa).
 
 - R4-B2 (alta, FC4-T02): o laço do tique do agendador captura a exceção da iteração, registra `scheduler tick failed` com traceback e segue no próximo intervalo; `CancelledError` continua propagando. Não há campo de erro no `/health` (é estático e o app não tem ponto para isso), então só log. Teste: `test_fc4_t02_tique_continua_apos_excecao`.
 

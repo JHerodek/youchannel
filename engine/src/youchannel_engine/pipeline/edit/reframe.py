@@ -60,6 +60,8 @@ def _saida_de_informacao(video: Path, ffmpeg: str) -> str:
         [ffmpeg, "-hide_banner", "-i", str(video)],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=DETECCAO_TIMEOUT_S,
         check=False,
     )
@@ -227,7 +229,13 @@ def reenquadrar(video: Path, destino: Path, ffmpeg: str = "ffmpeg") -> Reenquadr
     ]  # fmt: skip
     try:
         subprocess.run(
-            comando, check=True, timeout=REFRAME_TIMEOUT_S, capture_output=True, text=True
+            comando,
+            check=True,
+            timeout=REFRAME_TIMEOUT_S,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
         )
     except subprocess.CalledProcessError as erro:
         raise SilenceError(f"ffmpeg falhou ao reenquadrar: {erro.stderr[-300:]}") from erro

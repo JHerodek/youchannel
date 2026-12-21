@@ -61,7 +61,7 @@ def extrai_quadro(video: Path, instante: float, destino: Path, ffmpeg: str = "ff
     try:
         subprocess.run(
             comando, cwd=destino.parent, check=True, timeout=QUADRO_TIMEOUT_S,
-            capture_output=True, text=True,
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
         )  # fmt: skip
     except subprocess.CalledProcessError as erro:
         raise SilenceError(f"ffmpeg falhou ao extrair quadro: {erro.stderr[-300:]}") from erro
@@ -79,7 +79,7 @@ def gera_capa(quadro: Path, titulo: str, destino: Path, ffmpeg: str = "ffmpeg") 
     try:
         subprocess.run(
             comando, cwd=pasta, check=True, timeout=QUADRO_TIMEOUT_S,
-            capture_output=True, text=True,
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
         )  # fmt: skip
     except subprocess.CalledProcessError as erro:
         raise SilenceError(f"ffmpeg falhou ao gerar capa: {erro.stderr[-300:]}") from erro

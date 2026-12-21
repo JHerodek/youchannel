@@ -143,6 +143,8 @@ def queima_legendas(
             timeout=CAPTIONS_TIMEOUT_S,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
         )
     except subprocess.CalledProcessError as erro:
         raise SilenceError(f"ffmpeg falhou ao queimar legendas: {erro.stderr[-300:]}") from erro
