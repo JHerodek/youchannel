@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from youchannel_engine.db.models import Item, Setting, Transcript
 from youchannel_engine.jobs.worker import Handler, JobContext
-from youchannel_engine.pipeline.transcribe.types import Transcriber
+from youchannel_engine.pipeline.transcribe.types import SEM_FALA_MSG, Transcriber
 
 ITEM_TRANSCRITO = "transcrito"
 SETTING_LANGUAGE = "transcription_language"
@@ -42,9 +42,7 @@ def criar_handler_transcrever(engine: Engine, transcriber: Transcriber) -> Handl
         texto = " ".join(s.text for s in resultado.segments if s.text)
         if not texto:
             # Sem áudio ou sem fala: não há o que gerar de metadados; a cadeia não segue.
-            raise ValueError(
-                "vídeo sem fala detectável (sem áudio ou silencioso): nada a transcrever"
-            )
+            raise ValueError(SEM_FALA_MSG)
         with Session(engine) as session:
             # Idempotente: uma retentativa substitui a transcrição anterior.
             session.execute(delete(Transcript).where(Transcript.item_id == ctx.item_id))
