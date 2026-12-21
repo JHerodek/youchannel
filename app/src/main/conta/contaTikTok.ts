@@ -27,6 +27,11 @@ export class ContaTikTok {
     })
   }
 
+  /** Access token válido para o motor publicar (RN-08); renova se preciso. */
+  getAccessToken(): Promise<string> {
+    return this.deps.oauth.getAccessToken()
+  }
+
   async desconectar(id: number): Promise<void> {
     const motor = this.deps.motor()
     const conta = (await motor.listarContas()).find((c) => c.id === id)

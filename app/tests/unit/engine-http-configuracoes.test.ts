@@ -56,4 +56,16 @@ describe('RF-22 e RN-08: cliente do main para Configurações e contas', () => {
     await expect(apagada.cliente.desconectarConta(2)).resolves.toBeUndefined()
     expect(apagada.fetch.mock.calls[0]?.[0]).toBe('http://127.0.0.1:9/api/v1/accounts/2')
   })
+
+  it('fc1_t01_empurra_o_token_da_conta_ao_motor', async () => {
+    const r = http(() => new Response(null, { status: 204 }))
+    await r.cliente.definirTokenDaConta(3, 'tok', '2026-12-21T12:00:50.000Z')
+    const [url, init] = r.fetch.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('http://127.0.0.1:9/api/v1/accounts/3/token')
+    expect(init.method).toBe('PUT')
+    expect(JSON.parse(String(init.body))).toEqual({
+      access_token: 'tok',
+      expira_em: '2026-12-21T12:00:50.000Z',
+    })
+  })
 })

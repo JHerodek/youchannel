@@ -264,8 +264,13 @@ def criar_handler_publicacao(
             ao_criar_sessao=guarda_sessao,
             ao_receber_video=guarda_video,
         )
-        token = token_de(rede)
         agora = datetime.now(UTC)
+        try:
+            token = token_de(rede)
+        except TemporaryJobError:
+            # Sem token (ainda não entregue pelo main ou expirado): volta à fila para tentar depois.
+            _marca(engine, publicacao_id, (PUBLICANDO,), ENFILEIRADA)
+            raise
         try:
             if agendada is not None and _utc(agendada) > agora:
                 resultado = adaptador.schedule(token, pedido, arquivo, agendada, retomada)

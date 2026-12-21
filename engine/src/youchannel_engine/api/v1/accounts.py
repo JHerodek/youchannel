@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -23,6 +23,11 @@ class ContaIn(BaseModel):
     network: Literal["youtube", "instagram", "tiktok"]
     display_name: str = Field(min_length=1, max_length=255)
     external_id: str = Field(min_length=1, max_length=255)
+
+
+class TokenIn(BaseModel):
+    access_token: str = Field(min_length=1)
+    expira_em: datetime
 
 
 class ContaOut(BaseModel):
@@ -75,6 +80,16 @@ def conectar(corpo: ContaIn, session: SessionDep) -> ContaOut:
         conta.state = "conectada"
     session.commit()
     return _saida(conta)
+
+
+@router.put("/{conta_id}/token", status_code=status.HTTP_204_NO_CONTENT)
+def definir_token(conta_id: int, corpo: TokenIn, session: SessionDep, request: Request) -> Response:
+    """O main empurra o access token da conta; fica só na memória do motor (RN-08)."""
+    conta = session.get(Account, conta_id)
+    if conta is None:
+        raise HTTPException(status_code=404, detail="Account not found")
+    request.app.state.segredos.definir_token(conta.network, corpo.access_token, corpo.expira_em)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.delete("/{conta_id}", status_code=status.HTTP_204_NO_CONTENT)
