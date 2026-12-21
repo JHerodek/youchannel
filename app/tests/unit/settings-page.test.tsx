@@ -19,7 +19,7 @@ const valoresIniciais = {
   timezone: 'America/Sao_Paulo',
   review_mode: 'revisao',
   start_with_windows: 'true',
-  youtube_visibility: 'private',
+  youtube_visibility: 'public',
 }
 
 function instalar(overrides: Partial<YouChannelApi> = {}) {
@@ -52,8 +52,8 @@ describe('tela Configurações (RF-22)', () => {
   it('fc2_t11_visibilidade_do_youtube_e_salva_nas_configuracoes', async () => {
     const api = instalar()
     render(<SettingsPage />)
-    const privado = (await screen.findByRole('radio', { name: 'Privado' })) as HTMLInputElement
-    expect(privado.checked).toBe(true)
+    const publico = (await screen.findByRole('radio', { name: 'Público' })) as HTMLInputElement
+    expect(publico.checked).toBe(true)
     fireEvent.click(screen.getByRole('radio', { name: 'Não listado' }))
     fireEvent.click(screen.getByRole('button', { name: 'Salvar configurações' }))
     await waitFor(() =>

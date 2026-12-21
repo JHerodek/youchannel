@@ -41,8 +41,8 @@ DEFAULTS: dict[str, str] = {
     "cleanup_enabled": "1",
     "cleanup_raw_to_trash": "0",
     # Visibilidade do vídeo no YouTube (R2-A8): a mesma no envio imediato e no agendado.
-    # O padrão é o que o despacho já usava: privado.
-    "youtube_visibility": "private",
+    # Padrão público: só com `public` o agendamento nativo do YouTube vale (FC2-T12).
+    "youtube_visibility": "public",
 }
 
 

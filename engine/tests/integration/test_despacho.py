@@ -642,15 +642,15 @@ def test_fc2_t12_public_mantem_o_agendamento_nativo(banco: Engine, tmp_path: Pat
     assert adaptador.chamadas == [("schedule", "t", "public")]
 
 
-def test_fc2_t11_visibilidade_padrao_e_privada_e_so_vale_para_o_youtube(
+def test_fc2_t11_visibilidade_padrao_e_publica_e_so_vale_para_o_youtube(
     banco: Engine, tmp_path: Path
 ) -> None:
     from youchannel_engine import settings_store
 
-    assert settings_store.valor(banco, "youtube_visibility") == "private"
+    assert settings_store.valor(banco, "youtube_visibility") == "public"
     with pytest.raises(ValueError):
         settings_store.valida("youtube_visibility", "publico")
-    settings_store.gravar(banco, {"youtube_visibility": "public"})
+    settings_store.gravar(banco, {"youtube_visibility": "unlisted"})
     pid = _publicacao(banco, tmp_path, rede="tiktok", estado=ENFILEIRADA)
     adaptador = PublisherFalso()
     criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")(_ctx(banco, pid))
