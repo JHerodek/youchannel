@@ -287,7 +287,7 @@ Decisões da caixa (2026-12-21):
 - [x] FC4-T02 — O tique do agendador sobrevive a exceção e o app percebe a falha (R4-B2). Grav.: alta. — concluída (PR #157, merge em 2026-12-21)
 - [x] FC4-T03 — TikTok com `FAILED` no processamento é reenviado ao repetir/reagendar/publicar agora (R4-B3). Grav.: média. — concluída (PR #163, merge em 2026-12-21)
 - [x] FC4-T04 — YouTube reagendado não reaproveita sessão de upload antiga (R4-B4). Grav.: média. — concluída (PR #166, merge em 2026-12-21)
-- [x] FC4-T05 — `requer_acao` e descarte de token ao desconectar conta (R4-A4, D4-1). Grav.: alta. — concluída (PR #PR, merge em 2026-12-21)
+- [x] FC4-T05 — `requer_acao` e descarte de token ao desconectar conta (R4-A4, D4-1). Grav.: alta. — concluída (PR #168, merge em 2026-12-21)
 - [x] FC4-T06 — Ação "Agendar nas redes que faltam" no item aprovado (R4-A12, D4-2). Grav.: média. — concluída (PR #164, merge em 2026-12-21)
 - [x] FC4-T07 — Calendário: compromisso de dia inteiro na data certa e reagendamento de publicação `falhou` (R4-A8, R4-A9). Grav.: média. — concluída (PR #159, merge em 2026-12-21)
 - [x] FC4-T08 — Limites do Instagram: menções e hashtags contadas na descrição (R4-A10). Grav.: média. — concluída (PR #161, merge em 2026-12-21)
