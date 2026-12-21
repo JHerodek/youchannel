@@ -76,6 +76,8 @@ describe('Calendário (RF-13)', () => {
   })
 
   it('rf13_lista_cancela_publicacao_agendada', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(AGORA)
     const api = instalar()
     render(<CalendarioPage />)
     await screen.findByLabelText('Nova data')
