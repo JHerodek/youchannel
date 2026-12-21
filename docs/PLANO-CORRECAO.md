@@ -294,7 +294,7 @@ Decisões da caixa (2026-12-21):
 - [x] FC4-T09 — FFmpeg/ffprobe com UTF-8 explícito (R4-B5). Grav.: média. — concluída (PR #158, merge em 2026-12-21)
 - [ ] FC4-T10 — Cancelar publicação respeita condição de estado (R4-B7). Grav.: baixa.
 - [ ] FC4-T11 — Perguntas e avisos da sincronização do Google Agenda chegam ao usuário (R4-A3). Grav.: alta.
-- [x] FC4-T12 — Verificar na doc da Meta o estado PUBLISHED do contêiner e corrigir só se confirmado (R4-B6). Grav.: média. — verificada sem mudança de código (documentação consultada: https://developers.facebook.com/docs/instagram-api/reference/ig-container)
+- [x] FC4-T12 — Verificar na doc da Meta o estado PUBLISHED do contêiner e corrigir só se confirmado (R4-B6). Grav.: média. — verificada sem mudança de código (documentação consultada: https://developers.facebook.com/docs/instagram-api/reference/ig-container; PR #162, merge em 2026-12-21)
 
 ### Corrigidos (R4)
 - R4-B6 (média, FC4-T12): suspeita não confirmada, sem mudança de código. A doc da Meta (IG Container, campo `status_code`) define `EXPIRED` (não publicado em 24 h), `ERROR` (falha no processo de publicação), `FINISHED` (pronto para publicar), `IN_PROGRESS` e `PUBLISHED` ("o objeto de mídia do contêiner foi publicado"). `ESTADOS_CONTEINER_PERDIDO` do adaptador contém só `ERROR` e `EXPIRED`, então `PUBLISHED` não vira falha (premissa do achado incorreta). Observação fora do escopo: `PUBLISHED` ao retomar cai no ramo "em andamento" e `_espera_processamento` esgota as tentativas com `TemporaryJobError`; caso não analisado a fundo, não tratado aqui por exigir decisão de comportamento (o que fazer com contêiner já publicado).
