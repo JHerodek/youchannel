@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -452,3 +453,75 @@ def test_fc1_t17_etapas_desligadas_publicam_o_bruto(banco: Engine, tmp_path: Pat
     adaptador = _PublisherQueGravaArquivo()
     criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")(_ctx(banco, pid))
     assert adaptador.arquivos == [tmp_path / "bruto.mp4"]
+
+
+class _PublisherQueEspera(PublisherFalso):
+    """Segura o envio no `upload` até ser liberado, para sobrepor dois jobs."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.em_envio = threading.Event()
+        self.liberar = threading.Event()
+
+    def upload(
+        self,
+        token: str,
+        pedido: PedidoPublicacao,
+        arquivo: Path,
+        retomada: Retomada | None = None,
+    ) -> ResultadoEnvio:
+        self.em_envio.set()
+        assert self.liberar.wait(timeout=10)
+        return super().upload(token, pedido, arquivo, retomada)
+
+
+def test_fc1_t26_dois_jobs_publicar_concorrentes_nao_enviam_em_duplicidade(
+    banco: Engine, tmp_path: Path
+) -> None:
+    """RN-11: com dois jobs `publicar` vivos da mesma publicação, só um envia ao adaptador."""
+    pid = _publicacao(banco, tmp_path, estado=ENFILEIRADA)
+    fila = JobQueue(banco)
+    with Session(banco) as session:
+        pub = session.get(Publication, pid)
+        assert pub is not None
+        item_id = pub.item_id
+    payload = {"publication_id": pid, "atraso_s": 0}
+    for _ in range(2):
+        fila.enqueue(item_id, "publicar", payload, now=AGORA)
+    primeiro = fila.claim_next(now=AGORA)
+    segundo = fila.claim_next(now=AGORA)
+    assert primeiro is not None and segundo is not None and primeiro.id != segundo.id
+
+    def contexto(job: object) -> JobContext:
+        return JobContext(
+            job_id=job.id,  # type: ignore[attr-defined]
+            item_id=item_id,
+            kind="publicar",
+            attempts=1,
+            payload=payload,
+            _queue=fila,
+        )
+
+    adaptador = _PublisherQueEspera()
+    handler = criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")
+    erros: list[BaseException] = []
+
+    def roda_primeiro() -> None:
+        try:
+            handler(contexto(primeiro))
+        except BaseException as erro:  # noqa: BLE001
+            erros.append(erro)
+
+    fio = threading.Thread(target=roda_primeiro)
+    fio.start()
+    try:
+        assert adaptador.em_envio.wait(timeout=10)
+        # O primeiro job está no meio do envio; o segundo chega e não pode enviar de novo.
+        handler(contexto(segundo))
+    finally:
+        adaptador.liberar.set()
+        fio.join(timeout=10)
+
+    assert erros == []
+    assert adaptador.chamadas == [("upload", "t", "private")]
+    assert _estado(banco, pid)[:2] == (PUBLICADO, "vid1")
