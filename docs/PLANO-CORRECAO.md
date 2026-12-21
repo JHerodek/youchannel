@@ -293,7 +293,7 @@ Decisões da caixa (2026-12-21):
 - [x] FC4-T08 — Limites do Instagram: menções e hashtags contadas na descrição (R4-A10). Grav.: média. — concluída (PR #161, merge em 2026-12-21)
 - [x] FC4-T09 — FFmpeg/ffprobe com UTF-8 explícito (R4-B5). Grav.: média. — concluída (PR #158, merge em 2026-12-21)
 - [ ] FC4-T10 — Cancelar publicação respeita condição de estado (R4-B7). Grav.: baixa.
-- [x] FC4-T11 — Perguntas e avisos da sincronização do Google Agenda chegam ao usuário (R4-A3). Grav.: alta. — concluída (PR #PR, merge em 2026-12-21)
+- [x] FC4-T11 — Perguntas e avisos da sincronização do Google Agenda chegam ao usuário (R4-A3). Grav.: alta. — concluída (PR #165, merge em 2026-12-21)
 - [ ] FC4-T12 — Verificar na doc da Meta o estado PUBLISHED do contêiner e corrigir só se confirmado (R4-B6). Grav.: média.
 
 ### Corrigidos (R4)
