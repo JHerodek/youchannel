@@ -289,7 +289,8 @@ def _conta_desconectada(engine: Engine, publicacao_id: int) -> bool:
     with Session(engine) as session:
         publicacao = session.get(Publication, publicacao_id)
         conta = session.get(Account, publicacao.account_id) if publicacao is not None else None
-        return conta is not None and conta.state == "desconectada"
+        # `requer_acao`: o token foi revogado ou expirou sem renovação (R5-B5).
+        return conta is not None and conta.state in ("desconectada", "requer_acao")
 
 
 def marca_requer_acao_da_conta(session: Session, conta_id: int) -> list[int]:

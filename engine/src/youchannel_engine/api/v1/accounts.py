@@ -105,3 +105,21 @@ def desconectar(conta_id: int, session: SessionDep, request: Request) -> Respons
     marca_requer_acao_da_conta(session, conta.id)
     session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{conta_id}/requires-action", status_code=status.HTTP_204_NO_CONTENT)
+def requer_acao(conta_id: int, session: SessionDep, request: Request) -> Response:
+    """O main avisa que a renovação do token falhou de vez (revogado ou expirado, R5-B5).
+
+    A conta fica `requer_acao` (sem desconectar nem revogar), o token some da memória e as
+    publicações pendentes pedem ação do usuário, como na desconexão (D4-1).
+    """
+    conta = session.get(Account, conta_id)
+    if conta is None:
+        raise HTTPException(status_code=404, detail="Account not found")
+    if conta.state == "conectada":
+        conta.state = "requer_acao"
+    request.app.state.segredos.descartar_token(conta.id)
+    marca_requer_acao_da_conta(session, conta.id)
+    session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
