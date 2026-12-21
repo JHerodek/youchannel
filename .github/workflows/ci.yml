@@ -44,3 +44,21 @@ jobs:
 
       - name: e2e do Electron sob xvfb
         run: cd app && xvfb-run -a pnpm e2e
+
+      # Diagnóstico do flake e2e "Motor pronto": guarda os logs só quando o job falha.
+      # O app usa $XDG_CONFIG_HOME (ou ~/.config) e o motor ~/.local/share; os specs que isolam
+      # o HOME usam /tmp/youchannel-*. São pastas ocultas, daí include-hidden-files.
+      - name: Guardar logs do app e do motor (só em falha)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostico-e2e-${{ github.run_attempt }}
+          path: |
+            ~/.config/YouChannel/logs/app.log*
+            ~/.local/share/YouChannel/logs/motor.log*
+            /tmp/youchannel-*/.config/YouChannel/logs/app.log*
+            /tmp/youchannel-*/.local/share/YouChannel/logs/motor.log*
+            app/test-results
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
