@@ -23,6 +23,7 @@ import {
   type PublicacaoResumo,
   type ListaDeMiniaturas,
   type EtapasDoVideo,
+  type ProximoPico,
   type MudancasDeEtapas,
   type RevisaoDoVideo,
   validaAcaoNaFila,
@@ -38,6 +39,7 @@ import {
   validaReagendamento,
   validaEscolhaDeMiniatura,
   validaEtapasDoVideo,
+  validaRedeDoPico,
   validaVideoDaRevisao,
   ColetaDeMetricas,
   ListaDeSugestoesPico,
@@ -202,6 +204,7 @@ export interface ReviewHandlers {
   escolherMiniatura: (videoId: number, derivadoId: number) => Promise<ListaDeMiniaturas>
   listarEtapas: (videoId: number) => Promise<EtapasDoVideo>
   salvarEtapas: (videoId: number, mudancas: MudancasDeEtapas) => Promise<EtapasDoVideo>
+  lerProximoPico: (rede: string) => Promise<ProximoPico>
 }
 
 /** Canais da tela Revisão (RF-05). Cada entrada é validada aqui antes de chegar ao motor. */
@@ -228,6 +231,9 @@ export function registerReviewHandlers(ipc: IpcMainLike, handlers: ReviewHandler
     const { videoId, derivadoId } = validaEscolhaDeMiniatura(args)
     return handlers.escolherMiniatura(videoId, derivadoId)
   })
+  ipc.handle(IPC_CHANNELS.lerProximoPico, (_event, ...args) =>
+    handlers.lerProximoPico(validaRedeDoPico(args)),
+  )
   ipc.handle(IPC_CHANNELS.listarEtapas, (_event, ...args) =>
     handlers.listarEtapas(validaVideoDaRevisao(args, IPC_CHANNELS.listarEtapas)),
   )

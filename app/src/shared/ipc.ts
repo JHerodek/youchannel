@@ -20,6 +20,7 @@ export const IPC_CHANNELS = {
   escolherMiniatura: 'review:choose-thumbnail',
   listarEtapas: 'review:list-stages',
   salvarEtapas: 'review:save-stages',
+  lerProximoPico: 'review:next-peak',
   lerConfiguracoes: 'settings:get',
   gravarConfiguracoes: 'settings:save',
   salvarChaveLlm: 'settings:save-llm-key',
@@ -100,6 +101,13 @@ export interface MiniaturaDaRevisao {
 
 export interface ListaDeMiniaturas {
   items: MiniaturaDaRevisao[]
+}
+
+/** Próximo horário de pico de uma rede, no fuso das Configurações (RF-11). `momentoUtc` é null sem tabela. */
+export interface ProximoPico {
+  rede: string
+  fuso: string
+  momentoUtc: string | null
 }
 
 export interface ItemDaRevisao {
@@ -397,6 +405,7 @@ export interface YouChannelApi {
   escolherMiniatura: (videoId: number, derivadoId: number) => Promise<ListaDeMiniaturas>
   listarEtapas: (videoId: number) => Promise<EtapasDoVideo>
   salvarEtapas: (videoId: number, mudancas: MudancasDeEtapas) => Promise<EtapasDoVideo>
+  lerProximoPico: (rede: string) => Promise<ProximoPico>
   /** Caminho real de um arquivo ou pasta arrastado (Electron `webUtils`; não passa pelo IPC). */
   caminhoDoArquivo: (arquivo: File) => string
   lerConfiguracoes: () => Promise<ConfiguracoesDoUsuario>
@@ -566,6 +575,14 @@ export function validaVideoDaRevisao(args: readonly unknown[], canal: string): n
   const [videoId] = args
   if (!idValido(videoId)) throw new Error('ID de vídeo inválido')
   return videoId
+}
+
+/** Valida `review:next-peak`: só o nome da rede. */
+export function validaRedeDoPico(args: readonly unknown[]): string {
+  if (args.length !== 1) throw new Error('review:next-peak espera a rede')
+  const [rede] = args
+  if (typeof rede !== 'string' || !/^[a-z_]{1,32}$/.test(rede)) throw new Error('rede inválida')
+  return rede
 }
 
 /** Valida `review:choose-thumbnail`: ID do vídeo e ID do quadro ou da capa escolhida. */

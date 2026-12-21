@@ -22,10 +22,22 @@ const handlersVazios = () => ({
   listarMiniaturas: vi.fn().mockResolvedValue({ items: [] }),
   escolherMiniatura: vi.fn().mockResolvedValue({ items: [] }),
   listarEtapas: vi.fn().mockResolvedValue({}),
+  lerProximoPico: vi.fn().mockResolvedValue({}),
   salvarEtapas: vi.fn().mockResolvedValue({}),
 })
 
 describe('RF-05: canais IPC da revisão validados no main', () => {
+  it('fc2_t05_proximo_pico_valida_a_rede', async () => {
+    const { ipc, handlers } = fakeIpc()
+    const motor = handlersVazios()
+    registerReviewHandlers(ipc, motor)
+
+    await handlers.get(IPC_CHANNELS.lerProximoPico)?.({}, 'youtube')
+    expect(motor.lerProximoPico).toHaveBeenCalledWith('youtube')
+    expect(() => handlers.get(IPC_CHANNELS.lerProximoPico)?.({}, '../x')).toThrow()
+    expect(() => handlers.get(IPC_CHANNELS.lerProximoPico)?.({})).toThrow()
+  })
+
   it('rf05_valida_entrada_antes_de_chamar_o_motor', async () => {
     const { ipc, handlers } = fakeIpc()
     const motor = handlersVazios()

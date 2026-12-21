@@ -17,6 +17,7 @@ import {
   podeAprovar,
   rotuloDaRede,
   textoDaLista,
+  utcParaHorarioLocal,
 } from './revisaoLogica'
 
 /** Etapas de edição escolhíveis por vídeo (RF-22). A ordem é a da tela. */
@@ -49,6 +50,7 @@ export function ReviewPage() {
   const [etapas, setEtapas] = useState<EtapasDoVideo | null>(null)
   const [escolhasDeEtapa, setEscolhasDeEtapa] = useState<Record<string, EscolhaDeEtapa>>({})
   const [mensagemEtapas, setMensagemEtapas] = useState<string | null>(null)
+  const [sugestaoDePico, setSugestaoDePico] = useState<string | null>(null)
 
   useEffect(() => {
     let ativo = true
@@ -89,18 +91,44 @@ export function ReviewPage() {
   }, [])
 
   async function abrir(videoId: number): Promise<void> {
+    let carregada: RevisaoDoVideo
     try {
-      setRevisao(await window.youchannel.lerRevisao(videoId))
+      const novaRevisao = await window.youchannel.lerRevisao(videoId)
+      setRevisao(novaRevisao)
       setVersao((v) => v + 1)
       setHorarioLocal('')
+      setSugestaoDePico(null)
       setSemConta([])
       setErro(null)
+      carregada = novaRevisao
     } catch {
       setErro(TEXTOS.revisao.erroCarregar)
       return
     }
+    await sugerirPico(carregada)
     await carregarMiniaturas(videoId)
     await carregarEtapas(videoId)
+  }
+
+  /** RF-11: sugere o próximo pico da primeira rede da regra e o usa como horário inicial. */
+  async function sugerirPico(carregada: RevisaoDoVideo): Promise<void> {
+    const rede = carregada.metadata[0]?.network
+    if (!rede) return
+    try {
+      const pico = await window.youchannel.lerProximoPico(rede)
+      if (!pico.momentoUtc) return
+      const local = utcParaHorarioLocal(pico.momentoUtc, pico.fuso)
+      if (local === null) return
+      setHorarioLocal(local)
+      setSugestaoDePico(
+        TEXTOS.revisao.proximoPicoSugerido(
+          rotuloDaRede(rede),
+          new Date(pico.momentoUtc).toLocaleString('pt-BR', { timeZone: pico.fuso }),
+        ),
+      )
+    } catch {
+      // sem sugestão: o horário continua em branco para o usuário escolher
+    }
   }
 
   async function carregarEtapas(videoId: number): Promise<void> {
@@ -363,6 +391,7 @@ export function ReviewPage() {
                 onChange={(evento) => setHorarioLocal(evento.target.value)}
               />
               <p className="text-sm">{textos.agendamentoAjuda}</p>
+              {sugestaoDePico && <p className="text-sm">{sugestaoDePico}</p>}
             </div>
             <div className="flex gap-3">
               <button

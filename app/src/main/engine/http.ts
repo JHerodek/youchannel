@@ -16,6 +16,7 @@ import type {
   ResultadoDeImportacao,
   ListaDeMiniaturas,
   EtapasDoVideo,
+  ProximoPico,
   MudancasDeEtapas,
   RevisaoDoVideo,
   VideoResumo,
@@ -474,6 +475,15 @@ export class EngineHttp {
   async descartarRevisao(videoId: number): Promise<RevisaoDoVideo> {
     const dados = await this.pedir('POST', `/api/v1/videos/${videoId}/descartar`)
     return paraRevisao(dados as RevisaoJson)
+  }
+
+  async lerProximoPico(rede: string): Promise<ProximoPico> {
+    const dados = (await this.pedir('GET', `/api/v1/peaks/${rede}/proximo`)) as {
+      rede: string
+      fuso: string
+      momento_utc: string | null
+    }
+    return { rede: dados.rede, fuso: dados.fuso, momentoUtc: dados.momento_utc }
   }
 
   async listarEtapas(videoId: number): Promise<EtapasDoVideo> {

@@ -40,6 +40,21 @@ function http(resposta: unknown = revisaoJson, status = 200) {
 }
 
 describe('RF-05: cliente do main para as rotas de revisão', () => {
+  it('fc2_t05_le_o_proximo_pico_da_rede', async () => {
+    const { cliente, fetch } = http({
+      rede: 'youtube',
+      fuso: 'America/Sao_Paulo',
+      momento_utc: '2026-12-22T22:00:00Z',
+    })
+    const pico = await cliente.lerProximoPico('youtube')
+    expect(fetch.mock.calls[0]?.[0]).toBe('http://127.0.0.1:9/api/v1/peaks/youtube/proximo')
+    expect(pico).toEqual({
+      rede: 'youtube',
+      fuso: 'America/Sao_Paulo',
+      momentoUtc: '2026-12-22T22:00:00Z',
+    })
+  })
+
   it('rf05_le_revisao_convertendo_para_camel_case', async () => {
     const { cliente, fetch } = http()
     const revisao = await cliente.lerRevisao(7)

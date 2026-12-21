@@ -19,6 +19,7 @@ const handlersVazios = () => ({
   escolherMiniatura: vi.fn().mockResolvedValue({ items: [] }),
   listarEtapas: vi.fn().mockResolvedValue({}),
   salvarEtapas: vi.fn().mockResolvedValue({}),
+  lerProximoPico: vi.fn().mockResolvedValue({ rede: 'youtube', fuso: 'UTC', momentoUtc: null }),
 })
 
 describe('RF-20: canais IPC de miniaturas validados no main', () => {

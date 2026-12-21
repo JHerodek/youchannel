@@ -23,6 +23,7 @@ const motorVazio = () => ({
   escolherMiniatura: vi.fn().mockResolvedValue({ items: [] }),
   listarEtapas: vi.fn().mockResolvedValue({}),
   salvarEtapas: vi.fn().mockResolvedValue({}),
+  lerProximoPico: vi.fn().mockResolvedValue({ rede: 'youtube', fuso: 'UTC', momentoUtc: null }),
 })
 
 describe('RF-22: escolha de etapas por vídeo validada no main', () => {
