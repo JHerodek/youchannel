@@ -19,6 +19,15 @@ from youchannel_engine.comments.analysis.job import (
     KIND_ANALISAR_COMENTARIOS,
     criar_handler_analisar_comentarios,
 )
+from youchannel_engine.comments.coleta import (
+    KIND_COLETAR_COMENTARIOS,
+    FonteDoInstagram,
+    canal_do_youtube,
+    conta_conectada,
+    criar_handler_coletar_comentarios,
+)
+from youchannel_engine.comments.instagram import ColetorDeComentariosInstagram
+from youchannel_engine.comments.youtube import ColetorDeComentariosYouTube
 from youchannel_engine.core.config import HOST, ConfigError, Settings
 from youchannel_engine.core.errors import install_problem_handlers
 from youchannel_engine.core.logging import configure_logging
@@ -39,6 +48,7 @@ from youchannel_engine.jobs.chain import (
 from youchannel_engine.jobs.errors import TemporaryJobError
 from youchannel_engine.jobs.metricas import KIND_COLETAR_METRICAS, criar_handler_coletar_metricas
 from youchannel_engine.jobs.queue import JobQueue
+from youchannel_engine.jobs.rotinas import KIND_ANALISAR_COMENTARIOS_SEMANAL, enfileira_rotinas
 from youchannel_engine.jobs.worker import Handler, JobContext, WorkerPool
 from youchannel_engine.pipeline.automatico import aplica_modo_automatico
 from youchannel_engine.pipeline.edit.handler import (
@@ -203,6 +213,24 @@ def handlers_do_pipeline(
         )
     else:
         # Produção: adaptadores reais; o token vem da memória do motor, empurrado pelo main (RN-08).
+        # Métricas (RF-26), coleta diária (RF-32) e análise semanal (RF-33) também ligam aqui.
+        tipos[KIND_COLETAR_METRICAS] = criar_handler_coletar_metricas(
+            engine, YouTubePublisher(), segredos.token_de
+        )
+        tipos[KIND_COLETAR_COMENTARIOS] = criar_handler_coletar_comentarios(
+            engine,
+            ColetorDeComentariosYouTube(),
+            segredos.token_de,
+            lambda: canal_do_youtube(engine),
+            instagram=FonteDoInstagram(
+                ColetorDeComentariosInstagram(),
+                segredos.token_de,
+                lambda: conta_conectada(engine, "instagram"),
+            ),
+        )
+        tipos[KIND_ANALISAR_COMENTARIOS_SEMANAL] = criar_handler_analisar_comentarios(
+            engine, fabrica, semanal=True
+        )
         tipos[KIND_PUBLICAR] = criar_handler_publicacao(
             engine, publicadores or _publicadores_reais(), segredos.token_de
         )
@@ -220,10 +248,13 @@ def _publicadores_reais() -> dict[str, Publisher]:
 INTERVALO_DO_AGENDADOR_S = 1.0
 
 
-async def _tique_do_agendador(engine: Engine, fila: JobQueue) -> None:
-    """Enfileira as publicações vencidas a cada segundo (RN-07)."""
+async def _tique_do_agendador(engine: Engine, fila: JobQueue, rotinas: bool = False) -> None:
+    """Enfileira as publicações vencidas a cada segundo (RN-07) e as rotinas devidas (RF-32/33)."""
     while True:
-        await asyncio.to_thread(enfileira_vencidas, engine, fila, datetime.now(UTC))
+        agora = datetime.now(UTC)
+        await asyncio.to_thread(enfileira_vencidas, engine, fila, agora)
+        if rotinas:
+            await asyncio.to_thread(enfileira_rotinas, engine, fila, agora)
         await asyncio.sleep(INTERVALO_DO_AGENDADOR_S)
 
 
@@ -254,7 +285,9 @@ def create_app(
             # Modo de teste do e2e de quadros e capa: liga a etapa no padrão das Configurações.
             settings_store.gravar(engine, {"thumbnails_enabled": "true"})
         # O agendador roda também em produção: sem ele, publicações não chegam à fila (RN-07).
-        tique = asyncio.create_task(_tique_do_agendador(engine, fila))
+        tique = asyncio.create_task(
+            _tique_do_agendador(engine, fila, rotinas=not settings.fake_pipeline)
+        )
         try:
             yield
         finally:
