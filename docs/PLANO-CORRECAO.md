@@ -77,7 +77,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - [x] FC1-T02 — Aprovar na Revisão cria a Publication agendada com o título editado. Grav.: crítica. Arquivos: `review.py`, `api/v1/revisao.py`. Depende de: FC1-T01. — concluída (PR #103, merge em 2026-12-21)
 - [x] FC1-T03 — Falha definitiva reflete na publicação (`falhou`, aviso RF-16), inclusive em exceção genérica e com o token dentro do `try`. Grav.: alta/média. Arquivos: `scheduler/dispatch.py`. Depende de: FC1-T01. — concluída (PR #104, merge em 2026-12-21)
 - [x] FC1-T04 — Upload interrompido retomado após reinício (publicação `publicando` volta a ser processada com `upload_url`). Grav.: alta. Arquivos: `dispatch.py`, `jobs/queue.py`. Depende de: FC1-T03. — concluída (PR #105, merge em 2026-12-21)
-- [ ] FC1-T05 — Reagendar cancela os jobs antigos (quota) da publicação. Grav.: alta. Arquivos: `api/v1/publicacoes.py`, `dispatch.py`. Depende de: FC1-T03.
+- [x] FC1-T05 — Reagendar cancela os jobs antigos (quota) da publicação. Grav.: alta. Arquivos: `api/v1/publicacoes.py`, `dispatch.py`. Depende de: FC1-T03. — concluída (PR #106, merge em 2026-12-21)
 - [ ] FC1-T06 — Configurações aceitam as etapas de edição e a limpeza (`cleanup_enabled`, `cleanup_raw_to_trash`). Grav.: alta/média. Arquivos: `api/v1/settings.py`, `settings_store.py`. Depende de: nada.
 - [ ] FC1-T07 — Limites de metadados por rede (Instagram, TikTok, hashtags do YouTube) e medição de descrição + hashtags. Grav.: alta. Arquivos: `pipeline/metadata/limits.py`, `scheduler/dispatch.py`. Depende de: nada.
 - [ ] FC1-T08 — Ligar coleta diária de comentários, análise semanal e coleta de métricas fora do modo de teste. Grav.: alta. Arquivos: `main.py`, `comments/coleta.py`. Depende de: FC1-T01.
