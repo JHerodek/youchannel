@@ -251,3 +251,48 @@ def test_rf03_transcricao_real(tmp_path: Path) -> None:
     )
     resultado = make_whisper_transcriber(Path(pasta), "tiny")(wav, None)
     assert resultado.language
+
+
+def test_fc3_t04_transcricao_usa_o_ffmpeg_configurado(
+    engine: Engine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Com o ffmpeg fora do PATH, a checagem de áudio usa o caminho configurado."""
+    import shutil
+    import subprocess
+
+    from youchannel_engine.main import _transcritor_da_configuracao
+
+    ffmpeg = shutil.which("ffmpeg")
+    assert ffmpeg is not None
+    video = tmp_path / "v.mp4"
+    subprocess.run(
+        [ffmpeg, "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=duration=1:size=64x64:rate=5",
+         "-f", "lavfi", "-i", "sine=duration=1", "-shortest", str(video)],
+        check=True,
+        timeout=60,
+    )  # fmt: skip
+    (tmp_path / "models" / "faster-whisper-small").mkdir(parents=True)
+
+    class ModeloFalso:
+        def transcribe(self, caminho: str, **kwargs: Any) -> tuple[list[Any], Any]:
+            return [], SimpleNamespace(language="pt")
+
+    monkeypatch.setenv("PATH", str(tmp_path / "sem-binarios"))
+
+    # O adaptador entrega o caminho configurado à checagem de áudio.
+    direto = make_whisper_transcriber(
+        tmp_path / "models", "small", model_factory=lambda _c: ModeloFalso(), ffmpeg=ffmpeg
+    )
+    assert direto(video, None).language == "pt"
+
+    # O main entrega settings.ffmpeg ao adaptador.
+    recebidos: dict[str, Any] = {}
+
+    def fabrica_falsa(*_args: Any, **kwargs: Any) -> Any:
+        recebidos.update(kwargs)
+        return direto
+
+    monkeypatch.setattr("youchannel_engine.main.make_whisper_transcriber", fabrica_falsa)
+    transcreve = _transcritor_da_configuracao(engine, tmp_path / "models", ffmpeg=ffmpeg)
+    transcreve(video, None)
+    assert recebidos["ffmpeg"] == ffmpeg
