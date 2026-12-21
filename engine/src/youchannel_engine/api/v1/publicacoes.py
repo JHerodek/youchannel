@@ -6,6 +6,7 @@ Só mexe em publicação que ainda não saiu: enfileirada, publicando ou publica
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from pathlib import PureWindowsPath
 from typing import Literal
@@ -18,12 +19,15 @@ from sqlalchemy.orm import Session
 from youchannel_engine import settings_store
 from youchannel_engine.api.v1.deps import SessionDep
 from youchannel_engine.db.models import Account, Item, Job, Publication, PublicationAttempt
+from youchannel_engine.jobs.cleanup import limpar_se_concluido
 from youchannel_engine.scheduler import peaks
 from youchannel_engine.scheduler.dispatch import (
     KIND_PUBLICAR,
     JobEmExecucaoError,
     cancela_jobs_pendentes,
 )
+
+_log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/publications", tags=["publicacoes"])
 
@@ -198,7 +202,7 @@ def remarcar_proximo_pico(
 
 
 @router.post("/{publicacao_id}/cancelar", response_model=PublicacaoOut)
-def cancelar(publicacao_id: int, session: SessionDep) -> PublicacaoOut:
+def cancelar(publicacao_id: int, session: SessionDep, request: Request) -> PublicacaoOut:
     publicacao = _publicacao(session, publicacao_id)
     if publicacao.state not in ESTADOS_CANCELAVEIS:
         raise HTTPException(
@@ -208,4 +212,10 @@ def cancelar(publicacao_id: int, session: SessionDep) -> PublicacaoOut:
     publicacao.state = CANCELADO
     publicacao.updated_at = datetime.now(UTC)
     session.commit()
+    # RF-21: cancelar a última pendente pode completar o item; a limpeza roda aqui também.
+    try:
+        limpar_se_concluido(request.app.state.engine, publicacao.item_id)
+    except Exception:
+        _log.exception("limpeza do item %s falhou depois do cancelamento", publicacao.item_id)
+    session.refresh(publicacao)
     return _saida(session, publicacao)

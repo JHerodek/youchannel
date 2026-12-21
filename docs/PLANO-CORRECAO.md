@@ -152,7 +152,7 @@ Decisões da caixa (2026-12-21):
 | R2-B1 = R2-A2 | execução + lógica | dispatch.py (token ausente esgotado) | alta | confirmado — FC2-T01 |
 | R2-A1 | lógica | review.py `descarta` (publicações de item descartado) | alta | confirmado — FC2-T02 |
 | R2-A3 | lógica | publicações `falhou` sem reagendar, cancelar ou repetir | média | confirmado — FC2-T03 |
-| R2-A4 | lógica | publicacoes.py `cancelar` não dispara limpeza | média | confirmado — FC2-T04 |
+| R2-A4 | lógica | publicacoes.py `cancelar` não dispara limpeza | média | corrigido — FC2-T04 |
 | R2-A5 | lógica | ReviewPage sem sugestão de pico (RF-11) | média | confirmado — FC2-T05 |
 | R2-A6 | lógica | etapas.py troca com publicação ativa | média | confirmado — FC2-T06 |
 | R2-A7 | lógica | contador de metadados do renderer ≠ motor (hashtags) | média | confirmado — FC2-T07 |
@@ -174,6 +174,9 @@ Decisões da caixa (2026-12-21):
 - [ ] FC2-T09 — Vídeo sem trilha de áudio falha com a mensagem "vídeo sem fala detectável" (FC1-T20), e não com IndexError. Grav.: média. Arquivos: `pipeline/transcribe/handler.py`, `whisper.py`. Depende de: FC1-T20 (concluída).
 - [ ] FC2-T10 — Token por conta: cada publicação usa o token da sua conta (motor por `account_id`; cofre do app por conta). Grav.: alta. Arquivos: `engine/src/youchannel_engine/api/v1/accounts.py`, `core/segredos.py`, `scheduler/dispatch.py`, `app/src/main/conta/`. Depende de: FC1-T01 (concluída). Decisão: token por conta (Recomendado, escolha do usuário).
 - [ ] FC2-T11 — Visibilidade do YouTube configurável nas Configurações, a mesma no agendamento e no envio imediato. Grav.: alta. Arquivos: `engine/src/youchannel_engine/publishers/youtube.py`, `scheduler/dispatch.py`, `api/v1/settings.py`, `settings_store.py`. Depende de: FC1-T06 (concluída). Decisão: configurável, a mesma nos dois caminhos (Recomendado, escolha do usuário).
+
+### Corrigidos (R2)
+- R2-A4 (média): `POST /publications/{id}/cancelar` agora chama `limpar_se_concluido` depois do cancelamento (falha na limpeza só é registrada em log); cancelar a última publicação pendente apaga os derivados e conclui o item (RF-21, RN-05). Regressão: `test_fc2_t04_cancelar_a_ultima_pendente_limpa_e_conclui_o_item`. FC2-T04.
 
 ### Informativos (R2)
 - Se o app fecha durante um reinício do motor, o processo novo depende do EOF do stdin para encerrar.
