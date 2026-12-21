@@ -149,6 +149,8 @@ Decisões da caixa (2026-12-21):
 
 | ID | Auditor | Local | Gravidade | Status |
 |---|---|---|---|---|
+| R2-B1 = R2-A2 | execução + lógica | dispatch.py (token ausente esgotado) | alta | corrigido — FC2-T01 |
+| R2-A1 | lógica | review.py `descarta` (publicações de item descartado) | alta | confirmado — FC2-T02 |
 | R2-B1 = R2-A2 | execução + lógica | dispatch.py (token ausente esgotado) | alta | confirmado — FC2-T01 |
 | R2-A1 | lógica | review.py `descarta` (publicações de item descartado) | alta | corrigido — FC2-T02 |
 | R2-A3 | lógica | publicações `falhou` sem reagendar, cancelar ou repetir | média | confirmado — FC2-T03 |
@@ -163,6 +165,8 @@ Decisões da caixa (2026-12-21):
 
 ### Tarefas
 
+- [x] FC2-T01 — Token ausente em todas as tentativas: a publicação vai a `falhou` com aviso (RF-16), e não fica `enfileirada` sem job. Grav.: alta. Arquivos: `engine/src/youchannel_engine/scheduler/dispatch.py`. Teste: ajustar `test_rn06_sem_token_a_publicacao_volta_a_enfileirada_mesmo_na_ultima_tentativa` ao contrato correto. Depende de: nada. — concluída (PR #134, merge em 2026-12-21)
+- [ ] FC2-T02 — Descartar um item na Revisão cancela as publicações dele que ainda não saíram; 409 se houver envio em andamento (RN-03, RF-05). Grav.: alta. Arquivos: `engine/src/youchannel_engine/review.py`, `api/v1/revisao.py`. Depende de: nada.
 - [ ] FC2-T01 — Token ausente em todas as tentativas: a publicação vai a `falhou` com aviso (RF-16), e não fica `enfileirada` sem job. Grav.: alta. Arquivos: `engine/src/youchannel_engine/scheduler/dispatch.py`. Teste: ajustar `test_rn06_sem_token_a_publicacao_volta_a_enfileirada_mesmo_na_ultima_tentativa` ao contrato correto. Depende de: nada.
 - [x] FC2-T02 — Descartar um item na Revisão cancela as publicações dele que ainda não saíram; 409 se houver envio em andamento (RN-03, RF-05). Grav.: alta. Arquivos: `engine/src/youchannel_engine/review.py`, `api/v1/revisao.py`. Depende de: nada. — concluída (PR #133, merge em 2026-12-21)
 - [ ] FC2-T03 — Publicação `falhou` pode ser reagendada, cancelada e repetida pela Fila (o job volta a `enfileirada`). Grav.: média. Arquivos: `api/v1/publicacoes.py`, `dispatch.py`, `app/src/renderer/src/features/calendar/calendarioLogica.ts`, `features/queue/filaLogica.ts`. Depende de: FC2-T01.
@@ -183,6 +187,7 @@ Decisões da caixa (2026-12-21):
 - `entregarTokensAgora` não entrega nada se já houver um ciclo em curso; atraso máximo de cerca de 20 s.
 
 ### Corrigidos (R2)
+- R2-B1 = R2-A2 (alta): o handler `publicar` agora trata o token ausente como o upload temporário: na última tentativa (`ctx.attempts + 1 > MAX_RETRIES`) a publicação vai a `falhou` (aviso RF-16 pela transição), e só antes disso volta a `enfileirada`; antes ficava `enfileirada` sem job vivo. Regressão: `test_fc2_t01_sem_token_na_ultima_tentativa_a_publicacao_falha` (o `test_rn06_*` antigo foi ajustado para "fora da última tentativa"). FC2-T01.
 - R2-A1 (alta): descartar um item na Revisão agora cancela as publicações dele que ainda não saíram (agendado, enfileirada, aguardando_quota, atrasado, falhou) e os jobs `publicar` pendentes, pelo mesmo `cancela_jobs_pendentes` do reagendamento; com publicação `publicando` ou job em execução responde 409 e não muda nada. O estado `requer_acao` citado na tarefa não existe na máquina de estados de publicação. Regressão: `test_fc2_t02_descartar_cancela_publicacoes_nao_enviadas` e `test_fc2_t02_descartar_com_envio_em_andamento_responde_409`. FC2-T02.
 - R2-B4 (média): o transcritor Whisper agora lê o cabeçalho do vídeo antes de carregar o modelo e, sem trilha de áudio, levanta a mesma mensagem "vídeo sem fala detectável" do FC1-T20 (antes o `decode_audio` do faster-whisper quebrava com `IndexError`). Regressão: `test_fc2_t09_video_sem_trilha_de_audio_falha_com_mensagem_de_sem_fala`. FC2-T09.
 

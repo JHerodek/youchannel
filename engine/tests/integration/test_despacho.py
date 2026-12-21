@@ -384,10 +384,27 @@ def test_rn06_antes_do_limite_a_publicacao_segue_enfileirada(banco: Engine, tmp_
     assert _estado(banco, pid)[0] == ENFILEIRADA
 
 
-def test_rn06_sem_token_a_publicacao_volta_a_enfileirada_mesmo_na_ultima_tentativa(
+def test_rn06_sem_token_a_publicacao_volta_a_enfileirada_fora_da_ultima_tentativa(
     banco: Engine, tmp_path: Path
 ) -> None:
-    """Contrato do FC1-T01: token ausente espera o reenvio; não é falha definitiva."""
+    """Token ausente espera o reenvio enquanto o job ainda tem tentativas (FC1-T01)."""
+    pid = _publicacao(banco, tmp_path, estado=ENFILEIRADA)
+
+    def sem_token(rede: str) -> str:
+        raise TemporaryJobError("sem token")
+
+    with pytest.raises(TemporaryJobError):
+        criar_handler_publicacao(banco, {"tiktok": PublisherFalso()}, sem_token)(
+            _ctx(banco, pid, tentativas=1)
+        )
+    assert _estado(banco, pid)[0] == ENFILEIRADA
+
+
+def test_fc2_t01_sem_token_na_ultima_tentativa_a_publicacao_falha(
+    banco: Engine, tmp_path: Path
+) -> None:
+    """Token ausente em todas as tentativas: o job falha e a publicação vai a `falhou`
+    (RN-06, RF-16), e não fica `enfileirada` sem job vivo."""
     pid = _publicacao(banco, tmp_path, estado=ENFILEIRADA)
 
     def sem_token(rede: str) -> str:
@@ -397,7 +414,7 @@ def test_rn06_sem_token_a_publicacao_volta_a_enfileirada_mesmo_na_ultima_tentati
         criar_handler_publicacao(banco, {"tiktok": PublisherFalso()}, sem_token)(
             _ctx(banco, pid, tentativas=MAX_RETRIES)
         )
-    assert _estado(banco, pid)[0] == ENFILEIRADA
+    assert _estado(banco, pid)[0] == FALHOU
 
 
 class _PublisherQueGravaArquivo(PublisherFalso):
