@@ -17,7 +17,11 @@ from sqlalchemy.orm import Session
 
 from youchannel_engine.api.v1.deps import SessionDep
 from youchannel_engine.db.models import Account, Item, Job, Publication, PublicationAttempt
-from youchannel_engine.scheduler.dispatch import KIND_PUBLICAR
+from youchannel_engine.scheduler.dispatch import (
+    KIND_PUBLICAR,
+    JobEmExecucaoError,
+    cancela_jobs_pendentes,
+)
 
 router = APIRouter(prefix="/publications", tags=["publicacoes"])
 
@@ -155,6 +159,12 @@ def reagendar(publicacao_id: int, corpo: ReagendarIn, session: SessionDep) -> Pu
             status_code=409,
             detail=f"publicação em {publicacao.state} não pode ser reagendada",
         )
+    try:
+        cancela_jobs_pendentes(session, publicacao_id)
+    except JobEmExecucaoError:
+        raise HTTPException(
+            status_code=409, detail="publicação com envio em andamento; tente de novo em instantes"
+        ) from None
     publicacao.scheduled_for = corpo.scheduled_for.astimezone(UTC)
     publicacao.state = AGENDADO
     publicacao.updated_at = datetime.now(UTC)

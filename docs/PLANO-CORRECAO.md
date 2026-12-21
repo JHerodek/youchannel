@@ -77,7 +77,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - [x] FC1-T02 — Aprovar na Revisão cria a Publication agendada com o título editado. Grav.: crítica. Arquivos: `review.py`, `api/v1/revisao.py`. Depende de: FC1-T01. — concluída (PR #103, merge em 2026-12-21)
 - [x] FC1-T03 — Falha definitiva reflete na publicação (`falhou`, aviso RF-16), inclusive em exceção genérica e com o token dentro do `try`. Grav.: alta/média. Arquivos: `scheduler/dispatch.py`. Depende de: FC1-T01. — concluída (PR #104, merge em 2026-12-21)
 - [x] FC1-T04 — Upload interrompido retomado após reinício (publicação `publicando` volta a ser processada com `upload_url`). Grav.: alta. Arquivos: `dispatch.py`, `jobs/queue.py`. Depende de: FC1-T03. — concluída (PR #105, merge em 2026-12-21)
-- [ ] FC1-T05 — Reagendar cancela os jobs antigos (quota) da publicação. Grav.: alta. Arquivos: `api/v1/publicacoes.py`, `dispatch.py`. Depende de: FC1-T03.
+- [x] FC1-T05 — Reagendar cancela os jobs antigos (quota) da publicação. Grav.: alta. Arquivos: `api/v1/publicacoes.py`, `dispatch.py`. Depende de: FC1-T03. — concluída (PR #106, merge em 2026-12-21)
 - [ ] FC1-T06 — Configurações aceitam as etapas de edição e a limpeza (`cleanup_enabled`, `cleanup_raw_to_trash`). Grav.: alta/média. Arquivos: `api/v1/settings.py`, `settings_store.py`. Depende de: nada.
 - [ ] FC1-T07 — Limites de metadados por rede (Instagram, TikTok, hashtags do YouTube) e medição de descrição + hashtags. Grav.: alta. Arquivos: `pipeline/metadata/limits.py`, `scheduler/dispatch.py`. Depende de: nada.
 - [ ] FC1-T08 — Ligar coleta diária de comentários, análise semanal e coleta de métricas fora do modo de teste. Grav.: alta. Arquivos: `main.py`, `comments/coleta.py`. Depende de: FC1-T01.
@@ -102,6 +102,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - R1-L2 (crítica): aprovar na Revisão agora cria uma `Publication` agendada por conta conectada nas redes da regra, ligada aos metadados editados e com o horário escolhido; a criação é a mesma do modo automático (`pipeline/automatico.py`). Sem conta conectada, aprova sem agendar, como antes. FC1-T02.
 - R1-L3 (alta) e R1-B7 (parte: exceção genérica e token fora do `try`): o handler `publicar` agora marca a publicação `falhou` em exceção genérica (inclusive erro de `token_de()`) e quando a tentativa esgota `MAX_RETRIES`; o aviso do app (RF-16) sai da transição da publicação para `falhou`. Token ausente continua `enfileirada` (contrato do FC1-T01). Regressão: `test_rn06_*` em `engine/tests/integration/test_despacho.py`.
 - R1-L4 = R1-B5 (alta): o handler `publicar` agora retoma a publicação que ficou `publicando` após queda do motor (job recuperado por `recover_interrupted`), reaproveitando o `upload_url` guardado via `Retomada`; só não retoma se outro job da mesma publicação estiver em execução (RN-11). Regressão: `test_rf27_publicando_apos_queda_retoma_do_upload_url`. FC1-T04.
+- R1-L5 (alta) e R1-B7 (parte: reagendamento): reagendar uma publicação em `aguardando_quota` agora cancela os jobs `publicar` pendentes dela (fila, quota, pausa) na mesma transação, antes de voltar a `agendado`; o envio só sai pelo job criado no novo horário. Job em execução não é cancelado: a rota devolve 409. Regressão: `test_rf13_reagendar_em_quota_cancela_o_job_antigo` (YouTube, Instagram, TikTok). FC1-T05.
 
 ## Descartados
 - (nenhum)
