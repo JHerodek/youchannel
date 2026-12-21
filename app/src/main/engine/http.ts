@@ -702,6 +702,7 @@ interface RevisaoJson {
   item: ItemJson
   transcript: { language: string; text: string } | null
   networks_without_account?: string[]
+  rule_networks?: string[]
   metadata: Array<{
     network: string
     title: string
@@ -743,6 +744,7 @@ function paraRevisao(dados: RevisaoJson): RevisaoDoVideo {
     },
     transcript: dados.transcript,
     redesSemConta: dados.networks_without_account ?? [],
+    redesDaRegra: dados.rule_networks ?? [],
     metadata: dados.metadata.map((linha) => ({
       network: linha.network,
       title: linha.title,

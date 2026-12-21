@@ -23,7 +23,7 @@ from youchannel_engine.api.v1.schemas import (
     TranscricaoOut,
 )
 from youchannel_engine.db.models import Item, ItemMetadata, Transcript
-from youchannel_engine.pipeline.automatico import agenda_na_revisao
+from youchannel_engine.pipeline.automatico import agenda_na_revisao, regra_ativa
 from youchannel_engine.pipeline.metadata.limits import limits_for
 from youchannel_engine.pipeline.metadata.types import Network, NetworkMetadata
 
@@ -67,6 +67,7 @@ def _revisao(session: SessionDep, video_id: int) -> RevisaoOut:
         item=ItemOut.model_validate(item),
         transcript=None if transcricao is None else TranscricaoOut.model_validate(transcricao),
         metadata=[_metadados_out(linha) for linha in linhas],
+        rule_networks=list(regra_ativa(session).redes),
     )
 
 
