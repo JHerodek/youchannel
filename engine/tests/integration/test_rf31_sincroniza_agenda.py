@@ -25,6 +25,7 @@ from youchannel_engine.db.models import (
     Appointment,
     CalendarLink,
     Item,
+    Job,
     Publication,
     Setting,
 )
@@ -202,6 +203,89 @@ def test_rn19_mover_evento_reagenda(app: FastAPI, google: AgendaFalsaDoGoogle) -
         publicacao = session.get(Publication, publicacao_id)
         assert publicacao is not None
         assert publicacao.scheduled_for == datetime(2026, 12, 21, 18, 0, tzinfo=UTC)
+
+
+def test_rn19_mover_evento_de_atrasado_volta_a_agendado(
+    app: FastAPI, google: AgendaFalsaDoGoogle
+) -> None:
+    publicacao_id = _publicacao(app, datetime(2026, 12, 20, 10, 0, tzinfo=UTC), "atrasado")
+    _ciclo(app, google, datetime(2026, 12, 17, 11, 0, tzinfo=UTC))
+    evento = _evento_de_publicacao(google, publicacao_id)
+
+    google.editar_no_google(
+        evento["id"],
+        start=_horario("2026-12-21T18:00:00Z"),
+        end=_horario("2026-12-21T18:30:00Z"),
+    )
+    _ciclo(app, google, datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
+
+    with _sessao(app) as session:
+        publicacao = session.get(Publication, publicacao_id)
+        assert publicacao is not None
+        assert publicacao.scheduled_for == datetime(2026, 12, 21, 18, 0, tzinfo=UTC)
+        assert publicacao.state == "agendado"
+
+
+def test_rn19_mover_evento_de_aguardando_quota_cancela_o_job_pendente(
+    app: FastAPI, google: AgendaFalsaDoGoogle
+) -> None:
+    publicacao_id = _publicacao(app, datetime(2026, 12, 20, 10, 0, tzinfo=UTC), "aguardando_quota")
+    with _sessao(app) as session:
+        session.add(
+            Job(
+                kind="publicar",
+                state="aguardando_quota",
+                payload={"publication_id": publicacao_id},
+                next_run_at=datetime(2026, 12, 20, 10, 0, tzinfo=UTC),
+            )
+        )
+        session.commit()
+    _ciclo(app, google, datetime(2026, 12, 17, 11, 0, tzinfo=UTC))
+    evento = _evento_de_publicacao(google, publicacao_id)
+
+    google.editar_no_google(
+        evento["id"],
+        start=_horario("2026-12-21T18:00:00Z"),
+        end=_horario("2026-12-21T18:30:00Z"),
+    )
+    _ciclo(app, google, datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
+
+    with _sessao(app) as session:
+        publicacao = session.get(Publication, publicacao_id)
+        assert publicacao is not None
+        assert publicacao.state == "agendado"
+        job = session.scalars(select(Job)).one()
+        assert job.state == "cancelado"
+
+
+def test_rn19_edicao_local_mais_recente_vence_a_do_google_na_publicacao(
+    app: FastAPI, google: AgendaFalsaDoGoogle
+) -> None:
+    publicacao_id = _publicacao(app, datetime(2026, 12, 20, 10, 0, tzinfo=UTC), "agendado")
+    _ciclo(app, google, datetime(2026, 12, 17, 11, 0, tzinfo=UTC))
+    evento = _evento_de_publicacao(google, publicacao_id)
+
+    # Google editado às 12:01; aqui a edição é de 12:30 (mais recente): o app vence.
+    google.editar_no_google(
+        evento["id"],
+        start=_horario("2026-12-21T18:00:00Z"),
+        end=_horario("2026-12-21T18:30:00Z"),
+    )
+    with _sessao(app) as session:
+        publicacao = session.get(Publication, publicacao_id)
+        assert publicacao is not None
+        publicacao.scheduled_for = datetime(2026, 12, 22, 9, 0, tzinfo=UTC)
+        publicacao.updated_at = datetime(2026, 12, 17, 12, 30, tzinfo=UTC)
+        session.commit()
+    _ciclo(app, google, datetime(2026, 12, 17, 12, 40, tzinfo=UTC))
+
+    with _sessao(app) as session:
+        publicacao = session.get(Publication, publicacao_id)
+        assert publicacao is not None
+        assert publicacao.scheduled_for == datetime(2026, 12, 22, 9, 0, tzinfo=UTC)
+    assert _evento_de_publicacao(google, publicacao_id)["start"]["dateTime"].startswith(
+        "2026-12-22T09:00"
+    )
 
 
 def test_rn19_mover_publicacao_ja_enviada_volta_e_avisa(
