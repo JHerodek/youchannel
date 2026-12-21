@@ -53,6 +53,15 @@ export class EngineRequestError extends Error {
   }
 }
 
+async function motivoDoCorpo(resposta: Response): Promise<string | null> {
+  try {
+    const corpo = (await resposta.json()) as { detail?: unknown }
+    return typeof corpo.detail === 'string' && corpo.detail !== '' ? corpo.detail : null
+  } catch {
+    return null
+  }
+}
+
 export interface EngineHttpOptions {
   /** Ex.: `http://127.0.0.1:8765`. O motor só escuta em 127.0.0.1 (RNF-06). */
   baseUrl: string
@@ -587,7 +596,10 @@ export class EngineHttp {
       body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
     })
     if (!resposta.ok) {
-      throw new EngineRequestError(resposta.status, `o motor respondeu HTTP ${resposta.status}`)
+      const base = `o motor respondeu HTTP ${resposta.status}`
+      // O 422 traz o motivo em texto (RN-04); a tela o mostra ao usuário.
+      const motivo = resposta.status === 422 ? await motivoDoCorpo(resposta) : null
+      throw new EngineRequestError(resposta.status, motivo === null ? base : `${base}: ${motivo}`)
     }
     // 204 não tem corpo.
     if (resposta.status === 204) return undefined
@@ -703,6 +715,8 @@ interface RevisaoJson {
       tags_total_max: number | null
       tag_max: number | null
       forbidden_chars: string
+      hashtags_max: number | null
+      description_utf16: boolean
     } | null
   }>
 }
@@ -745,6 +759,8 @@ function paraRevisao(dados: RevisaoJson): RevisaoDoVideo {
               tagsTotalMax: linha.limits.tags_total_max,
               tagMax: linha.limits.tag_max,
               forbiddenChars: linha.limits.forbidden_chars,
+              hashtagsMax: linha.limits.hashtags_max,
+              descriptionUtf16: linha.limits.description_utf16,
             },
     })),
   }

@@ -11,6 +11,7 @@ import type {
 import { TEXTOS } from '../../lib/strings'
 import {
   contadoresDaRede,
+  motivoDoMotor,
   type Contador,
   edicaoDoFormulario,
   horarioParaUtc,
@@ -36,6 +37,11 @@ const FUSO_PADRAO = 'America/Sao_Paulo'
 export const INTERVALO_LISTA_VIDEOS_MS = 2000
 
 /** Tela Revisão (RF-05): nada é agendado sem clique explícito em "Aprovar e agendar" (RN-03). */
+function mensagemDaFalha(falha: unknown): string {
+  const motivo = motivoDoMotor(falha)
+  return motivo === null ? TEXTOS.revisao.erroAcao : TEXTOS.revisao.recusadoPeloMotor(motivo)
+}
+
 export function ReviewPage() {
   const [videos, setVideos] = useState<VideoResumo[] | null>(null)
   const [erroLista, setErroLista] = useState(false)
@@ -201,8 +207,8 @@ export function ReviewPage() {
     try {
       setRevisao(await window.youchannel.editarMetadados(revisao.item.id, rede, edicao))
       setErro(null)
-    } catch {
-      setErro(TEXTOS.revisao.erroAcao)
+    } catch (falha) {
+      setErro(mensagemDaFalha(falha))
     }
   }
 
@@ -214,8 +220,8 @@ export function ReviewPage() {
       setRevisao(aprovada)
       setSemConta(aprovada.redesSemConta ?? [])
       setErro(null)
-    } catch {
-      setErro(TEXTOS.revisao.erroAcao)
+    } catch (falha) {
+      setErro(mensagemDaFalha(falha))
     }
   }
 
@@ -473,6 +479,9 @@ function FormularioDaRede({
           value={hashtags}
           onChange={(evento) => setHashtags(evento.target.value)}
         />
+        <span className={`block text-sm ${contadores.hashtags.excedido ? 'font-semibold' : ''}`}>
+          {textos.contadorHashtags(contadores.hashtags.usado, contadores.hashtags.maximo)}
+        </span>
       </label>
       <ContadorDeCampo
         id={`tags-${linha.network}`}
