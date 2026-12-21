@@ -21,6 +21,7 @@ Medida em `origin/main` (45fe388) em 2026-12-21.
 - No PR #100, o CI falhou uma vez no passo "e2e do Electron sob xvfb": `miniaturas.spec.ts > rf20_escolhe_capa` não viu "Motor pronto" em 30 s. Local: o teste passa sozinho, e a suíte e2e inteira passa (20/20) com `xvfb-run`. Um re-run do job passou. Provável lentidão do runner. Monitorar: se voltar a falhar, vira achado de correção (teste de espera ou tempo de subida do motor).
 
 ## Corrigidos
+- FC1-T25 (média): aprovar na Revisão uma rede da regra sem conta conectada agora avisa o usuário: a resposta de `POST /videos/{id}/aprovar` traz `networks_without_account` e a tela mostra, em `role="status"`, as redes sem agendamento e o caminho (painel Contas). A aprovação continua valendo e nenhuma `Publication` é criada (RN-03). Regressão: `test_fc1_t25_aprovar_sem_conta_avisa_a_rede` e `fc1_t25_aprovar_sem_conta_avisa_a_rede_e_o_caminho`.
 - Nenhum achado de auditor ainda (linha de base).
 
 ## Descartados

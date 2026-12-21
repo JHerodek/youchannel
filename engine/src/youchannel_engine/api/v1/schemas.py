@@ -106,6 +106,8 @@ class RevisaoOut(BaseModel):
     item: ItemOut
     transcript: TranscricaoOut | None
     metadata: list[MetadadosOut]
+    # Só preenchido ao aprovar: redes da regra sem conta conectada, que não foram agendadas.
+    networks_without_account: list[str] = []
 
 
 class MetadadosIn(BaseModel):

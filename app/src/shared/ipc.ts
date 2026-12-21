@@ -116,6 +116,8 @@ export interface RevisaoDoVideo {
   item: ItemDaRevisao
   transcript: TranscricaoDoItem | null
   metadata: MetadadosDaRede[]
+  /** Só ao aprovar: redes da regra sem conta conectada, que não foram agendadas (RN-03). */
+  redesSemConta?: string[]
 }
 
 /** Edição de metadados de uma rede. Os campos seguem o que o motor aceita (`MetadadosIn`). */
