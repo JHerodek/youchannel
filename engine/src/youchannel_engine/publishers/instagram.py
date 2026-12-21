@@ -54,6 +54,7 @@ TIMEOUT_SECONDS = 120.0
 TENTATIVAS_PROCESSAMENTO = 30
 INTERVALO_PROCESSAMENTO_S = 10.0
 FINISHED = "FINISHED"
+PUBLISHED = "PUBLISHED"
 ESTADOS_CONTEINER_PERDIDO = frozenset({"ERROR", "EXPIRED"})
 CODIGO_OBJETO_INEXISTENTE = 100
 # Códigos de limitação de uso da Graph API. Não conferidos na doc nesta sessão.
@@ -138,8 +139,15 @@ class InstagramPublisher:
             raise PublisherRejectedError("arquivo de vídeo vazio")
         ig_id = self._ig_user_id(token)
         self._confere_teto(token, ig_id)
-        conteiner = self._prepara_conteiner(token, ig_id, pedido, arquivo, tamanho, retomada)
-        media = self._publica(token, ig_id, conteiner)
+        conteiner, publicado = self._prepara_conteiner(
+            token, ig_id, pedido, arquivo, tamanho, retomada
+        )
+        # Contêiner já PUBLISHED: a mídia existe (publicação anterior sem o ID gravado).
+        media = (
+            self._midia_do_conteiner(token, conteiner)
+            if publicado
+            else self._publica(token, ig_id, conteiner)
+        )
         retomada.ao_receber_video(media)
         return ResultadoEnvio(media)
 
@@ -228,13 +236,18 @@ class InstagramPublisher:
         arquivo: Path,
         tamanho: int,
         retomada: Retomada,
-    ) -> str:
-        """RF-27: retoma o contêiner guardado quando a rede ainda o aceita."""
+    ) -> tuple[str, bool]:
+        """RF-27: retoma o contêiner guardado quando a rede ainda o aceita.
+
+        Devolve o contêiner e se ele já está publicado (nada a enviar nem a publicar).
+        """
         conteiner: str | None = None
         if retomada.sessao is not None:
             estado = self._estado_conteiner(token, retomada.sessao)
+            if estado == PUBLISHED:
+                return retomada.sessao, True
             if estado == FINISHED:
-                return retomada.sessao
+                return retomada.sessao, False
             if estado not in ESTADOS_CONTEINER_PERDIDO:
                 conteiner = retomada.sessao  # em andamento: os bytes são enviados de novo
         if conteiner is None:
@@ -242,7 +255,7 @@ class InstagramPublisher:
             retomada.ao_criar_sessao(conteiner)
         self._envia_bytes(token, conteiner, arquivo, tamanho)
         self._espera_processamento(token, conteiner)
-        return conteiner
+        return conteiner, False
 
     def _cria_conteiner(self, token: str, ig_id: str, pedido: PedidoPublicacao) -> str:
         corpo = urlencode({"media_type": MEDIA_TYPE, "caption": pedido.descricao}).encode("utf-8")
@@ -312,6 +325,17 @@ class InstagramPublisher:
         if status == 404 or _codigo(dados) == CODIGO_OBJETO_INEXISTENTE:
             return "EXPIRED"
         raise _erro(status, dados)
+
+    def _midia_do_conteiner(self, token: str, conteiner: str) -> str:
+        status, _cab, dados = self._transporte(
+            "GET", f"{GRAPH_URL}/{conteiner}?fields=id", _bearer(token), b"", TIMEOUT_SECONDS
+        )
+        if status != 200:
+            raise _erro(status, dados)
+        media = _json(dados).get("id")
+        if not isinstance(media, str) or not media:
+            raise TemporaryJobError("o Instagram não devolveu o ID da mídia do contêiner")
+        return media
 
     def _publica(self, token: str, ig_id: str, conteiner: str) -> str:
         corpo = urlencode({"creation_id": conteiner}).encode("utf-8")
