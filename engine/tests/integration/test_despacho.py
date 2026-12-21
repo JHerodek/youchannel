@@ -235,6 +235,9 @@ def test_rn07_publicar_agora_e_remarcar(banco: Engine, tmp_path: Path) -> None:
 
 
 def test_rf15_rede_nativa_antecipa_ate_24h(banco: Engine, tmp_path: Path) -> None:
+    from youchannel_engine import settings_store
+
+    settings_store.gravar(banco, {"youtube_visibility": "public"})
     perto = _publicacao(banco, tmp_path, rede="youtube", agendada=AGORA + timedelta(hours=10))
     longe = _publicacao(banco, tmp_path, rede="youtube", agendada=AGORA + timedelta(hours=30))
     antigo = _publicacao(banco, tmp_path, rede="youtube", agendada=AGORA - timedelta(hours=5))
@@ -593,18 +596,61 @@ def test_fc2_t11_visibilidade_configurada_vale_no_agendado_e_no_imediato(
     handler = criar_handler_publicacao(banco, {"youtube": adaptador}, lambda rede: "t")
     handler(_ctx(banco, imediata))
     handler(_ctx(banco, agendada))
-    assert adaptador.chamadas == [("upload", "t", "unlisted"), ("schedule", "t", "unlisted")]
+    # FC2-T12: fora de `public` não há agendamento nativo; os dois caminhos fazem upload.
+    assert adaptador.chamadas == [("upload", "t", "unlisted"), ("upload", "t", "unlisted")]
 
 
-def test_fc2_t11_visibilidade_padrao_e_privada_e_so_vale_para_o_youtube(
+@pytest.mark.parametrize("visibilidade", ["unlisted", "private"])
+def test_fc2_t12_fora_de_public_o_youtube_publica_no_horario_sem_publish_at(
+    banco: Engine, tmp_path: Path, visibilidade: str
+) -> None:
+    from youchannel_engine import settings_store
+
+    settings_store.gravar(banco, {"youtube_visibility": visibilidade})
+    perto = _publicacao(banco, tmp_path, rede="youtube", agendada=AGORA + timedelta(hours=10))
+    # Antes do horário: não antecipa (sem agendamento nativo).
+    assert enfileira_vencidas(banco, JobQueue(banco), AGORA) == []
+    assert _estado(banco, perto)[0] == AGENDADO
+    # No horário: enfileira.
+    assert enfileira_vencidas(banco, JobQueue(banco), AGORA + timedelta(hours=10)) == [perto]
+    # O handler envia na hora (upload, sem `publishAt`) com a visibilidade configurada,
+    # mesmo que o job rode antes do horário.
+    with Session(banco) as session:
+        pub = session.get(Publication, perto)
+        assert pub is not None
+        pub.scheduled_for = datetime.now(UTC) + timedelta(hours=3)
+        session.commit()
+    adaptador = PublisherFalso()
+    criar_handler_publicacao(banco, {"youtube": adaptador}, lambda rede: "t")(_ctx(banco, perto))
+    assert adaptador.chamadas == [("upload", "t", visibilidade)]
+
+
+def test_fc2_t12_public_mantem_o_agendamento_nativo(banco: Engine, tmp_path: Path) -> None:
+    from youchannel_engine import settings_store
+
+    settings_store.gravar(banco, {"youtube_visibility": "public"})
+    perto = _publicacao(banco, tmp_path, rede="youtube", agendada=AGORA + timedelta(hours=10))
+    assert enfileira_vencidas(banco, JobQueue(banco), AGORA) == [perto]
+    with Session(banco) as session:
+        pub = session.get(Publication, perto)
+        assert pub is not None
+        pub.scheduled_for = datetime.now(UTC) + timedelta(hours=3)
+        pub.state = ENFILEIRADA
+        session.commit()
+    adaptador = PublisherFalso()
+    criar_handler_publicacao(banco, {"youtube": adaptador}, lambda rede: "t")(_ctx(banco, perto))
+    assert adaptador.chamadas == [("schedule", "t", "public")]
+
+
+def test_fc2_t11_visibilidade_padrao_e_publica_e_so_vale_para_o_youtube(
     banco: Engine, tmp_path: Path
 ) -> None:
     from youchannel_engine import settings_store
 
-    assert settings_store.valor(banco, "youtube_visibility") == "private"
+    assert settings_store.valor(banco, "youtube_visibility") == "public"
     with pytest.raises(ValueError):
         settings_store.valida("youtube_visibility", "publico")
-    settings_store.gravar(banco, {"youtube_visibility": "public"})
+    settings_store.gravar(banco, {"youtube_visibility": "unlisted"})
     pid = _publicacao(banco, tmp_path, rede="tiktok", estado=ENFILEIRADA)
     adaptador = PublisherFalso()
     criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda rede: "t")(_ctx(banco, pid))
