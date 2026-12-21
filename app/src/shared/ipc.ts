@@ -15,6 +15,7 @@ export const IPC_CHANNELS = {
   lerRevisao: 'review:get',
   editarMetadados: 'review:edit-metadata',
   aprovarRevisao: 'review:approve',
+  agendarRedesFaltantes: 'review:schedule-missing',
   descartarRevisao: 'review:discard',
   listarMiniaturas: 'review:list-thumbnails',
   escolherMiniatura: 'review:choose-thumbnail',
@@ -132,6 +133,8 @@ export interface RevisaoDoVideo {
   redesDaRegra: string[]
   /** Só ao aprovar: redes da regra sem conta conectada, que não foram agendadas (RN-03). */
   redesSemConta?: string[]
+  /** Só em item aprovado: redes com metadados e conta conectada ainda sem publicação (D4-2). */
+  redesAAgendar?: string[]
 }
 
 /** Edição de metadados de uma rede. Os campos seguem o que o motor aceita (`MetadadosIn`). */
@@ -406,6 +409,7 @@ export interface YouChannelApi {
     edicao: EdicaoDeMetadados,
   ) => Promise<RevisaoDoVideo>
   aprovarRevisao: (videoId: number, agendadoPara: string) => Promise<RevisaoDoVideo>
+  agendarRedesFaltantes: (videoId: number, agendadoPara: string) => Promise<RevisaoDoVideo>
   descartarRevisao: (videoId: number) => Promise<RevisaoDoVideo>
   listarMiniaturas: (videoId: number) => Promise<ListaDeMiniaturas>
   escolherMiniatura: (videoId: number, derivadoId: number) => Promise<ListaDeMiniaturas>

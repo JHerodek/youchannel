@@ -126,6 +126,48 @@ def agenda_na_revisao(
     return [rede for rede in regra.redes if rede in metadados and rede not in com_conta]
 
 
+def redes_a_agendar(session: Session, item_id: int) -> list[str]:
+    """Redes da regra com metadados e conta conectada, sem publicação ativa do item (D4-2)."""
+    regra = regra_ativa(session)
+    contas, _ = alvos_de_publicacao(session, item_id, regra)
+    contas_ocupadas = set(
+        session.scalars(
+            select(Publication.account_id).where(
+                Publication.item_id == item_id, Publication.state != "cancelado"
+            )
+        ).all()
+    )
+    com_conta = {conta.network for conta in contas if conta.id not in contas_ocupadas}
+    return [rede for rede in regra.redes if rede in com_conta]
+
+
+def agenda_redes_faltantes(
+    session: Session, item_id: int, horario: datetime, agora: datetime
+) -> list[str]:
+    """Num item aprovado, cria as publicações das redes que faltam, com os metadados aprovados.
+
+    Não mexe nas publicações que já existem. Devolve as redes da regra com metadados e sem
+    conta conectada, que continuam sem agendar.
+    """
+    item = session.get(Item, item_id)
+    if item is None:
+        raise LookupError(f"item {item_id} não existe")
+    if item.state != review.ITEM_APROVADO:
+        raise review.AcaoInvalidaError(
+            f"item está em '{item.state}'; só um item aprovado agenda as redes que faltam"
+        )
+    if horario <= agora:
+        raise review.DadosInvalidosError("o horário escolhido já passou")
+    regra = regra_ativa(session)
+    faltantes = set(redes_a_agendar(session, item_id))
+    contas, metadados = alvos_de_publicacao(session, item_id, regra)
+    novas = [conta for conta in contas if conta.network in faltantes]
+    if novas:
+        cria_publicacoes(session, item_id, regra, novas, metadados, horario, agora)
+    com_conta = {conta.network for conta in contas}
+    return [rede for rede in regra.redes if rede in metadados and rede not in com_conta]
+
+
 def aplica_modo_automatico(engine: Engine, item_id: int, agora: datetime) -> bool:
     """Aprova e agenda o item nas redes da regra (RF-06, RF-12). Devolve se agendou."""
     with Session(engine) as session:

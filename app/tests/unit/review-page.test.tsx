@@ -171,6 +171,38 @@ describe('tela Revisão (RF-05, RN-03)', () => {
     expect(aviso.textContent).toContain('Contas')
   })
 
+  it('fc4_t06_item_aprovado_agenda_as_redes_que_faltam', async () => {
+    const aprovado = {
+      ...revisao({ state: 'aprovado', scheduledFor: '2026-12-20T13:30:00Z' }),
+      redesAAgendar: ['instagram'],
+    }
+    const api = instalar({
+      lerRevisao: vi.fn().mockResolvedValue(aprovado),
+      agendarRedesFaltantes: vi
+        .fn()
+        .mockResolvedValue({ ...aprovado, redesAAgendar: [], redesSemConta: [] }),
+    })
+    await abrirVideo()
+    fireEvent.change(screen.getByLabelText('Agendar para'), {
+      target: { value: '2026-12-20T10:30' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Agendar nas redes que faltam' }))
+    await waitFor(() =>
+      expect(api.agendarRedesFaltantes).toHaveBeenCalledWith(7, expect.stringMatching(/Z$/)),
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Agendar nas redes que faltam' })).toBeNull(),
+    )
+  })
+
+  it('fc4_t06_sem_redes_a_agendar_nao_mostra_a_acao', async () => {
+    instalar({
+      lerRevisao: vi.fn().mockResolvedValue(revisao({ state: 'aprovado' })),
+    })
+    await abrirVideo()
+    expect(screen.queryByRole('button', { name: 'Agendar nas redes que faltam' })).toBeNull()
+  })
+
   it('rf05_editar_e_aprovar: edita o título e aprova com o horário escolhido', async () => {
     const api = instalar({
       editarMetadados: vi.fn().mockResolvedValue(revisao()),

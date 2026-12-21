@@ -112,6 +112,9 @@ class RevisaoOut(BaseModel):
     networks_without_account: list[str] = []
     # Redes da regra de cross-posting vigente, na ordem da regra (base da sugestão de pico).
     rule_networks: list[str] = []
+    # Só em item aprovado: redes da regra com metadados e conta conectada que ainda não têm
+    # publicação (ação "Agendar nas redes que faltam", D4-2).
+    networks_to_schedule: list[str] = []
 
 
 class MetadadosIn(BaseModel):
