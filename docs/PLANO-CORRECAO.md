@@ -66,7 +66,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 | R1-B11 | execução | whisper.py (vídeo sem áudio) | média | corrigido — FC1-T20 |
 | R1-B12 | execução | silence.py (limite de linha de comando no Windows) | média | corrigido — FC1-T21 |
 | R1-B13 | execução | system.ts (FFmpeg órfão no Windows) | média | corrigido — FC1-T22 |
-| R1-B14 | execução | sync.py (ID revertido após falha parcial) | média | confirmado — FC1-T23 |
+| R1-B14 | execução | sync.py (ID revertido após falha parcial) | média | corrigido — FC1-T23 |
 | R1-L15 | lógico | main.py (work_folder não usado) | baixa | Informativo |
 | R1-B15 | execução | importar.py (importação não idempotente) | baixa | Informativo |
 | DST (instanteNoFuso) | execução | calendarioLogica.ts (mudança de horário) | baixa | Informativo |
@@ -124,6 +124,7 @@ Gravidade mínima média: baixas vão para "Informativos".
 - R1-B11 (média): o handler `transcrever` agora falha o job (definitivo, "vídeo sem fala detectável") quando a transcrição não tem texto (vídeo sem áudio ou silencioso), em vez de gravar transcrição vazia e encadear o corte; o item continua `importado` e nenhuma etapa seguinte é enfileirada. Regressão: `test_fc1_t20_video_sem_audio_falha_e_nao_segue_a_cadeia` em `engine/tests/integration/test_transcricao.py`. FC1-T20.
 - R1-B12 (média): `cortar_silencios` agora grava o grafo de filtros num arquivo temporário (`-filter_complex_script`, removido ao fim) em vez de passá-lo na linha de comando, que no Windows tem limite de ~32 mil caracteres e estourava com muitos trechos de fala. Regressão: `test_fc1_t21_grafo_grande_vai_em_arquivo_e_nao_na_linha_de_comando` em `engine/tests/unit/test_silencio.py`. FC1-T21.
 - R1-B13 (média): encerrar o motor no Windows (`child.kill()`) não alcançava o FFmpeg filho, que ficava órfão. Agora o main fecha o stdin do motor (pedido gracioso; o motor para o uvicorn e os workers e, no fim, roda `taskkill /PID <pid> /T /F` em si mesmo para levar os filhos) e espera até 8 s; só se ele não sair, o main usa `taskkill /T /F` (Windows) como último recurso. A saída do app (`will-quit`) espera esse encerramento. Regressão: `fc1_t22_*` em `app/tests/unit/engine-terminate.test.ts` e `test_fc1_t22_*` em `engine/tests/unit/test_encerramento.py`. FC1-T22.
+- R1-B14 (média): numa falha parcial, o evento criado no Google ficava sem o ID do app (a marcação falhava) e o vínculo pendente; uma listagem completa seguinte (token expirado) devolvia o evento como novo e o ciclo tentava criar outro compromisso e outro vínculo com o mesmo `google_event_id`, quebrando a sincronização (violação de unicidade). Agora `_aplicar_remoto` reconhece o evento pelo vínculo existente e o trata como o compromisso (ou publicação) dele; a marcação é refeita pelo envio. Regressão: `test_fc1_t23_falha_ao_marcar_evento_do_google_nao_duplica_na_listagem_completa` em `engine/tests/integration/test_rf31_sincroniza_agenda.py`. FC1-T23.
 
 ## Descartados
 - (nenhum)
