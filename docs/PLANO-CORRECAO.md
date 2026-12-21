@@ -150,7 +150,7 @@ Decisões da caixa (2026-12-21):
 | ID | Auditor | Local | Gravidade | Status |
 |---|---|---|---|---|
 | R2-B1 = R2-A2 | execução + lógica | dispatch.py (token ausente esgotado) | alta | confirmado — FC2-T01 |
-| R2-A1 | lógica | review.py `descarta` (publicações de item descartado) | alta | confirmado — FC2-T02 |
+| R2-A1 | lógica | review.py `descarta` (publicações de item descartado) | alta | corrigido — FC2-T02 |
 | R2-A3 | lógica | publicações `falhou` sem reagendar, cancelar ou repetir | média | confirmado — FC2-T03 |
 | R2-A4 | lógica | publicacoes.py `cancelar` não dispara limpeza | média | confirmado — FC2-T04 |
 | R2-A5 | lógica | ReviewPage sem sugestão de pico (RF-11) | média | confirmado — FC2-T05 |
@@ -178,6 +178,9 @@ Decisões da caixa (2026-12-21):
 ### Informativos (R2)
 - Se o app fecha durante um reinício do motor, o processo novo depende do EOF do stdin para encerrar.
 - `entregarTokensAgora` não entrega nada se já houver um ciclo em curso; atraso máximo de cerca de 20 s.
+
+### Corrigidos (R2)
+- R2-A1 (alta): descartar um item na Revisão agora cancela as publicações dele que ainda não saíram (agendado, enfileirada, aguardando_quota, atrasado, falhou) e os jobs `publicar` pendentes, pelo mesmo `cancela_jobs_pendentes` do reagendamento; com publicação `publicando` ou job em execução responde 409 e não muda nada. O estado `requer_acao` citado na tarefa não existe na máquina de estados de publicação. Regressão: `test_fc2_t02_descartar_cancela_publicacoes_nao_enviadas` e `test_fc2_t02_descartar_com_envio_em_andamento_responde_409`. FC2-T02.
 
 ## Rodadas
 - R1: em andamento (registro em `docs/FC1-registro-r1`).

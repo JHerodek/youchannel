@@ -12,9 +12,10 @@ from typing import cast
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from youchannel_engine.db.models import Item, ItemMetadata
+from youchannel_engine.db.models import Item, ItemMetadata, Publication
 from youchannel_engine.pipeline.metadata.limits import adjust_to_limits
 from youchannel_engine.pipeline.metadata.types import NETWORKS, Network, NetworkMetadata
+from youchannel_engine.scheduler.dispatch import JobEmExecucaoError, cancela_jobs_pendentes
 
 ITEM_PARA_REVISAR = "transcrito"
 ITEM_APROVADO = "aprovado"
@@ -27,6 +28,11 @@ class AcaoInvalidaError(Exception):
 
 class DadosInvalidosError(ValueError):
     """Os dados enviados não passam nas regras (vira 422)."""
+
+
+_PUBLICACAO_CANCELAVEL = frozenset(
+    {"agendado", "enfileirada", "aguardando_quota", "atrasado", "falhou"}
+)
 
 
 def _item(session: Session, item_id: int) -> Item:
@@ -91,9 +97,26 @@ def aprova(
 
 
 def descarta(session: Session, item_id: int) -> Item:
+    """Descarta o item e cancela as publicações dele que ainda não saíram (RN-03, RF-05).
+
+    Envio em andamento (`publicando`, ou job de envio em execução) impede o descarte.
+    """
     item = _item(session, item_id)
     if item.state not in (ITEM_PARA_REVISAR, ITEM_APROVADO):
         raise AcaoInvalidaError(f"item está em '{item.state}'; não há o que descartar")
+    publicacoes = session.scalars(select(Publication).where(Publication.item_id == item_id)).all()
+    if any(p.state == "publicando" for p in publicacoes):
+        raise AcaoInvalidaError("item com envio em andamento; tente de novo em instantes")
+    agora = datetime.now(UTC)
+    try:
+        for publicacao in publicacoes:
+            if publicacao.state in _PUBLICACAO_CANCELAVEL:
+                cancela_jobs_pendentes(session, publicacao.id)
+                publicacao.state = "cancelado"
+                publicacao.updated_at = agora
+    except JobEmExecucaoError:
+        session.rollback()
+        raise AcaoInvalidaError("item com envio em andamento; tente de novo em instantes") from None
     item.state = ITEM_DESCARTADO
     item.approved_at = None
     item.scheduled_for = None
