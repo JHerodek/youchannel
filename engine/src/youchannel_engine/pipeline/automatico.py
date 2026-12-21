@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import cast
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
 from youchannel_engine import review, settings_store
@@ -158,6 +158,8 @@ def agenda_redes_faltantes(
         )
     if horario <= agora:
         raise review.DadosInvalidosError("o horário escolhido já passou")
+    # Trava de escrita antes de checar: dois cliques seguidos não leem "falta" ao mesmo tempo.
+    session.execute(update(Item).where(Item.id == item_id).values(state=Item.state))
     regra = regra_ativa(session)
     faltantes = set(redes_a_agendar(session, item_id))
     contas, metadados = alvos_de_publicacao(session, item_id, regra)

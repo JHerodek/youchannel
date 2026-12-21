@@ -196,6 +196,35 @@ describe('tela Revisão (RF-05, RN-03)', () => {
     )
   })
 
+  it('test_r5_a3_botao_faltantes_desabilita_durante_o_envio', async () => {
+    const aprovado = {
+      ...revisao({ state: 'aprovado', scheduledFor: '2026-12-20T13:30:00Z' }),
+      redesAAgendar: ['instagram'],
+    }
+    let concluir: (valor: unknown) => void = () => undefined
+    const api = instalar({
+      lerRevisao: vi.fn().mockResolvedValue(aprovado),
+      agendarRedesFaltantes: vi.fn().mockReturnValue(
+        new Promise((resolver) => {
+          concluir = resolver
+        }),
+      ),
+    })
+    await abrirVideo()
+    fireEvent.change(screen.getByLabelText('Agendar para'), {
+      target: { value: '2026-12-20T10:30' },
+    })
+    const botao = screen.getByRole('button', { name: 'Agendar nas redes que faltam' })
+    fireEvent.click(botao)
+    await waitFor(() => expect((botao as HTMLButtonElement).disabled).toBe(true))
+    fireEvent.click(botao)
+    expect(api.agendarRedesFaltantes).toHaveBeenCalledTimes(1)
+    concluir({ ...aprovado, redesAAgendar: [], redesSemConta: [] })
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Agendar nas redes que faltam' })).toBeNull(),
+    )
+  })
+
   it('fc4_t06_sem_redes_a_agendar_nao_mostra_a_acao', async () => {
     instalar({
       lerRevisao: vi.fn().mockResolvedValue(revisao({ state: 'aprovado' })),
