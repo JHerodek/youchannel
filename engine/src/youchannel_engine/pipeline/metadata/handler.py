@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
 
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from youchannel_engine import review, settings_store
 from youchannel_engine.db.models import Item, ItemMetadata, Setting, Transcript
-from youchannel_engine.jobs.errors import TemporaryJobError
+from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
 from youchannel_engine.jobs.queue import PAYLOAD_REPETIDO
 from youchannel_engine.jobs.worker import Handler, JobContext
 from youchannel_engine.pipeline.metadata.generate import gerar_metadados
@@ -22,10 +23,12 @@ from youchannel_engine.pipeline.metadata.types import (
     LLMClient,
     Network,
 )
+from youchannel_engine.scheduler.dispatch import JobEmExecucaoError
 
 SETTING_METADATA_LANGUAGE = "metadata_language"
 LANGUAGE_AUTO = "auto"
 ITEM_TRANSCRITO = "transcrito"
+ESPERA_DO_ENVIO = timedelta(minutes=1)
 
 
 def _redes_do_payload(payload: object) -> list[Network]:
@@ -48,6 +51,13 @@ def _idioma(engine: Engine, idioma_da_transcricao: str) -> str:
     return setting.value
 
 
+def _espera_o_envio() -> QuotaExceededError:
+    """Envio em andamento: o job espera, sem gastar tentativa, e o texto não muda (R12-30)."""
+    return QuotaExceededError(
+        "publicação em andamento", retry_at=datetime.now(UTC) + ESPERA_DO_ENVIO
+    )
+
+
 def criar_handler_metadados(engine: Engine, client_factory: Callable[[], LLMClient]) -> Handler:
     """`client_factory` entrega o cliente do LLM já com a chave; a chave nunca vai ao payload."""
 
@@ -67,6 +77,11 @@ def criar_handler_metadados(engine: Engine, client_factory: Callable[[], LLMClie
                 if session.scalars(existentes.limit(1)).first() is not None:
                     ctx.set_result({"networks": redes, "skipped": True})
                     return
+            # No modo revisão, texto novo num item aprovado exige nova aprovação (R12-30).
+            exige_revisao = settings_store.valor(engine, "review_mode") != "automatico"
+            aprovado = item.state == review.ITEM_APROVADO
+            if exige_revisao and aprovado and review.envio_em_andamento(session, ctx.item_id):
+                raise _espera_o_envio()
             transcricao = session.query(Transcript).filter_by(item_id=ctx.item_id).one_or_none()
             if transcricao is None:
                 raise ValueError("item sem transcrição: transcreva antes")
@@ -82,6 +97,14 @@ def criar_handler_metadados(engine: Engine, client_factory: Callable[[], LLMClie
             raise TemporaryJobError(str(erro)) from erro
         ctx.report_progress(90)
         with Session(engine) as session:
+            # Mesma transação da troca do texto: volta à Revisão e cancela o que não saiu.
+            manter: set[str] = set()
+            if settings_store.valor(engine, "review_mode") != "automatico":
+                try:
+                    manter = review.devolve_para_revisao(session, ctx.item_id)
+                except JobEmExecucaoError as erro:
+                    session.rollback()
+                    raise _espera_o_envio() from erro
             # Idempotente: uma retentativa substitui os metadados anteriores das mesmas redes.
             # Atualiza a linha em vez de recriá-la: as publicações apontam para o id dela (R12-26).
             linhas = {
@@ -91,6 +114,8 @@ def criar_handler_metadados(engine: Engine, client_factory: Callable[[], LLMClie
                 )
             }
             for rede, bruto in resultado.items():
+                if rede in manter:
+                    continue
                 ajuste = adjust_to_limits(rede, bruto)
                 meta = ajuste.metadata
                 linha = linhas.get(rede)

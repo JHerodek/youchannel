@@ -5,11 +5,12 @@ Aprovar grava a decisão e agenda as publicações nas contas conectadas; nada a
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from typing import cast
 
 from fastapi import APIRouter, HTTPException
-from sqlalchemy import select
+from sqlalchemy import Engine, select
 
 from youchannel_engine import review
 from youchannel_engine.api.v1.deps import SessionDep
@@ -23,6 +24,7 @@ from youchannel_engine.api.v1.schemas import (
     TranscricaoOut,
 )
 from youchannel_engine.db.models import Item, ItemMetadata, Transcript
+from youchannel_engine.jobs.cleanup import limpar_se_concluido
 from youchannel_engine.pipeline.automatico import (
     agenda_na_revisao,
     agenda_redes_faltantes,
@@ -32,6 +34,7 @@ from youchannel_engine.pipeline.automatico import (
 from youchannel_engine.pipeline.metadata.limits import limits_for
 from youchannel_engine.pipeline.metadata.types import Network, NetworkMetadata
 
+_log = logging.getLogger(__name__)
 router = APIRouter(prefix="/videos", tags=["revisao"])
 
 
@@ -118,6 +121,12 @@ def aprovar(video_id: int, corpo: AprovarRequest, session: SessionDep) -> Revisa
         )
     except (LookupError, review.AcaoInvalidaError, review.DadosInvalidosError) as erro:
         raise _traduz(erro) from erro
+    # Item que voltou à Revisão com tudo já publicado não ganha publicação: conclui aqui (R12-30).
+    try:
+        limpar_se_concluido(cast(Engine, session.get_bind()), video_id)
+    except Exception:
+        _log.exception("limpeza do item %s falhou depois da aprovação", video_id)
+    session.expire_all()
     resposta = _revisao(session, video_id)
     resposta.networks_without_account = sem_conta
     return resposta
