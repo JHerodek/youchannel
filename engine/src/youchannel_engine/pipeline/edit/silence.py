@@ -7,6 +7,7 @@ O vídeo nunca sai da máquina; este módulo não faz chamada de rede.
 from __future__ import annotations
 
 import contextlib
+import logging
 import os
 import re
 import subprocess
@@ -19,6 +20,8 @@ from typing import Any
 
 DETECT_TIMEOUT_S = 300.0
 CUT_TIMEOUT_S = 1800.0
+
+logger = logging.getLogger(__name__)
 
 Intervalo = tuple[float, float]
 
@@ -47,6 +50,20 @@ def saida_atomica(destino: Path) -> Iterator[Path]:
             os.replace(parcial, destino)
     finally:
         parcial.unlink(missing_ok=True)
+
+
+def apagar_parciais_orfaos(pasta: Path) -> None:
+    """Apaga os temporários de `saida_atomica` que um motor morto no meio do render deixou (R8-5).
+
+    Só pode rodar sem workers ativos: um temporário em uso seria apagado.
+    """
+    for parcial in pasta.glob("*.parcial.*"):
+        try:
+            parcial.unlink(missing_ok=True)
+        except OSError as erro:
+            logger.warning("could not remove orphan partial file %s: %s", parcial.name, erro)
+        else:
+            logger.info("removed orphan partial file %s", parcial.name)
 
 
 @dataclass(frozen=True, slots=True)

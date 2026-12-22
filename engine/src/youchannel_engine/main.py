@@ -63,6 +63,7 @@ from youchannel_engine.pipeline.edit.handler import (
 )
 from youchannel_engine.pipeline.edit.handler_legendas import criar_handler_legendar
 from youchannel_engine.pipeline.edit.handler_reenquadrar import criar_handler_reenquadrar
+from youchannel_engine.pipeline.edit.silence import apagar_parciais_orfaos
 from youchannel_engine.pipeline.fakes import LLMFalso, transcritor_falso
 from youchannel_engine.pipeline.importer.handler import criar_handler_importar
 from youchannel_engine.pipeline.metadata.factory import configuracao_llm, criar_cliente
@@ -290,6 +291,7 @@ def create_app(
         # Ordem: primeiro devolve os jobs interrompidos à fila, só depois sobem os workers.
         fila: JobQueue = app.state.queue
         fila.recover_interrupted()
+        apagar_parciais_orfaos(settings.data_dir / DERIVADOS_DIRNAME)
         pool = WorkerPool(fila, tipos)
         pool.start()
         if settings.fake_pipeline:
