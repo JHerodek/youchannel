@@ -75,6 +75,8 @@ class Resultado:
     perguntas: list[str] = field(default_factory=list)
     avisos: list[str] = field(default_factory=list)
     agenda_ausente: bool = False
+    # Erro que interrompeu o envio de um ciclo que tinha o que avisar (R12-27).
+    falha: str | None = None
 
 
 class EventoSemIntervalo(ErroDaAgenda):
@@ -95,7 +97,10 @@ def sincronizar(
     agora: datetime,
     modo: str = MODO_TUDO,
 ) -> Resultado:
-    """Roda um ciclo completo. Falha de rede propaga `ErroDaAgenda` sem gravar o syncToken.
+    """Roda um ciclo completo. Falha na leitura propaga `ErroDaAgenda` sem gravar o syncToken.
+
+    Falha no envio vem depois do syncToken gravado, que não traz as mudanças de novo: havendo
+    pergunta ou aviso, ela vai em `falha` junto deles; sem nenhum, propaga (R12-27).
 
     `modo` vem da escolha do usuário (RF-31): só os tipos do modo são lidos e enviados.
     """
@@ -121,7 +126,13 @@ def sincronizar(
         _gravar_token(session, novo_token)
     # A escrita local do que veio do Google é uma transação só, sem nenhuma chamada de rede.
     session.commit()
-    _enviar_locais(session, remoto, agora, resultado, escopo, marcar)
+    try:
+        _enviar_locais(session, remoto, agora, resultado, escopo, marcar)
+    except ErroDaAgenda as erro:
+        if not (resultado.perguntas or resultado.avisos):
+            raise
+        _log.warning("calendar send failed after remote changes were applied: %s", erro)
+        resultado.falha = str(erro)
     return resultado
 
 

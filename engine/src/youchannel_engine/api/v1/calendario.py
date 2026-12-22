@@ -57,6 +57,7 @@ class SincronizacaoAgendaOut(BaseModel):
     perguntas: list[str]
     avisos: list[str]
     agenda_ausente: bool
+    falha: str | None
 
 
 def _saida(session: Session) -> AgendaOut:
@@ -143,7 +144,8 @@ def sincronizar_agenda(
     """Um ciclo de sincronização bidirecional (RF-31, RN-19). O app dispara a cada 5 minutos.
 
     O token vem na chamada e não é gravado (RN-08). Agenda apagada no Google devolve
-    `agenda_ausente`: o app pergunta antes de recriar (decisão de F6-1-T06).
+    `agenda_ausente`: o app pergunta antes de recriar (decisão de F6-1-T06). Envio que falha
+    num ciclo com perguntas ou avisos responde 200 com eles e com `falha` (R12-27).
     """
     registro = session.get(Setting, CHAVE_DA_AGENDA)
     if registro is None:
@@ -163,4 +165,5 @@ def sincronizar_agenda(
         perguntas=resultado.perguntas,
         avisos=resultado.avisos,
         agenda_ausente=resultado.agenda_ausente,
+        falha=resultado.falha,
     )
