@@ -21,10 +21,13 @@ from typing import Any
 from youchannel_engine.pipeline.edit.silence import (
     MENSAGEM_TEMPO_ESGOTADO,
     SilenceError,
-    interpreta_duracao,
+    le_duracao,
     limite_de_tempo,
     limite_do_corte,
     saida_atomica,
+)
+from youchannel_engine.pipeline.edit.silence import (
+    _ffprobe_ao_lado as _ffprobe_ao_lado,  # usado aqui, nas legendas e na capa
 )
 
 MODELO_ROSTO = Path(__file__).parent / "modelos" / "blaze_face_short_range.tflite"
@@ -76,13 +79,6 @@ def _saida_de_informacao(video: Path, ffmpeg: str) -> str:
             check=False,
         )
     return info.stderr
-
-
-def _ffprobe_ao_lado(ffmpeg: str) -> str:
-    """O ffprobe acompanha o ffmpeg: no PATH ou na mesma pasta do instalador."""
-    caminho = Path(ffmpeg)
-    nome = caminho.name.replace("ffmpeg", "ffprobe")
-    return nome if str(caminho) == caminho.name else str(caminho.with_name(nome))
 
 
 def _le_rotacao(video: Path, ffmpeg: str) -> float:
@@ -140,7 +136,7 @@ def le_cabecalho(video: Path, ffmpeg: str = "ffmpeg") -> Cabecalho:
     saida = _saida_de_informacao(video, ffmpeg)
     largura, altura = le_dimensoes(video, ffmpeg)
     return Cabecalho(
-        duracao=interpreta_duracao(saida),
+        duracao=le_duracao(video, saida, ffmpeg),
         largura=largura,
         altura=altura,
         tem_audio=_AUDIO.search(saida) is not None,
