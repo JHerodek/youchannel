@@ -72,7 +72,7 @@ def enfileira_coleta_de_comentarios(fila: JobQueue, agora: datetime) -> int:
 
 
 def conta_conectada(engine: Engine, rede: str) -> str | None:
-    """ID externo da conta conectada da rede (canal do YouTube ou usuário do Instagram)."""
+    """ID externo da conta conectada da rede (canal do YouTube ou usuário da Meta)."""
     with Session(engine) as session:
         conta = session.scalar(
             select(Account).where(Account.network == rede, Account.state == CONTA_CONECTADA)
@@ -87,6 +87,17 @@ def _id_da_conta_conectada(engine: Engine, rede: str) -> int | None:
             select(Account).where(Account.network == rede, Account.state == CONTA_CONECTADA)
         )
         return conta.id if conta is not None else None
+
+
+def ig_user_id_conectado(
+    engine: Engine, token_de: Callable[[int], str], resolver: Callable[[str], str]
+) -> str | None:
+    """IG User ID da conta do Instagram conectada, ou None sem conta.
+
+    O `external_id` guardado é o do usuário da Meta (`/me`), que não serve em `/{id}/media`.
+    """
+    conta = _id_da_conta_conectada(engine, REDE_INSTAGRAM)
+    return None if conta is None else resolver(token_de(conta))
 
 
 def canal_do_youtube(engine: Engine) -> str | None:
