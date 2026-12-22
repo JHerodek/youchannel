@@ -88,11 +88,12 @@ export class ContaYoutube {
     const motor = this.deps.motor()
     const conta = (await motor.listarContas()).find((c) => c.id === id)
     if (!conta) throw new Error('conta não encontrada')
+    // O motor primeiro: se ele falhar, o token continua no cofre e a conta segue utilizável.
+    await motor.desconectarConta(id)
     if (conta.network === 'youtube') {
       await (this.deps.porConta
         ? this.deps.porConta.desconectar(conta)
         : this.deps.oauth.disconnect())
     }
-    await motor.desconectarConta(id)
   }
 }
