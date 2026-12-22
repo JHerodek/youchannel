@@ -195,6 +195,10 @@ def _reagenda(engine: Engine, publicacao_id: int, horario: datetime, agora: date
         session.commit()
 
 
+# Redes cujo envio confere a sessão (ou contêiner) antiga antes de criar outra (R7-1, R8-2).
+REDES_COM_SESSAO_ANTERIOR = ("youtube", "instagram")
+
+
 def valores_da_sessao_ao_reagendar(rede: str) -> dict[str, Any]:
     """O que o reagendamento faz com a sessão de upload guardada, sem duplicar o vídeo (R7-1).
 

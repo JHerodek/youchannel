@@ -10,13 +10,14 @@ from datetime import UTC, datetime, timedelta
 from typing import cast
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Engine, select, update
+from sqlalchemy import Engine, func, select, update
 from sqlalchemy.orm import Session
 
 from youchannel_engine import review, settings_store
 from youchannel_engine.db.models import Account, CrosspostRule, Item, ItemMetadata, Publication
 from youchannel_engine.pipeline.edit.etapas import derivado_final
 from youchannel_engine.scheduler.crosspost import Regra, de_linha, horarios
+from youchannel_engine.scheduler.dispatch import REDES_COM_SESSAO_ANTERIOR
 from youchannel_engine.scheduler.peaks import proximo_pico
 
 # Sem regra de cross-posting, o modo automático publica só no YouTube, no mesmo horário.
@@ -80,6 +81,27 @@ def alvos_de_publicacao(
     return [c for c in contas if c.network in metadados], metadados
 
 
+def _sessao_da_cancelada(session: Session, item_id: int, conta: Account) -> str | None:
+    """Sessão ou contêiner deixado pela publicação cancelada do mesmo item e conta (R8-2).
+
+    A rede pode ter aceitado aquele envio: o novo confere antes de enviar de novo.
+    """
+    if conta.network not in REDES_COM_SESSAO_ANTERIOR:
+        return None
+    sessao = func.coalesce(Publication.upload_url, Publication.previous_upload_url)
+    return session.scalars(
+        select(sessao)
+        .where(
+            Publication.item_id == item_id,
+            Publication.account_id == conta.id,
+            Publication.state == "cancelado",
+            sessao.is_not(None),
+        )
+        .order_by(Publication.id.desc())
+        .limit(1)
+    ).first()
+
+
 def cria_publicacoes(
     session: Session,
     item_id: int,
@@ -103,6 +125,7 @@ def cria_publicacoes(
                 metadata_id=metadados[conta.network].id,
                 network=conta.network,
                 scheduled_for=horario_da_rede[conta.network],
+                previous_upload_url=_sessao_da_cancelada(session, item_id, conta),
                 state=ESTADO_AGENDADO,
                 created_at=agora,
                 updated_at=agora,

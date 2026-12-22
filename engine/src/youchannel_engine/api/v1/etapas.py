@@ -22,7 +22,11 @@ from youchannel_engine.jobs.chain import (
 )
 from youchannel_engine.jobs.queue import JobState
 from youchannel_engine.pipeline.edit.etapas import etapas_do_item, salva_etapas_do_item
-from youchannel_engine.scheduler.dispatch import ENFILEIRADA, PUBLICANDO
+from youchannel_engine.scheduler.dispatch import (
+    ENFILEIRADA,
+    PUBLICANDO,
+    REDES_COM_SESSAO_ANTERIOR,
+)
 
 router = APIRouter(prefix="/videos", tags=["etapas"])
 
@@ -86,21 +90,31 @@ def gravar(
         salva_etapas_do_item(request.app.state.engine, video_id, corpo.etapas)
     except ValueError as erro:
         raise HTTPException(status_code=422, detail=str(erro)) from erro
-    # A refeitura troca o derivado (outro tamanho): a sessão de envio retomável da publicação que
-    # ainda não foi enviada não vale mais. `external_id` não é tocado (RN-11).
-    session.execute(
-        update(Publication)
-        .where(
-            Publication.item_id == video_id,
-            Publication.external_id.is_(None),
-            Publication.upload_url.is_not(None),
-        )
-        .values(upload_url=None)
-    )
+    _descarta_sessoes_de_envio(session, video_id)
     session.commit()
     # Só as etapas de edição rodam de novo: `so_edicao` faz a cadeia pular os metadados (LLM).
     fila.enqueue(video_id, KIND_CORTAR_SILENCIOS, {"so_edicao": True})
     return _saida(request, video_id)
+
+
+def _descarta_sessoes_de_envio(session: Session, video_id: int) -> None:
+    """A refeitura troca o derivado: a sessão de envio do que ainda não foi enviado não vale mais.
+
+    No YouTube e no Instagram a rede pode já ter aceitado o envio antigo (resposta perdida): a
+    sessão ou o contêiner fica em `previous_upload_url`, para o envio conferir antes de criar
+    outro (R8-2). `external_id` não é tocado (RN-11).
+    """
+    pendentes = (
+        Publication.item_id == video_id,
+        Publication.external_id.is_(None),
+        Publication.upload_url.is_not(None),
+    )
+    session.execute(
+        update(Publication)
+        .where(*pendentes, Publication.network.in_(REDES_COM_SESSAO_ANTERIOR))
+        .values(upload_url=None, previous_upload_url=Publication.upload_url)
+    )
+    session.execute(update(Publication).where(*pendentes).values(upload_url=None))
 
 
 def _transcrito(session: Session, video_id: int) -> bool:
