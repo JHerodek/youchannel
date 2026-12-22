@@ -9,12 +9,14 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from youchannel_engine import settings_store
 from youchannel_engine.api.v1.deps import SessionDep
 from youchannel_engine.comments.analysis.job import (
     KIND_ANALISAR_COMENTARIOS,
@@ -53,13 +55,14 @@ class AnaliseAceitaOut(BaseModel):
     job_id: int
 
 
-def _no_periodo(consulta: Any, inicio: date | None, fim: date | None) -> Any:
+def _no_periodo(consulta: Any, inicio: date | None, fim: date | None, fuso: ZoneInfo) -> Any:
+    """Os dias do período começam e terminam à meia-noite do fuso do usuário (RN-09)."""
     if inicio is not None:
         consulta = consulta.where(
-            Comentario.publicado_em >= datetime.combine(inicio, time.min, UTC)
+            Comentario.publicado_em >= datetime.combine(inicio, time.min, fuso)
         )
     if fim is not None:
-        limite = datetime.combine(fim + timedelta(days=1), time.min, UTC)
+        limite = datetime.combine(fim + timedelta(days=1), time.min, fuso)
         consulta = consulta.where(Comentario.publicado_em < limite)
     return consulta
 
@@ -71,6 +74,7 @@ def _ultimo(session: Session, coluna: Any) -> datetime | None:
 
 @router.get("/analise", response_model=AnaliseOut)
 def ler_analise(
+    request: Request,
     session: SessionDep,
     inicio: Annotated[date | None, Query()] = None,
     fim: Annotated[date | None, Query()] = None,
@@ -78,6 +82,7 @@ def ler_analise(
     """Contagens e exemplos do período (por data de publicação do comentário)."""
     if inicio is not None and fim is not None and fim < inicio:
         inicio, fim = fim, inicio  # período invertido vira o período certo
+    fuso = ZoneInfo(settings_store.valor(request.app.state.engine, "timezone"))
 
     linhas = session.execute(
         _no_periodo(
@@ -89,6 +94,7 @@ def ler_analise(
             .order_by(Comentario.publicado_em.desc(), Comentario.id.desc()),
             inicio,
             fim,
+            fuso,
         )
     ).all()
 
