@@ -310,6 +310,8 @@ export const TEXTOS = {
     conectarInstagram: 'Conectar Instagram',
     tiktok: 'TikTok',
     conectarTikTok: 'Conectar TikTok',
+    avisoTikTok:
+      "As publicações no TikTok saem como 'Só eu' (privado) até a auditoria do app pelo TikTok.",
     desconectar: 'Desconectar',
     precisaDeAcao: 'A conexão precisa da sua ação',
     comoReconectar: (botao: string): string => `Use o botão "${botao}" abaixo para reconectar.`,

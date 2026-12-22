@@ -73,3 +73,15 @@ describe('Contas: Instagram (RF-07)', () => {
     expect(screen.getByRole('listitem').textContent).toContain('Instagram')
   })
 })
+
+describe('r11-6: aviso de privacidade do TikTok', () => {
+  it('r11-6-contas: a tela Contas avisa que o TikTok publica como "Só eu"', async () => {
+    instalar()
+    render(<ContasPanel />)
+    expect(
+      await screen.findByText(
+        "As publicações no TikTok saem como 'Só eu' (privado) até a auditoria do app pelo TikTok.",
+      ),
+    ).toBeTruthy()
+  })
+})
