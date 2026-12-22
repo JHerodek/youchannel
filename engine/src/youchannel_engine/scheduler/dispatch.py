@@ -53,6 +53,7 @@ from youchannel_engine.publishers.base import (
     Publisher,
     Retomada,
 )
+from youchannel_engine.publishers.tiktok import PublishIdDesconhecidoError
 from youchannel_engine.publishers.youtube import PublisherRejectedError
 
 _log = logging.getLogger(__name__)
@@ -396,6 +397,20 @@ def _edicao_incompleta(engine: Engine, item_id: int) -> bool:
     return ultimo in (JobState.FALHOU, JobState.CANCELADO)
 
 
+def _falha_e_esquece_o_envio(engine: Engine, publicacao_id: int) -> None:
+    """R9-3: `falhou` e, no mesmo UPDATE, sem o ID recusado.
+
+    Nada reenvia sozinho; o "Repetir" do usuário, depois de conferir na rede, faz um envio novo.
+    """
+    with Session(engine) as session:
+        session.execute(
+            update(Publication)
+            .where(Publication.id == publicacao_id, Publication.state == PUBLICANDO)
+            .values(state=FALHOU, upload_url=None, external_id=None)
+        )
+        session.commit()
+
+
 def _marca(engine: Engine, publicacao_id: int, de: tuple[str, ...], para: str) -> int:
     """Transição condicional: só muda se o estado atual estiver em `de`. Devolve linhas afetadas."""
     with Session(engine) as session:
@@ -674,6 +689,17 @@ def criar_handler_publicacao(
             # Última tentativa (o worker conta esta e falha o job): falha definitiva (RN-06, RF-16).
             esgotada = ctx.attempts + 1 > MAX_RETRIES
             _marca(engine, publicacao_id, (PUBLICANDO,), FALHOU if esgotada else ENFILEIRADA)
+            raise
+        except PublishIdDesconhecidoError as erro:
+            _registra_tentativa(
+                engine,
+                publicacao_id,
+                agora,
+                TENTATIVA_REJEITADA,
+                "publish_id_desconhecido",
+                str(erro),
+            )
+            _falha_e_esquece_o_envio(engine, publicacao_id)
             raise
         except PublisherRejectedError as erro:
             _registra_tentativa(

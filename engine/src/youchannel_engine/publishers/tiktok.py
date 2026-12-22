@@ -65,6 +65,19 @@ CODIGOS_LIMITE_DIARIO = frozenset({"reached_active_user_cap", "spam_risk_too_man
 CODIGO_TOKEN_INVALIDO = "access_token_invalid"
 CODIGO_SEM_PERMISSAO = "scope_not_authorized"
 CODIGO_LIMITE_MINUTO = "rate_limit_exceeded"
+# Recusa definitiva do publish_id na consulta (R9-3). Endpoint não conferido: ver o README.
+CODIGOS_ID_RECUSADO = frozenset(
+    {"invalid_publish_id", "token_not_authorized_for_specified_publish_id", "invalid_param"}
+)
+STATUS_ID_RECUSADO = frozenset({400, 404})
+AVISO_ID_RECUSADO = (
+    "o envio anterior ao TikTok não foi confirmado (a rede não reconhece essa publicação) e nada "
+    "foi reenviado. Confira no TikTok antes de tentar de novo: repetir envia o vídeo outra vez"
+)
+
+
+class PublishIdDesconhecidoError(PublisherRejectedError):
+    """O TikTok recusou o publish_id: não dá para saber se o envio anterior virou vídeo."""
 
 
 def _bearer(token: str) -> dict[str, str]:
@@ -278,8 +291,14 @@ class TikTokPublisher:
         status, _cab, dados = self._transporte(
             "POST", STATUS_URL, _bearer(token), corpo, TIMEOUT_SECONDS
         )
-        if status != 200 or _codigo(dados) not in ("", "ok"):
-            raise _erro(status, dados)
+        codigo = _codigo(dados)
+        if status != 200 or codigo not in ("", "ok"):
+            erro = _erro(status, dados)
+            if isinstance(erro, PublisherRejectedError) and (
+                codigo in CODIGOS_ID_RECUSADO or status in STATUS_ID_RECUSADO
+            ):
+                raise PublishIdDesconhecidoError(AVISO_ID_RECUSADO)
+            raise erro
         bloco = _json(dados).get("data")
         if not isinstance(bloco, dict) or not isinstance(bloco.get("status"), str):
             raise TemporaryJobError("o TikTok não devolveu o estado da publicação")
