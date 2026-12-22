@@ -897,16 +897,15 @@ def test_r12_14_evento_que_sumiu_do_google_nao_trava_o_envio(
     assert "B" in [e["summary"] for e in google.eventos_ativos().values()]
     with _sessao(app) as session:
         vinculados = session.scalars(select(CalendarLink.appointment_id)).all()
-    assert vinculados == [segundo]
+    assert set(vinculados) == {primeiro, segundo}
 
     _ciclo(app, google, datetime(2026, 12, 17, 15, 0, tzinfo=UTC))
 
     with _sessao(app) as session:
-        novo = session.scalar(
+        mantido = session.scalar(
             select(CalendarLink.google_event_id).where(CalendarLink.appointment_id == primeiro)
         )
-    assert novo is not None and novo != evento_antigo
-    assert google.evento(novo)["summary"] == "A editado"
+    assert mantido == evento_antigo
 
 
 @pytest.mark.parametrize("status", [401, 403, 500])
@@ -927,3 +926,67 @@ def test_r12_14_outros_erros_ao_atualizar_continuam_falhando_o_ciclo(
             select(CalendarLink.google_event_id).where(CalendarLink.appointment_id == primeiro)
         )
     assert vinculo == evento_antigo
+
+
+def _apagado_no_google_entre_a_leitura_e_o_envio(
+    app: FastAPI, google: AgendaFalsaDoGoogle, monkeypatch: pytest.MonkeyPatch, status: int
+) -> tuple[int, int, str]:
+    """A sincronizado e editado, B novo; o evento de A é apagado logo antes da atualização."""
+    antes = datetime(2026, 12, 17, 11, 0, tzinfo=UTC)
+    primeiro = _compromisso(app, "A", antes)
+    _ciclo(app, google, datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
+    with _sessao(app) as session:
+        evento_antigo = session.scalar(select(CalendarLink.google_event_id))
+        assert evento_antigo is not None
+        compromisso = session.get_one(Appointment, primeiro)
+        compromisso.title = "A editado"
+        compromisso.updated_at = datetime(2026, 12, 17, 13, 0, tzinfo=UTC)
+        session.commit()
+    segundo = _compromisso(app, "B", antes)
+
+    def atualizar(evento_id: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        google.apagar_no_google(evento_id)
+        raise ErroHttpDaAgenda(status)
+
+    monkeypatch.setattr(google, "atualizar", atualizar)
+    return primeiro, segundo, evento_antigo
+
+
+@pytest.mark.parametrize("status", [404, 410])
+def test_r12_18_envio_recusado_mantem_o_vinculo_e_nao_recria_o_evento(
+    app: FastAPI, google: AgendaFalsaDoGoogle, monkeypatch: pytest.MonkeyPatch, status: int
+) -> None:
+    primeiro, segundo, evento_antigo = _apagado_no_google_entre_a_leitura_e_o_envio(
+        app, google, monkeypatch, status
+    )
+
+    resultado = _ciclo(app, google, datetime(2026, 12, 17, 14, 0, tzinfo=UTC))
+
+    assert resultado.enviados == 1
+    assert [e["summary"] for e in google.eventos_ativos().values()] == ["B"]
+    with _sessao(app) as session:
+        vinculos = dict(
+            session.execute(select(CalendarLink.appointment_id, CalendarLink.google_event_id)).all()
+        )
+    assert set(vinculos) == {primeiro, segundo}
+    assert vinculos[primeiro] == evento_antigo
+
+
+@pytest.mark.parametrize("status", [404, 410])
+def test_r12_18_ciclo_seguinte_cancela_o_compromisso_apagado_no_google(
+    app: FastAPI, google: AgendaFalsaDoGoogle, monkeypatch: pytest.MonkeyPatch, status: int
+) -> None:
+    primeiro, _segundo, _evento_antigo = _apagado_no_google_entre_a_leitura_e_o_envio(
+        app, google, monkeypatch, status
+    )
+    _ciclo(app, google, datetime(2026, 12, 17, 14, 0, tzinfo=UTC))
+
+    _ciclo(app, google, datetime(2026, 12, 17, 15, 0, tzinfo=UTC))
+
+    assert [e["summary"] for e in google.eventos_ativos().values()] == ["B"]
+    with _sessao(app) as session:
+        assert session.get_one(Appointment, primeiro).state == "cancelado"
+        vinculo = session.scalar(
+            select(CalendarLink).where(CalendarLink.appointment_id == primeiro)
+        )
+    assert vinculo is None
