@@ -242,6 +242,12 @@ class InstagramPublisher:
         Devolve o contêiner e se ele já está publicado (nada a enviar nem a publicar).
         """
         conteiner: str | None = None
+        # Contêiner de antes de trocar etapas ou cancelar (R8-2): leva o vídeo antigo, então só
+        # vale se a rede já o publicou.
+        anterior = retomada.sessao_anterior
+        if retomada.sessao is None and anterior is not None:
+            if self._estado_conteiner(token, anterior) == PUBLISHED:
+                return anterior, True
         if retomada.sessao is not None:
             estado = self._estado_conteiner(token, retomada.sessao)
             if estado == PUBLISHED:
