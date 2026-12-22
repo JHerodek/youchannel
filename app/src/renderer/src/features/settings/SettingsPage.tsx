@@ -3,6 +3,7 @@ import { SincronizacaoDaAgenda } from '../accounts/SincronizacaoDaAgenda'
 import type { ChaveDeConfiguracao, MudancasDeConfiguracao } from '../../../../shared/ipc'
 import { TEXTOS } from '../../lib/strings'
 import { FUSOS_SUGERIDOS, IDIOMAS, mudancasAlteradas } from './configuracoesLogica'
+import { EVENTO_CONFIGURACOES_SALVAS } from './eventoDeConfiguracoes'
 
 type Valores = Partial<Record<ChaveDeConfiguracao, string | boolean>>
 
@@ -66,6 +67,7 @@ export function SettingsPage() {
       setValores(paraFormulario(atualizado.values))
       setErro(null)
       setMensagem(textos.salvo)
+      window.dispatchEvent(new Event(EVENTO_CONFIGURACOES_SALVAS))
     } catch {
       setErro(textos.erroSalvar)
     }

@@ -141,6 +141,9 @@ export const TEXTOS = {
     proximoHorarioSugerido: (quando: string): string => `Próximo horário sugerido: ${quando}`,
     agendamentoAjuda: 'Use o seu horário local. O app guarda em UTC.',
     aprovar: 'Aprovar e agendar',
+    aguardandoFuso: 'Aguardando o motor informar o fuso horário para liberar o agendamento…',
+    edicaoNaoSalvavel: (redes: string[]): string =>
+      `Não foi aprovado: corrija o texto de ${redes.join(', ')} (título vazio ou acima do limite).`,
     faltaTexto: (redes: string[]): string =>
       `Para aprovar, escreva e salve o texto de: ${redes.join(', ')}.`,
     semConta: (redes: string[]): string =>

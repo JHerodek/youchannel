@@ -57,6 +57,7 @@ function instalar(overrides: Partial<YouChannelApi> = {}) {
       ],
       total: 1,
     }),
+    lerConfiguracoes: vi.fn().mockResolvedValue({ values: {} }),
     lerRevisao: vi.fn().mockResolvedValue(revisao()),
     editarMetadados: vi.fn(),
     aprovarRevisao: vi
