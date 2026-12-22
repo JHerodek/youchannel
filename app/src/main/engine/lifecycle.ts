@@ -101,7 +101,14 @@ export async function superviseEngine(
     try {
       current = await startEngine(deps)
     } catch (error) {
-      if (!stopped) hooks.onFailed(String(error))
+      if (stopped) return
+      if (restarts >= maxRestarts) {
+        hooks.onFailed(String(error))
+        return
+      }
+      restarts += 1
+      hooks.onRestarting(restarts)
+      await restart()
       return
     }
     watch(current)
