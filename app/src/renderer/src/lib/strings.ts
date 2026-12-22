@@ -137,6 +137,8 @@ export const TEXTOS = {
     excedido: 'Passa do limite da rede. Encurte antes de salvar.',
     salvar: 'Salvar metadados',
     salvando: 'Salvando…',
+    textoAprovadoBloqueado: 'O texto aprovado não pode ser editado nesta etapa.',
+    textoBloqueado: 'O texto só pode ser editado enquanto o vídeo está pronto para revisão.',
     agendamento: 'Agendar para',
     proximoHorarioSugerido: (quando: string): string => `Próximo horário sugerido: ${quando}`,
     agendamentoAjuda: 'Use o seu horário local. O app guarda em UTC.',
