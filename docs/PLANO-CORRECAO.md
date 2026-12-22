@@ -323,7 +323,7 @@ Registro feito depois da R18, sem rodada limpa (ver "Decisões tomadas"). Cada i
 - Merge antes do fim do CI do próprio PR: #322 (merge 19:56:40Z; CI concluiu 20:01:15Z) e #330 (merge 20:12:57Z; CI concluiu 20:13:25Z).
 - Sem check run registrado no head: #327 (merge 20:12:48Z) e #331 (merge 20:13:04Z). Não confirmados como verdes antes do merge.
 - Confirmados verdes antes do merge: #323, #324, #325, #326, #328 e #329.
-- A `main` em c69a195 (merge do #331) ficou com o check "Lint, testes e e2e (Linux)" em `failure` (20:16:59Z): conflito semântico entre #323 (R18-10) e #329 (R18-09). Tratado como R18-11, **em aberto**: não há PR de R18-11 no registro.
+- A `main` em c69a195 (merge do #331) ficou com o check "Lint, testes e e2e (Linux)" em `failure` (20:16:59Z), por conflito semântico entre #323 (R18-10) e #329 (R18-09): o teste de ligação da chave do LLM recebia um mock do Electron sem `protocol`. Tratado como R18-11 e **resolvido pelo #333** (merge em 2026-12-22, 20:28:49Z; check do head em `success` às 20:28:34Z, antes do merge). A `main` em 2a2d94d ficou verde no check do head; o PR #334 (esta documentação) recebeu o merge da `main` e reexecuta o CI.
 
 ### Corrigidos (R5)
 - R5-B4: evento do Google sem duração não trava a sincronização — PR #169, merge em 2026-12-21.
@@ -513,6 +513,7 @@ Registro feito depois da R18, sem rodada limpa (ver "Decisões tomadas"). Cada i
 - R18-09: ligação da chave do LLM e e2e isolado do perfil — PR #329, merge em 2026-12-22.
 - R18-05: retentativa, teto e transcrição sem efeito colateral — PR #330, merge em 2026-12-22.
 - R18-02: repetir respeita edição ativa e publicação cancelada — PR #331, merge em 2026-12-22.
+- R18-11: mock do Electron com `protocol` no teste de ligação da chave do LLM (CI da `main` em c69a195 vermelho); resolve a CI vermelha de R18-09 e R18-10 — PR #333, merge em 2026-12-22.
 
 ### Decisões tomadas (R5 a R18)
 
@@ -541,8 +542,8 @@ Datas de 2026-12-22, salvo indicação. Escolhas do usuário, pela caixa de perg
 
 ### Residuais (em aberto em 2026-12-22)
 
-- **CI da `main` vermelha em c69a195:** conflito semântico entre #323 e #329; tarefa R18-11, sem PR no registro: **em aberto**.
-- **R18-12 (arquivo em uso no Windows):** sem PR no registro: **em aberto**.
+- **CI da `main` vermelha em c69a195:** resolvida pelo R18-11 (#333, merge em 2026-12-22).
+- **R18-12 (arquivo em uso no Windows):** sem PR no registro em 2026-12-22: **em aberto**.
 - **Merges antes da CI verde do próprio PR:** #322 e #330 (ver "Confirmação de CI da R18"); #327 e #331 sem check run registrado. Conferir o estado desses commits na `main`.
 - **e2e `rf31_conectar_google_agenda`:** timeout único no CI, causa não confirmada; localmente falha com dados antigos em `/root/.local/share/YouChannel`. O perfil isolado entrou no R18-09 (#329), mas a estabilidade no CI não foi confirmada.
 - **e2e `rf05` com seletor `/^Aprovado/`:** sensível ao estado do `HOME`.
