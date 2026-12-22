@@ -21,6 +21,7 @@ export const IPC_CHANNELS = {
   listarMiniaturas: 'review:list-thumbnails',
   escolherMiniatura: 'review:choose-thumbnail',
   listarEtapas: 'review:list-stages',
+  urlDoVideo: 'review:video-url',
   salvarEtapas: 'review:save-stages',
   lerProximoPico: 'review:next-peak',
   lerConfiguracoes: 'settings:get',
@@ -451,6 +452,8 @@ export interface YouChannelApi {
   agendarRedesFaltantes: (videoId: number, agendadoPara: string) => Promise<RevisaoDoVideo>
   descartarRevisao: (videoId: number) => Promise<RevisaoDoVideo>
   listarMiniaturas: (videoId: number) => Promise<ListaDeMiniaturas>
+  /** URL do vídeo que seria publicado, atendida pelo main; não revela o caminho do arquivo. */
+  urlDoVideo: (videoId: number) => Promise<string>
   escolherMiniatura: (videoId: number, derivadoId: number) => Promise<ListaDeMiniaturas>
   listarEtapas: (videoId: number) => Promise<EtapasDoVideo>
   salvarEtapas: (videoId: number, mudancas: MudancasDeEtapas) => Promise<EtapasDoVideo>
@@ -636,6 +639,9 @@ export function validaVideoDaRevisao(args: readonly unknown[], canal: string): n
   if (!idValido(videoId)) throw new Error('ID de vídeo inválido')
   return videoId
 }
+
+/** Protocolo do main por onde o player da Revisão recebe o vídeo (a CSP o libera em media-src). */
+export const PROTOCOLO_DO_VIDEO = 'youchannel-video'
 
 /** Valida `review:next-peak`: o nome da rede e, se houver, o ID do item (R12-11). */
 export function validaRedeDoPico(args: readonly unknown[]): { rede: string; itemId?: number } {

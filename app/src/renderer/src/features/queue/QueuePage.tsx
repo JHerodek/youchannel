@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { AcaoDaFila, JobResumo } from '../../../../shared/ipc'
 import { TEXTOS } from '../../lib/strings'
 import { acoesDisponiveis, ordenarJobs, rotuloDoEstado, rotuloDoTipo } from './filaLogica'
+import { useMiniaturas } from './useMiniaturas'
 
 /** Intervalo entre consultas da lista. A fila é a fonte da verdade; a tela só reflete o motor. */
 export const INTERVALO_FILA_MS = 1000
@@ -9,6 +10,7 @@ export const INTERVALO_FILA_MS = 1000
 export function QueuePage() {
   const [jobs, setJobs] = useState<JobResumo[] | null>(null)
   const [erro, setErro] = useState<string | null>(null)
+  const miniaturas = useMiniaturas(jobs)
 
   useEffect(() => {
     let ativo = true
@@ -54,6 +56,13 @@ export function QueuePage() {
         <ul className="space-y-3">
           {jobs.map((job) => (
             <li key={job.id} className="space-y-1 rounded-lg border border-neutral-400 p-3">
+              {job.itemId !== null && miniaturas[job.itemId] && (
+                <img
+                  src={miniaturas[job.itemId]}
+                  alt={TEXTOS.fila.miniatura(job.itemId)}
+                  className="h-16 rounded"
+                />
+              )}
               <p className="font-medium">
                 {rotuloDoTipo(job.kind)} · {rotuloDoEstado(job.state)}
               </p>

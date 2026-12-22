@@ -71,6 +71,10 @@ export function ReviewPage() {
   const [horarioDigitado, setHorarioDigitado] = useState<string | null>(null)
   // null: ainda não lido. Sem ele não se sugere nem se agenda (RN-09).
   const [fuso, setFuso] = useState<string | null>(null)
+  // Cada carga recria o player: a edição refeita troca o arquivo sem mudar a URL.
+  const [video, setVideo] = useState<{ url: string; carga: number } | null>(null)
+  const [erroVideo, setErroVideo] = useState(false)
+  const cargaDoVideoRef = useRef(0)
   const [miniaturas, setMiniaturas] = useState<MiniaturaDaRevisao[]>([])
   const [erroMiniaturas, setErroMiniaturas] = useState(false)
   const [etapas, setEtapas] = useState<EtapasDoVideo | null>(null)
@@ -205,6 +209,8 @@ export function ReviewPage() {
       setSemConta([])
       setErro(null)
       carregada = novaRevisao
+      setVideo(null)
+      void carregarVideo(videoId, abertura)
     } catch {
       if (abertura === aberturaRef.current) setErro(TEXTOS.revisao.erroCarregar)
       return
@@ -279,10 +285,24 @@ export function ReviewPage() {
       pedidoDeEtapasRef.current += 1
       mostrarEtapas(novas, null)
       setMensagemEtapas(TEXTOS.revisao.etapasSalvas)
+      // Ligar ou desligar uma etapa já muda qual arquivo será publicado.
+      void carregarVideo(revisao.item.id, abertura)
       // A edição roda de novo: os quadros e a capa podem ter mudado.
       await carregarMiniaturas(revisao.item.id, abertura)
     } catch {
       if (abertura === aberturaRef.current) setMensagemEtapas(TEXTOS.revisao.erroEtapas)
+    }
+  }
+
+  async function carregarVideo(videoId: number, abertura: number): Promise<void> {
+    const carga = ++cargaDoVideoRef.current
+    try {
+      const url = await window.youchannel.urlDoVideo(videoId)
+      if (abertura !== aberturaRef.current || carga !== cargaDoVideoRef.current) return
+      setVideo({ url, carga })
+      setErroVideo(false)
+    } catch {
+      // sem a URL não há player; a próxima abertura ou mudança do item tenta de novo
     }
   }
 
@@ -330,6 +350,7 @@ export function ReviewPage() {
       return
     }
     acompanhadoRef.current = { abertura: visto.abertura, estado, concluidos }
+    void carregarVideo(videoId, visto.abertura)
     await carregarMiniaturas(videoId, visto.abertura)
     await recarregarEtapas(videoId, visto.abertura)
   }
@@ -543,6 +564,21 @@ export function ReviewPage() {
               fuso &&
               ` · ${textos.agendadoPara(new Date(revisao.item.scheduledFor).toLocaleString('pt-BR', { timeZone: fuso }))}`}
           </p>
+          {video && (
+            <div>
+              <h3 className="font-semibold">{textos.videoTitulo}</h3>
+              <video
+                key={video.carga}
+                src={video.url}
+                controls
+                preload="metadata"
+                aria-label={textos.videoRotulo}
+                className="max-h-96 w-full rounded"
+                onError={() => setErroVideo(true)}
+              />
+              {erroVideo && <p role="alert">{textos.erroVideo}</p>}
+            </div>
+          )}
           {etapas && (
             <div className="space-y-2">
               <h3 className="font-semibold">{textos.etapasTitulo}</h3>

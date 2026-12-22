@@ -7,12 +7,14 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 
 from youchannel_engine.api.v1.deps import QueueDep, SessionDep
 from youchannel_engine.api.v1.schemas import ImportarRequest, ItemOut, JobAceito, ListaVideos
 from youchannel_engine.db.models import Item
+from youchannel_engine.pipeline.edit.etapas import video_final
 
 router = APIRouter(prefix="/videos", tags=["videos"])
 
@@ -49,3 +51,16 @@ def detalhar(video_id: int, session: SessionDep) -> ItemOut:
     if item is None:
         raise HTTPException(status_code=404, detail="Video not found")
     return ItemOut.model_validate(item)
+
+
+@router.get("/{video_id}/video", response_class=FileResponse)
+def assistir(video_id: int, request: Request) -> FileResponse:
+    """Vídeo que seria publicado, para o player da Revisão; o `FileResponse` atende `Range`."""
+    try:
+        caminho = video_final(request.app.state.engine, video_id)
+    except LookupError as erro:
+        raise HTTPException(status_code=404, detail="Video not found") from erro
+    if not caminho.is_file():
+        raise HTTPException(status_code=404, detail="Video file not found")
+    # A edição refeita troca o arquivo sem mudar a URL: nada de cache.
+    return FileResponse(caminho, headers={"Cache-Control": "no-store"})

@@ -62,6 +62,7 @@ export const TEXTOS = {
   fila: {
     titulo: 'Fila',
     vazia: 'Nenhum item na fila.',
+    miniatura: (itemId: number): string => `Miniatura do vídeo ${itemId}`,
     erroLista: 'Não foi possível atualizar a fila. Tentando de novo…',
     erroAcao: 'Não foi possível concluir a ação. Veja se o item ainda está nesse estado.',
     tentativas: (quantidade: number): string =>
@@ -121,6 +122,9 @@ export const TEXTOS = {
     etapasSalvas: 'Etapas salvas. A edição deste vídeo roda de novo.',
     etapasNadaMudou: 'Nenhuma etapa mudou.',
     erroEtapas: 'Não foi possível salvar as etapas. Confira se o vídeo já foi transcrito.',
+    videoTitulo: 'Vídeo',
+    videoRotulo: 'Vídeo que será publicado',
+    erroVideo: 'Não foi possível reproduzir o vídeo aqui.',
     miniaturasTitulo: 'Quadro e capa',
     miniaturasVazias:
       'Os quadros e a capa aparecem aqui quando a etapa estiver ligada nas configurações.',
@@ -279,6 +283,8 @@ export const TEXTOS = {
     recusadoPeloMotor: (motivo: string): string => `Não foi possível reagendar: ${motivo}`,
     filtroRede: 'Rede',
     filtroEstado: 'Estado',
+    filtroDataInicial: 'De',
+    filtroDataFinal: 'Até',
     todas: 'Todas',
     cancelar: 'Cancelar publicação',
     publicarAgora: 'Publicar agora',

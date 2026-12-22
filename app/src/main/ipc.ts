@@ -56,6 +56,7 @@ import {
   validaIdDoCompromisso,
   ListaDeMetricas,
 } from '../shared/ipc'
+import { urlDoVideo } from './video/protocolo'
 
 // Subconjunto de ipcMain usado aqui; permite testar sem o Electron.
 export interface IpcMainLike {
@@ -267,6 +268,13 @@ export function registerReviewHandlers(ipc: IpcMainLike, handlers: ReviewHandler
     const { videoId, mudancas } = validaEtapasDoVideo(args)
     return handlers.salvarEtapas(videoId, mudancas)
   })
+}
+
+/** Player da Revisão: o renderer só recebe a URL do protocolo próprio, nunca o caminho. */
+export function registerVideoHandlers(ipc: IpcMainLike): void {
+  ipc.handle(IPC_CHANNELS.urlDoVideo, (_event, ...args) =>
+    urlDoVideo(validaVideoDaRevisao(args, IPC_CHANNELS.urlDoVideo)),
+  )
 }
 
 export interface SettingsHandlers {
