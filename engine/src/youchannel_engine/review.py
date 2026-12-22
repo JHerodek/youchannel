@@ -13,11 +13,16 @@ from typing import Any, cast
 from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
 
-from youchannel_engine.db.models import Item, ItemMetadata, Publication
+from youchannel_engine.db.models import Item, ItemMetadata, Job, Publication
 from youchannel_engine.jobs.cleanup import limpar_se_concluido
+from youchannel_engine.jobs.queue import JobState
 from youchannel_engine.pipeline.metadata.limits import adjust_to_limits
 from youchannel_engine.pipeline.metadata.types import NETWORKS, Network, NetworkMetadata
-from youchannel_engine.scheduler.dispatch import JobEmExecucaoError, cancela_jobs_pendentes
+from youchannel_engine.scheduler.dispatch import (
+    KIND_PUBLICAR,
+    JobEmExecucaoError,
+    cancela_jobs_pendentes,
+)
 
 ITEM_PARA_REVISAR = "transcrito"
 ITEM_APROVADO = "aprovado"
@@ -111,6 +116,67 @@ def aprova(
     return item
 
 
+def _cancela_publicacao(session: Session, publicacao: Publication, agora: datetime) -> bool:
+    """Cancela a publicação e os jobs dela. Devolve False se ela mudou de estado no meio.
+
+    Levanta `JobEmExecucaoError` se o envio está em execução. Quem chama confirma a transação.
+    """
+    cancela_jobs_pendentes(session, publicacao.id)
+    # UPDATE condicionado ao estado lido (R6-1).
+    resultado = session.execute(
+        update(Publication)
+        .where(Publication.id == publicacao.id, Publication.state == publicacao.state)
+        .values(state="cancelado", updated_at=agora)
+    )
+    return int(cast(Any, resultado).rowcount) == 1
+
+
+def envio_em_andamento(session: Session, item_id: int) -> bool:
+    """Alguma publicação do item está sendo enviada agora (R12-30)."""
+    estados: dict[int, str] = {
+        publicacao_id: estado
+        for publicacao_id, estado in session.execute(
+            select(Publication.id, Publication.state).where(Publication.item_id == item_id)
+        )
+    }
+    if "publicando" in estados.values():
+        return True
+    em_execucao = session.scalars(
+        select(Job).where(Job.kind == KIND_PUBLICAR, Job.state == JobState.EM_EXECUCAO)
+    )
+    return any((job.payload or {}).get("publication_id") in estados for job in em_execucao)
+
+
+def devolve_para_revisao(session: Session, item_id: int) -> set[str]:
+    """Item aprovado cujo texto vai mudar volta à Revisão (R12-30, RN-03).
+
+    Cancela as publicações que ainda não saíram. Devolve as redes que já receberam o vídeo
+    (com ID) e ainda não concluíram: o texto delas não pode mudar. Item não aprovado fica como
+    está. Levanta `JobEmExecucaoError` com envio em andamento. Não confirma a transação: quem
+    chama troca o texto e confirma tudo junto, ou desfaz.
+    """
+    # Escreve primeiro: com a trava de escrita tomada, o que se lê abaixo não muda no meio.
+    voltou = session.execute(
+        update(Item)
+        .where(Item.id == item_id, Item.state == ITEM_APROVADO)
+        .values(state=ITEM_PARA_REVISAR, approved_at=None, scheduled_for=None)
+    )
+    if int(cast(Any, voltou).rowcount) == 0:
+        return set()
+    if envio_em_andamento(session, item_id):
+        raise JobEmExecucaoError(f"item {item_id} com envio em andamento")
+    agora = datetime.now(UTC)
+    ja_recebidas: set[str] = set()
+    for publicacao in session.scalars(select(Publication).where(Publication.item_id == item_id)):
+        if publicacao.state not in _PUBLICACAO_CANCELAVEL:
+            continue
+        if publicacao.external_id is not None:
+            ja_recebidas.add(publicacao.network)
+        elif not _cancela_publicacao(session, publicacao, agora):
+            raise JobEmExecucaoError(f"publicação {publicacao.id} mudou de estado")
+    return ja_recebidas
+
+
 def descarta(session: Session, item_id: int) -> Item:
     """Descarta o item e cancela as publicações dele que ainda não saíram (RN-03, RF-05).
 
@@ -126,15 +192,8 @@ def descarta(session: Session, item_id: int) -> Item:
     try:
         for publicacao in publicacoes:
             if publicacao.state in _PUBLICACAO_CANCELAVEL:
-                cancela_jobs_pendentes(session, publicacao.id)
-                # UPDATE condicionado ao estado lido (R6-1): se o worker ou o tique mudou a
-                # publicação no meio, o descarte inteiro é desfeito.
-                resultado = session.execute(
-                    update(Publication)
-                    .where(Publication.id == publicacao.id, Publication.state == publicacao.state)
-                    .values(state="cancelado", updated_at=agora)
-                )
-                if int(cast(Any, resultado).rowcount) == 0:
+                # Se o worker ou o tique mudou a publicação no meio, o descarte é desfeito.
+                if not _cancela_publicacao(session, publicacao, agora):
                     session.rollback()
                     raise AcaoInvalidaError(
                         "publicação mudou de estado; tente de novo em instantes"

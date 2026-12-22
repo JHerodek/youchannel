@@ -23,6 +23,7 @@ from youchannel_engine.db.models import Derivative, Item, Publication, Setting
 _log = logging.getLogger(__name__)
 
 ITEM_CONCLUIDO = "concluido"
+ITEM_EM_REVISAO = "transcrito"
 PUBLICACAO_CANCELADA = "cancelado"
 PUBLICACAO_PUBLICADA = "publicado"
 
@@ -60,6 +61,9 @@ def limpar_se_concluido(
             return False
         item = session.get(Item, item_id)
         if item is None:
+            return False
+        # Item que voltou à Revisão (R12-30) não conclui antes da nova aprovação.
+        if not manter_estado and item.state == ITEM_EM_REVISAO:
             return False
         publicacoes = session.scalars(
             select(Publication).where(Publication.item_id == item_id)

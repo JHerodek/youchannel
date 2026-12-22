@@ -271,7 +271,9 @@ def agenda_na_revisao(
     """
     regra = regra_ativa(session)
     contas, metadados = alvos_de_publicacao(session, item_id, regra)
-    cria_publicacoes(session, item_id, regra, contas, metadados, horario, agora)
+    # Item que voltou à Revisão (R12-30): quem já tem publicação ativa não ganha outra.
+    novas = contas_que_faltam(session, item_id, regra, contas)
+    cria_publicacoes(session, item_id, regra, novas, metadados, horario, agora)
     com_conta = {conta.network for conta in contas}
     return [rede for rede in regra.redes if rede in metadados and rede not in com_conta]
 
@@ -361,6 +363,7 @@ def aplica_modo_automatico(engine: Engine, item_id: int, agora: datetime) -> boo
         regra = regra_ativa(session)
         # Só agenda numa rede com conta conectada e metadados gerados para ela.
         contas, metadados = alvos_de_publicacao(session, item_id, regra)
+        contas = contas_que_faltam(session, item_id, regra, contas)
         if not contas:
             return False
         fuso = settings_store.valor(engine, "timezone")
