@@ -10,7 +10,8 @@
   guardando a URL da página (sem o token) em uma chave própria (R6-3).
 - A próxima página fica pendente na mesma transação dos comentários da atual: fechar o app no
   meio não perde as que faltam (R10-1).
-- A recusa de uma mídia do Instagram não impede a coleta das seguintes (R10-1).
+- A recusa de uma mídia do Instagram não impede a coleta das seguintes (R10-1); se todas forem
+  recusadas, o job falha, para o motivo não ficar só no log (R10-14).
 - Pendência recusada de vez pela rede (ex.: `pageToken` inválido) é descartada; a do YouTube é
   por canal, e a falha do YouTube não impede a coleta do Instagram (R7-4).
 - Sem dados do autor (RN-18): o modelo `Comentario` não tem coluna para isso.
@@ -49,6 +50,7 @@ CONTA_CONECTADA = "conectada"
 ADIAMENTO_POR_PUBLICACAO = timedelta(hours=1)
 CHAVE_PENDENTES_YOUTUBE = "coleta_comentarios_youtube_pendentes"  # + ":<id do canal>"
 CHAVE_PENDENTES_INSTAGRAM = "coleta_comentarios_instagram_pendentes"  # + ":<id do vídeo>"
+MENSAGEM_INSTAGRAM_RECUSADO = "A coleta do Instagram foi recusada pela API"
 
 
 logger = logging.getLogger(__name__)
@@ -179,6 +181,17 @@ def _novas(
         respostas = tuple(r for r in conversa.respostas if r.id_externo not in conhecidos)
         novas.append(ConversaColetada(conversa.comentario, respostas))
     return novas, False
+
+
+def _anotando(
+    buscar: Callable[[str | None], PaginaDeComentarios],
+    lidas: list[PaginaDeComentarios],
+    pagina_token: str | None,
+) -> PaginaDeComentarios:
+    """Busca a página e a anota em `lidas`: mídia com alguma página lida não conta como recusada."""
+    pagina = buscar(pagina_token)
+    lidas.append(pagina)
+    return pagina
 
 
 @dataclass(frozen=True, slots=True)
@@ -318,20 +331,30 @@ def criar_handler_coletar_comentarios(
             if conta is not None:
                 conta_ig = _id_da_conta_conectada(engine, REDE_INSTAGRAM)
                 token_ig = instagram.token_de(conta_ig if conta_ig is not None else 0)
-                for media_id in instagram.coletor.videos(token_ig, conta):
+                midias = instagram.coletor.videos(token_ig, conta)
+                recusas: list[ErroDeComentarios] = []
+                for media_id in midias:
                     # A recusa de uma mídia não impede as outras; quota e falha temporária sobem.
+                    lidas: list[PaginaDeComentarios] = []
+                    buscar = partial(instagram.coletor.pagina, token_ig, media_id)
                     try:
                         novos[REDE_INSTAGRAM] += percorrer(
                             REDE_INSTAGRAM,
                             f"{CHAVE_PENDENTES_INSTAGRAM}:{media_id}",
-                            partial(instagram.coletor.pagina, token_ig, media_id),
+                            partial(_anotando, buscar, lidas),
                             conhecidos,
                             momento,
                             descartar_recusada=True,
                         )
-                    except ErroDeComentarios:
+                    except ErroDeComentarios as exc:
                         logger.warning(
                             "Instagram refused comments of media %s", media_id, exc_info=True
                         )
+                        if not lidas:
+                            recusas.append(exc)
+                if midias and len(recusas) == len(midias):
+                    raise ErroDeComentarios(
+                        f"{MENSAGEM_INSTAGRAM_RECUSADO}: {recusas[-1]}"
+                    ) from recusas[-1]
 
     return coletar

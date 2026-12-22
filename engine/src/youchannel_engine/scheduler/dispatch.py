@@ -278,16 +278,25 @@ def _antes_do_horario(engine: Engine, publicacao_id: int) -> bool:
         return horario > agora
 
 
-def _atrasada_alem_da_tolerancia(engine: Engine, publicacao_id: int) -> bool:
+def _atrasada_alem_da_tolerancia(engine: Engine, publicacao_id: int, ctx: JobContext) -> bool:
     """RN-07 em toda rede: horário vencido há mais de 2 h vai a `atrasado` (FC3-T11, FC4-T01).
 
     Vale com ou sem agendamento nativo e também para a publicação esperando quota ou repetindo
     depois de falha: publicar agora sairia fora da tolerância; o usuário decide entre "Publicar
     agora" e "Remarcar".
+
+    `publicando` entra quando é resto de uma queda (sem outro job vivo) e a rede não confirmou o
+    envio (sem `external_id`). A sessão guardada não é confirmação (o envio pode estar pela
+    metade) e fica na publicação para o reenvio conferir antes de criar outra (R10-15).
     """
     with Session(engine) as session:
         publicacao = session.get(Publication, publicacao_id)
-        if publicacao is None or publicacao.state not in _ESTADOS_PUBLICAVEIS:
+        if publicacao is None:
+            return False
+        sem_confirmacao = publicacao.state == PUBLICANDO and publicacao.external_id is None
+        if publicacao.state not in _ESTADOS_PUBLICAVEIS and not (
+            sem_confirmacao and _retomavel_apos_queda(engine, publicacao_id, ctx)
+        ):
             return False
         if publicacao.scheduled_for is None:
             return False
@@ -533,7 +542,7 @@ def criar_handler_publicacao(
             _marca(engine, publicacao_id, de, REQUER_ACAO)
             _log.info("publication %s: account disconnected; action required", publicacao_id)
             return
-        if _atrasada_alem_da_tolerancia(engine, publicacao_id):
+        if _atrasada_alem_da_tolerancia(engine, publicacao_id, ctx):
             _log.info("publication %s is late beyond tolerance; marked late (RN-07)", publicacao_id)
             return
         if _devolve_envio_antecipado(engine, publicacao_id):

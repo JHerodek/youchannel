@@ -889,3 +889,66 @@ def test_r6_2_reagendar_durante_o_handler_nao_envia_no_horario_antigo(
     assert _estado(banco, pid)[0] == AGENDADO
     with Session(banco) as session:
         assert session.scalars(select(PublicationAttempt)).all() == []
+
+
+@pytest.mark.parametrize("sessao", [None, "https://upload.example/s1"])
+def test_r10_15_publicando_sem_confirmacao_alem_de_2h_vai_a_atrasado(
+    banco: Engine, tmp_path: Path, sessao: str | None
+) -> None:
+    """R10-15, RN-07: queda no meio do envio e reabertura tardia não retoma o envio."""
+    pid = _publicacao(
+        banco, tmp_path, agendada=datetime.now(UTC) - timedelta(hours=3), estado="publicando"
+    )
+    with Session(banco) as session:
+        session.execute(update(Publication).where(Publication.id == pid).values(upload_url=sessao))
+        session.commit()
+    adaptador = PublisherFalso()
+
+    criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda _c: "t")(_ctx(banco, pid))
+
+    assert adaptador.chamadas == []
+    assert _estado(banco, pid) == (ATRASADO, None, sessao)  # a sessão fica para a conferência
+
+
+def test_r10_15_publicando_com_envio_confirmado_alem_de_2h_nao_vai_a_atrasado(
+    banco: Engine, tmp_path: Path
+) -> None:
+    """R10-15: com o ID da rede gravado o envio já aconteceu; só falta concluir."""
+    pid = _publicacao(
+        banco, tmp_path, agendada=datetime.now(UTC) - timedelta(hours=3), estado="publicando"
+    )
+    with Session(banco) as session:
+        session.execute(update(Publication).where(Publication.id == pid).values(external_id="vid1"))
+        session.commit()
+    adaptador = PublisherFalso()
+
+    criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda _c: "t")(_ctx(banco, pid))
+
+    assert _estado(banco, pid)[0] == PUBLICADO
+
+
+def test_r10_15_publicando_com_outro_job_em_execucao_nao_muda(
+    banco: Engine, tmp_path: Path
+) -> None:
+    """R10-15: envio vivo em outro job não é resto de queda; a RN-07 não o interrompe."""
+    pid = _publicacao(
+        banco, tmp_path, agendada=datetime.now(UTC) - timedelta(hours=3), estado="publicando"
+    )
+    ctx = _ctx(banco, pid)
+    with Session(banco) as session:
+        session.add(
+            Job(
+                id=ctx.job_id + 1,
+                item_id=ctx.item_id,
+                kind="publicar",
+                payload={"publication_id": pid},
+                state="em_execucao",
+            )
+        )
+        session.commit()
+    adaptador = PublisherFalso()
+
+    criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda _c: "t")(ctx)
+
+    assert adaptador.chamadas == []
+    assert _estado(banco, pid)[0] == "publicando"

@@ -22,6 +22,7 @@ from youchannel_engine.comments.coleta import (
     enfileira_coleta_de_comentarios,
 )
 from youchannel_engine.comments.instagram import ColetorDeComentariosInstagram
+from youchannel_engine.comments.youtube import ErroDeComentarios
 from youchannel_engine.db.models import Base, Comentario, Setting
 from youchannel_engine.db.session import create_sqlite_engine
 from youchannel_engine.jobs.errors import QuotaExceededError
@@ -248,3 +249,33 @@ def test_r10_1_instagram_morte_entre_paginas_retoma_da_pagina_certa(engine: Engi
     assert _ids(engine) == {"ig-novo-2", "ig-novo-1", "ig-antigo", "ig-m3"}
     with Session(engine) as session:
         assert not session.scalars(select(Setting)).all()
+
+
+def test_r10_14_instagram_todas_as_midias_recusadas_falha_o_job(engine: Engine) -> None:
+    recusa = (400, b'{"error": {"code": 10}}')
+    graph = GraphFalsa(
+        {
+            "/ig-user-1/media": (200, (PASTA / "midias.json").read_bytes()),
+            "/m1/comments": recusa,
+            "/m3/comments": recusa,
+        }
+    )
+
+    with pytest.raises(ErroDeComentarios, match="coleta do Instagram foi recusada pela API"):
+        _handler(engine, graph)(_contexto(engine))
+
+    assert any("/m3/comments" in u for u in graph.urls)
+
+
+def test_r10_14_instagram_recusa_parcial_nao_falha_o_job(engine: Engine) -> None:
+    graph = GraphFalsa(
+        {
+            "/ig-user-1/media": (200, (PASTA / "midias.json").read_bytes()),
+            "/m1/comments": (200, _corpo("ig-m1")),
+            "/m3/comments": (400, b'{"error": {"code": 10}}'),
+        }
+    )
+
+    _handler(engine, graph)(_contexto(engine))
+
+    assert _ids(engine) == {"ig-m1"}
