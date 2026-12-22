@@ -56,6 +56,9 @@ describe('OAuth da Meta pelo callback (RF-07, RN-15)', () => {
     expect(respostaFinal?.status).toBe(302)
     expect(respostaFinal?.headers.get('location')).toBe('/concluido')
     expect(cofre.dados.get(VAULT_KEY_META)).toContain('EAAB-token-de-teste')
+    const guardado = JSON.parse(cofre.dados.get(VAULT_KEY_META) ?? '{}') as { expiresAt?: number }
+    expect(typeof guardado.expiresAt).toBe('number')
+    expect(guardado.expiresAt).toBeGreaterThan(Date.now() + 4_000_000)
     expect(await oauth.getAccessToken()).toBe('EAAB-token-de-teste')
   })
 

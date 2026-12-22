@@ -109,7 +109,17 @@ async function trocaMeta(
   url.searchParams.set("client_secret", env.META_APP_SECRET);
   url.searchParams.set("code", code);
   const r = await fetcher(url.toString(), { method: "GET" });
-  return extraiTokens(r);
+  const curta = await extraiTokens(r);
+
+  // Na mesma chamada, troca o token de curta duração pelo de longa duração (EF-Q44, RN-15).
+  // A doc da Meta exige o segredo do app nessa troca (fb_exchange_token, ~60 dias).
+  const longa = new URL(ENDPOINT_META);
+  longa.searchParams.set("grant_type", "fb_exchange_token");
+  longa.searchParams.set("client_id", env.META_APP_ID);
+  longa.searchParams.set("client_secret", env.META_APP_SECRET);
+  longa.searchParams.set("fb_exchange_token", curta.access_token ?? "");
+  const r2 = await fetcher(longa.toString(), { method: "GET" });
+  return extraiTokens(r2);
 }
 
 async function trocaTikTok(
