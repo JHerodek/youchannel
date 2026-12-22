@@ -66,6 +66,11 @@ export function CompromissoForm({
       setErro(TEXTOS.compromissos.erroTitulo)
       return
     }
+    // Hora apagada ou incompleta chega como '' e não tem instante (R13-11).
+    if (!diaInteiro && (!inicio || !fim)) {
+      setErro(TEXTOS.compromissos.erroHorario)
+      return
+    }
     const { inicio: diaInicial, fim: diaFinal } = datas ?? { inicio: dia, fim: dia }
     // Dia inteiro é data civil: vale a meia-noite do fuso atual, o mesmo que o motor regrava.
     const startsAt = diaInteiro

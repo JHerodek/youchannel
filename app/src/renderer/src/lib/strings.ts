@@ -398,6 +398,7 @@ export const TEXTOS = {
     fechar: 'Fechar',
     erroTitulo: 'Informe um título para o compromisso.',
     erroFim: 'O fim precisa ser depois do início.',
+    erroHorario: 'Informe o horário de início e de fim.',
     erroSalvar: 'Não foi possível salvar o compromisso. Tente de novo.',
     erroLista: 'Não foi possível carregar os compromissos.',
     diaDoFormulario: (dia: string) => `Novo compromisso em ${dia}`,
