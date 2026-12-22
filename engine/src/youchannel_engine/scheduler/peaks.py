@@ -147,6 +147,7 @@ def _anterior(dia: int, hora: int) -> tuple[int, int]:
 def proximo_inicio(horas: set[tuple[int, int]], agora: datetime, fuso: str) -> datetime | None:
     """RF-11: início da próxima janela depois de `agora`, no fuso do usuário, em UTC.
 
+    Com a semana inteira marcada não há início de janela: toda hora de pico é candidata.
     Devolve None se a tabela estiver vazia.
     """
     if agora.tzinfo is None:
@@ -156,6 +157,7 @@ def proximo_inicio(horas: set[tuple[int, int]], agora: datetime, fuso: str) -> d
     tz = ZoneInfo(fuso)
     local = agora.astimezone(tz)
     inicios = [(dia, hora) for dia, hora in horas if _anterior(dia, hora) not in horas]
+    inicios = inicios or list(horas)
     for deslocamento in range(_DIAS_DE_BUSCA):
         dia_local = (local + timedelta(days=deslocamento)).date()
         candidatos = [

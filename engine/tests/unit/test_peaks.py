@@ -73,3 +73,21 @@ def test_rn16_janela_invalida_recusada() -> None:
         peaks.Janela(dia=7, inicio=10, fim=11)
     with pytest.raises(ValueError):
         peaks.Janela(dia=0, inicio=12, fim=12)
+
+
+def test_r12_13_semana_inteira_marcada_devolve_a_proxima_hora() -> None:
+    horas = {(dia, hora) for dia in range(7) for hora in range(24)}
+    agora = datetime(2026, 12, 15, 14, 30, tzinfo=ZoneInfo("America/Sao_Paulo"))
+    esperado = datetime(2026, 12, 15, 15, 0, tzinfo=ZoneInfo("America/Sao_Paulo"))
+
+    assert peaks.proximo_inicio(horas, agora, "America/Sao_Paulo") == esperado.astimezone(UTC)
+
+
+def test_r12_13_tabela_vazia_e_parcial_inalteradas() -> None:
+    agora = datetime(2026, 12, 15, 14, 30, tzinfo=UTC)
+
+    assert peaks.proximo_inicio(set(), agora, "UTC") is None
+    # Parcial: já dentro da janela, a sugestão segue no início da próxima, não na hora seguinte.
+    assert peaks.proximo_inicio({(1, 14), (1, 15), (2, 9)}, agora, "UTC") == datetime(
+        2026, 12, 16, 9, 0, tzinfo=UTC
+    )
