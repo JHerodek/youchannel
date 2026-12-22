@@ -17,6 +17,7 @@ mudou no app. Regras de RN-19:
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta
 from hashlib import sha256
@@ -37,6 +38,8 @@ from youchannel_engine.scheduler.dispatch import (
     cancela_jobs_pendentes,
     valores_da_sessao_ao_reagendar,
 )
+
+_log = logging.getLogger(__name__)
 
 CHAVE_SYNC_TOKEN = "google_calendar_sync_token"
 CHAVE_DA_SINCRONIZACAO = "google_calendar_sync"
@@ -516,16 +519,24 @@ def _enviar_locais(
             assert envio.evento_id is not None
             _apagar(remoto, envio.evento_id)
         elif envio.acao == "inserir":
-            evento, ja_inserido = _inserir(remoto, envio.corpo)
+            try:
+                evento, ja_inserido = _inserir(remoto, envio.corpo)
+            except ErroHttpDaAgenda as erro:
+                if erro.status != 400:
+                    raise
+                _avisar_envio_recusado(envio)
+                continue
         else:
             assert envio.evento_id is not None
             try:
                 evento = remoto.atualizar(envio.evento_id, envio.corpo)
             except ErroHttpDaAgenda as erro:
-                if erro.status not in {404, 410}:
+                if erro.status == 400:
+                    _avisar_envio_recusado(envio)
+                elif erro.status not in {404, 410}:
                     raise
-                # O evento não existe mais no Google: o vínculo fica, para o ciclo seguinte ver o
-                # evento como cancelado, e os envios seguintes não ficam travados (R12-18).
+                # 404/410: o evento não existe mais no Google; o vínculo fica, para o ciclo
+                # seguinte ver o evento como cancelado (R12-18). Nenhum dos casos trava os envios.
                 continue
         # Evento achado de um POST anterior: o vínculo nasce pendente, e o ciclo seguinte envia
         # o conteúdo local atual.
@@ -533,6 +544,16 @@ def _enviar_locais(
         session.commit()
         if envio.conta and not ja_inserido:
             resultado.enviados += 1
+
+
+def _avisar_envio_recusado(envio: _Envio) -> None:
+    """400: o Google recusou a requisição. O envio fica pendente e os demais seguem (R12-23)."""
+    _log.warning(
+        "calendar send rejected with HTTP 400: action=%s appointment_id=%s publication_id=%s",
+        envio.acao,
+        envio.compromisso_id,
+        envio.publicacao_id,
+    )
 
 
 def _id_do_evento(chave: str, versao: int) -> str:
