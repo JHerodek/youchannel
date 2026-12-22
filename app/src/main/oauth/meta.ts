@@ -1,7 +1,8 @@
 // OAuth da Meta (Instagram, Facebook Login for Business) pelo serviço de callback (RF-07, RN-15).
 // O navegador vai à Meta, que devolve o código ao Worker; o Worker troca o código pelo segredo do
-// app e devolve os tokens em 127.0.0.1 (ver callbackWorker.ts). Sem refresh token: a Meta usa token
-// de curta duração; a troca por longa duração fica para F3-2.
+// app e devolve os tokens em 127.0.0.1 (ver callbackWorker.ts). O Worker já troca o token de curta
+// duração pelo de longa duração (~60 dias, RN-15); o app guarda o token e a validade no cofre e pede
+// reconexão quando expira. Sem refresh token: a Meta não renova sem novo login.
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { VaultLike } from '../vault/vault'

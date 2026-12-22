@@ -97,6 +97,11 @@ export function lerEstado(
   return { nonce: m[1], porta };
 }
 
+/**
+ * Troca o código pelo token de curta duração e, na mesma chamada, pelo de longa duração
+ * (`grant_type=fb_exchange_token`, que exige o segredo do app; RN-15). Só o token longo sai daqui.
+ * Falha em qualquer das duas trocas vira `FalhaDeTroca`, sem detalhe da rede.
+ */
 async function trocaMeta(
   code: string,
   redirectUri: string,
@@ -108,8 +113,16 @@ async function trocaMeta(
   url.searchParams.set("redirect_uri", redirectUri);
   url.searchParams.set("client_secret", env.META_APP_SECRET);
   url.searchParams.set("code", code);
-  const r = await fetcher(url.toString(), { method: "GET" });
-  return extraiTokens(r);
+  const curto = await extraiTokens(
+    await fetcher(url.toString(), { method: "GET" }),
+  );
+
+  const longa = new URL(ENDPOINT_META);
+  longa.searchParams.set("grant_type", "fb_exchange_token");
+  longa.searchParams.set("client_id", env.META_APP_ID);
+  longa.searchParams.set("client_secret", env.META_APP_SECRET);
+  longa.searchParams.set("fb_exchange_token", curto.access_token);
+  return extraiTokens(await fetcher(longa.toString(), { method: "GET" }));
 }
 
 async function trocaTikTok(

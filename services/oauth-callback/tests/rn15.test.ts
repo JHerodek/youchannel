@@ -39,13 +39,19 @@ afterEach(() => {
 
 describe("callback OAuth (RN-15)", () => {
   it("rn15_troca_meta_com_segredo_e_devolve_ao_loopback", async () => {
-    const fetcher = fetchFalso(
-      respostaJson({
-        access_token: TOKEN_META,
-        token_type: "bearer",
-        expires_in: 5000,
-      }),
-    );
+    // Troca do código (curta) e depois fb_exchange_token (longa), cada uma com resposta própria.
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(
+        respostaJson({ access_token: "EAAB-curto", expires_in: 3600 }),
+      )
+      .mockResolvedValueOnce(
+        respostaJson({
+          access_token: TOKEN_META,
+          token_type: "bearer",
+          expires_in: 5000,
+        }),
+      );
     const r = await tratarRequisicao(
       pedido("/callback/meta", { code: CODIGO, state: ESTADO }),
       ENV,

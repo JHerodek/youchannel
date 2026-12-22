@@ -213,6 +213,16 @@ Fontes: https://developers.facebook.com/docs/facebook-login/guides/advanced/manu
 - **Identidade:** "you could retrieve a User's name and ID by using: curl -i -X GET \"https://graph.facebook.com/me?access_token=ACCESS-TOKEN\"" (página Graph API overview). Campos `id` e `name` na referência de usuário (`https://developers.facebook.com/docs/graph-api/reference/user`).
 - **Não confirmado nesta leitura:** o alias `/me` está no overview; o app usa `https://graph.facebook.com/v27.0/me?fields=id,name` e passa o token em `access_token`. A conta profissional do Instagram fica para F3-2.
 
+## Meta: token de longa duração (F3-1-T05, EF-Q44)
+
+Fonte: https://developers.facebook.com/docs/facebook-login/guides/access-tokens/get-long-lived ("Long-lived access tokens - Facebook Login"), conferida em 2026-12-22 (EF v1.6).
+
+- **Troca:** "Query the `GET oauth/access_token` endpoint." Parâmetros do exemplo: `grant_type=fb_exchange_token`, `client_id`, `client_secret` e `fb_exchange_token` (o token de curta duração). O Worker faz a troca na mesma chamada do callback (RN-15), logo após a troca do código.
+- **Validade:** "A long-lived token generally lasts about 60 days." O app grava `expires_in` no cofre como `expiresAt`.
+- **Renovação:** o app não renova por conta própria. A página diz que, para apps de celular, "These tokens are refreshed once per day, when the person using your app makes a request to Facebook's servers", e para os SDKs, renovação automática se a pessoa usou o app nos últimos 90 dias. Essas regras são do SDK e do app nativo; o app do YouChannel não usa SDK, então não conta com renovação automática.
+- **Novo consentimento:** "If the token has expired, your app must send the user through the login flow again to regenerate a new short-lived access token." e "You can not use an expired token to request a long-lived token." Logo, quando vence, a conta vai a `expirado` e o usuário reconecta (FL-02). Não há troca a partir de token vencido.
+- **Conclusão para a RN-15:** a documentação não contradiz a RN-15 v1.6 (a troca usa o segredo do app, feita no Worker, sem gravação). Nenhuma mudança de requisito.
+
 ## TikTok: OAuth, renovação e identidade (F3-1-T04)
 
 Fatos verificados na documentação do TikTok (Login Kit e Content Posting API):
