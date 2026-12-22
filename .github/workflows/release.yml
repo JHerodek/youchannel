@@ -97,6 +97,15 @@ jobs:
           Start-Sleep -Seconds 15
           if ($app.HasExited) { throw "O app fechou sozinho (código $($app.ExitCode))" }
 
+          # A janela de pé não basta: o app instalado precisa subir o próprio motor.
+          $filho = $null
+          for ($i = 0; $i -lt 30 -and -not $filho; $i++) {
+            $filho = Get-CimInstance Win32_Process -Filter "Name='youchannel_engine.exe'" |
+              Where-Object { $_.ParentProcessId -eq $app.Id }
+            if (-not $filho) { Start-Sleep -Seconds 1 }
+          }
+          if (-not $filho) { throw "O app instalado não subiu o motor" }
+
           # Health check do motor instalado (o app usa porta e token aleatórios, então o
           # smoke sobe o mesmo executável com os seus próprios).
           $env:YOUCHANNEL_PORT = '8799'

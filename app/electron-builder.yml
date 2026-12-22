@@ -9,6 +9,8 @@ directories:
 files:
   - out/**
   - package.json
+  # Ícones que o main abre de dentro do app.asar (bandeja e janela).
+  - resources/*.png
 win:
   icon: resources/icon.ico
   target:
