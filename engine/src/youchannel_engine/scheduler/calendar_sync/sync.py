@@ -271,6 +271,8 @@ def _remoto_do_compromisso(
     inicio, fim, dia_inteiro = _intervalo(evento, _fuso_do_usuario(session))
     compromisso.title = str(evento.get("summary") or compromisso.title)[:200]
     compromisso.all_day = dia_inteiro
+    if _utc(compromisso.starts_at) != inicio:
+        compromisso.reminder_fired_at = None  # remarcado: o lembrete vale para o novo horário
     compromisso.starts_at = inicio
     compromisso.ends_at = fim
     compromisso.location = evento.get("location") or None
@@ -294,10 +296,14 @@ def _remoto_da_publicacao(
         return
     link = _link_da_publicacao(session, ident)
     if evento.get("status") == "cancelled":
-        # Apagar o evento não cancela a publicação: sai o vínculo, o envio recria e pergunta.
-        if not _e_o_evento_vinculado(link, evento):
-            return  # evento antigo, que a listagem completa devolve de novo
+        # Só vale o evento hoje vinculado: a exclusão feita pelo próprio app (cancelamento) ou a
+        # de um evento antigo ou copiado não pergunta nem mexe no vínculo.
+        if link is None or link.google_event_id != str(evento.get("id")):
+            return
         session.delete(link)
+        if publicacao.state == ESTADO_CANCELADO_PUBLICACAO:
+            return
+        # Apagar o evento não cancela a publicação: sai o vínculo, o envio recria e pergunta.
         resultado.perguntas.append(f"Cancelar a publicação {ident}?")
         return
     if link is not None and evento.get("etag") == link.remote_etag:
