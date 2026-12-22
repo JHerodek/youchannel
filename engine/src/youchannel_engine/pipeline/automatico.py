@@ -81,16 +81,18 @@ def alvos_de_publicacao(
     return [c for c in contas if c.network in metadados], metadados
 
 
-def _sessao_da_cancelada(session: Session, item_id: int, conta: Account) -> str | None:
-    """Sessão ou contêiner deixado pela publicação cancelada do mesmo item e conta (R8-2).
+def _sessao_da_cancelada(
+    session: Session, item_id: int, conta: Account
+) -> tuple[str | None, int | None]:
+    """Sessão, contêiner ou publish_id (e tamanho) da cancelada do mesmo item e conta (R8-2).
 
     A rede pode ter aceitado aquele envio: o novo confere antes de enviar de novo.
     """
     if conta.network not in REDES_COM_SESSAO_ANTERIOR:
-        return None
+        return None, None
     sessao = func.coalesce(Publication.upload_url, Publication.previous_upload_url)
-    return session.scalars(
-        select(sessao)
+    linha = session.execute(
+        select(sessao, Publication.upload_size)
         .where(
             Publication.item_id == item_id,
             Publication.account_id == conta.id,
@@ -100,6 +102,7 @@ def _sessao_da_cancelada(session: Session, item_id: int, conta: Account) -> str 
         .order_by(Publication.id.desc())
         .limit(1)
     ).first()
+    return (None, None) if linha is None else (linha[0], linha[1])
 
 
 def cria_publicacoes(
@@ -117,6 +120,7 @@ def cria_publicacoes(
     final = derivado_final(cast(Engine, session.get_bind()), item_id)
     derivado_id = final.id if final is not None else None
     for conta in contas:
+        sessao, tamanho = _sessao_da_cancelada(session, item_id, conta)
         session.add(
             Publication(
                 item_id=item_id,
@@ -125,7 +129,8 @@ def cria_publicacoes(
                 metadata_id=metadados[conta.network].id,
                 network=conta.network,
                 scheduled_for=horario_da_rede[conta.network],
-                previous_upload_url=_sessao_da_cancelada(session, item_id, conta),
+                previous_upload_url=sessao,
+                upload_size=tamanho,
                 state=ESTADO_AGENDADO,
                 created_at=agora,
                 updated_at=agora,

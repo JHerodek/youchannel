@@ -196,7 +196,7 @@ def _reagenda(engine: Engine, publicacao_id: int, horario: datetime, agora: date
 
 
 # Redes cujo envio confere a sessão (ou contêiner) antiga antes de criar outra (R7-1, R8-2).
-REDES_COM_SESSAO_ANTERIOR = ("youtube", "instagram")
+REDES_COM_SESSAO_ANTERIOR = ("youtube", "instagram", "tiktok")
 
 
 def valores_da_sessao_ao_reagendar(rede: str) -> dict[str, Any]:

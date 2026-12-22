@@ -19,8 +19,9 @@ Retomada (RN-11): o `publish_id` é guardado em `sessao` logo após o init e mar
 da última parte. Falha antes disso: a nova tentativa faz um init novo, porque a doc não documenta
 retomada por byte e a `upload_url` expira em 1 h. Falha depois (201 perdido ou motor caído): o
 TikTok pode ter o vídeo inteiro, então a tentativa consulta esse `publish_id` e só faz init novo
-se o estado for `FAILED` ou `uploaded_bytes` for menor que o arquivo. Depois do 201 o ID entra em
-`video_id` e a tentativa só acompanha o estado.
+se o estado for `FAILED` ou `uploaded_bytes` for menor que o arquivo daquele envio. A troca de
+etapas e a publicação recriada de uma cancelada levam essa marca (R9-2). Depois do 201 o ID entra
+em `video_id` e a tentativa só acompanha o estado.
 """
 
 from __future__ import annotations
@@ -151,9 +152,13 @@ class TikTokPublisher:
         # RN-11: envio já completo na rede: só acompanha o estado, sem init nem envio de novo.
         if retomada.video_id is not None:
             return self._aguarda_publicacao(token, retomada.video_id, retomada)
-        if retomada.sessao is not None and retomada.sessao.startswith(ULTIMA_PARTE_ENVIADA):
-            anterior = retomada.sessao.removeprefix(ULTIMA_PARTE_ENVIADA)
-            resultado = self._retoma(token, anterior, arquivo.stat().st_size, retomada)
+        # `sessao_anterior`: deixada pela troca de etapas ou por uma publicação cancelada (R9-2).
+        guardada = retomada.sessao or retomada.sessao_anterior
+        if guardada is not None and guardada.startswith(ULTIMA_PARTE_ENVIADA):
+            anterior = guardada.removeprefix(ULTIMA_PARTE_ENVIADA)
+            # O derivado pode ter sido refeito: vale o tamanho do arquivo daquele envio.
+            tamanho_enviado = retomada.tamanho_sessao or arquivo.stat().st_size
+            resultado = self._retoma(token, anterior, tamanho_enviado, retomada)
             if resultado is not None:
                 return resultado
         privacidade = _privacidade(pedido.privacidade)
