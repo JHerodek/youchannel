@@ -423,6 +423,10 @@ export const TEXTOS = {
     vazio: 'Nenhuma publicação com métricas. Publique um vídeo e atualize.',
     periodo: (inicio: string, fim: string) => `Período: ${inicio} a ${fim}`,
     semDados: 'Sem dados para o período.',
+    totalDaRede: (rede: string) => `Total no ${rede}`,
+    redes: { youtube: 'YouTube' } as Record<string, string>,
+    visualizacoes: 'Visualizações',
+    engajamento: 'Engajamento',
     nomes: {
       views: 'Visualizações',
       estimatedMinutesWatched: 'Minutos assistidos',
