@@ -762,3 +762,96 @@ def test_r5_b4_evento_sem_duracao_e_ignorado_com_aviso(
         # O syncToken avança: o evento inválido não trava os ciclos seguintes.
         assert session.get(Setting, CHAVE_SYNC_TOKEN) is not None
     assert _ciclo(app, google, datetime(2026, 12, 17, 14, 0, tzinfo=UTC)).avisos == []
+
+
+def _mudar_estado(app: FastAPI, publicacao_id: int, estado: str) -> None:
+    with _sessao(app) as session:
+        publicacao = session.get(Publication, publicacao_id)
+        assert publicacao is not None
+        publicacao.state = estado
+        session.commit()
+
+
+def test_r10_2_cancelar_no_app_nao_gera_pergunta_no_ciclo_seguinte(
+    app: FastAPI, google: AgendaFalsaDoGoogle
+) -> None:
+    publicacao_id = _publicacao(app, datetime(2026, 12, 20, 10, 0, tzinfo=UTC), "agendado")
+    _ciclo(app, google, datetime(2026, 12, 17, 11, 0, tzinfo=UTC))
+    _mudar_estado(app, publicacao_id, "cancelado")
+    _ciclo(app, google, datetime(2026, 12, 17, 12, 0, tzinfo=UTC))  # apaga o evento
+
+    # O Google devolve a nossa própria exclusão como `cancelled`.
+    resultado = _ciclo(app, google, datetime(2026, 12, 17, 13, 0, tzinfo=UTC))
+
+    assert resultado.perguntas == []
+    assert _link_da_publicacao(app, publicacao_id) is None
+    assert google.eventos_ativos() == {}
+
+
+def test_r10_2_evento_apagado_de_publicacao_cancelada_so_remove_o_vinculo(
+    app: FastAPI, google: AgendaFalsaDoGoogle
+) -> None:
+    publicacao_id = _publicacao(app, datetime(2026, 12, 20, 10, 0, tzinfo=UTC), "agendado")
+    _ciclo(app, google, datetime(2026, 12, 17, 11, 0, tzinfo=UTC))
+    google.apagar_no_google(_evento_de_publicacao(google, publicacao_id)["id"])
+    _mudar_estado(app, publicacao_id, "cancelado")
+
+    resultado = _ciclo(app, google, datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
+
+    assert resultado.perguntas == []
+    assert _link_da_publicacao(app, publicacao_id) is None
+    assert google.eventos_ativos() == {}
+
+
+def test_r10_2_exclusao_de_evento_antigo_nao_derruba_o_vinculo_atual(
+    app: FastAPI, google: AgendaFalsaDoGoogle
+) -> None:
+    """A busca do vínculo considera o ID do evento: só a exclusão do evento atual pergunta."""
+    publicacao_id = _publicacao(app, datetime(2026, 12, 20, 10, 0, tzinfo=UTC), "agendado")
+    _ciclo(app, google, datetime(2026, 12, 17, 11, 0, tzinfo=UTC))
+    atual = _evento_de_publicacao(google, publicacao_id)
+    copia = google.inserir({k: v for k, v in atual.items() if k not in {"id", "etag", "status"}})
+    google.apagar_no_google(copia["id"])
+
+    resultado = _ciclo(app, google, datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
+
+    assert resultado.perguntas == []
+    link = _link_da_publicacao(app, publicacao_id)
+    assert link is not None and link.google_event_id == atual["id"]
+    assert list(google.eventos_ativos()) == [atual["id"]]
+
+
+@pytest.mark.parametrize(
+    ("campos", "zera"),
+    [
+        (
+            {
+                "start": {"dateTime": "2026-12-21T14:00:00Z", "timeZone": "UTC"},
+                "end": {"dateTime": "2026-12-21T15:00:00Z", "timeZone": "UTC"},
+            },
+            True,
+        ),
+        ({"summary": "Só o título mudou"}, False),
+    ],
+)
+def test_r10_2_remarcar_no_google_zera_o_lembrete_disparado(
+    app: FastAPI, google: AgendaFalsaDoGoogle, campos: dict[str, Any], zera: bool
+) -> None:
+    compromisso_id = _compromisso(app, "Consulta", datetime(2026, 12, 17, 9, 0, tzinfo=UTC))
+    _ciclo(app, google, datetime(2026, 12, 17, 11, 0, tzinfo=UTC))
+    disparado = datetime(2026, 12, 17, 11, 30, tzinfo=UTC)
+    with _sessao(app) as session:
+        compromisso = session.get(Appointment, compromisso_id)
+        assert compromisso is not None
+        compromisso.reminder_minutes = 10
+        compromisso.reminder_fired_at = disparado
+        session.commit()
+    google.editar_no_google(next(iter(google.eventos_ativos())), **campos)
+
+    resultado = _ciclo(app, google, datetime(2026, 12, 17, 12, 0, tzinfo=UTC))
+
+    assert resultado.recebidos == 1
+    with _sessao(app) as session:
+        compromisso = session.get(Appointment, compromisso_id)
+        assert compromisso is not None
+        assert (compromisso.reminder_fired_at is None) is zera
