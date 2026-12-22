@@ -53,7 +53,16 @@ METRICAS_DO_VIDEO = (
 )
 _ID_DE_VIDEO = re.compile(r"^[A-Za-z0-9_-]{6,20}$")
 CATEGORIA_PADRAO = "22"
-MOTIVOS_QUOTA = frozenset({"quotaExceeded", "uploadLimitExceeded", "dailyLimitExceeded"})
+# Quota e limite de taxa (RN-06): a rede pode responder com HTTP 400 ou 403.
+MOTIVOS_QUOTA = frozenset(
+    {
+        "quotaExceeded",
+        "uploadLimitExceeded",
+        "dailyLimitExceeded",
+        "rateLimitExceeded",
+        "userRateLimitExceeded",
+    }
+)
 _RANGE = re.compile(r"bytes=0-(\d+)")
 
 Resposta = tuple[int, Mapping[str, str], bytes]
@@ -104,7 +113,7 @@ def _erro_da_rede(status: int, dados: bytes) -> Exception:
         return TemporaryJobError(
             "token do YouTube recusado (HTTP 401): o main renova e tenta de novo"
         )
-    if status == 429 or (status == 403 and motivo in MOTIVOS_QUOTA):
+    if status == 429 or (status in (400, 403) and motivo in MOTIVOS_QUOTA):
         return QuotaExceededError("quota do YouTube esgotada", None)
     if status >= 500 or status == 408:
         return TemporaryJobError(f"YouTube indisponível (HTTP {status})")
