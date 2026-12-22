@@ -10,7 +10,7 @@ import sys
 import threading
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import IO
 
@@ -59,7 +59,11 @@ from youchannel_engine.jobs.chain import (
     depois_do_corte,
     depois_do_reenquadramento,
 )
-from youchannel_engine.jobs.cleanup import KINDS_DE_EDICAO, limpar_apos_edicao
+from youchannel_engine.jobs.cleanup import (
+    KINDS_DE_EDICAO,
+    limpar_apos_edicao,
+    repetir_limpezas_pendentes,
+)
 from youchannel_engine.jobs.errors import TemporaryJobError
 from youchannel_engine.jobs.metricas import KIND_COLETAR_METRICAS, criar_handler_coletar_metricas
 from youchannel_engine.jobs.queue import ClaimedJob, JobQueue
@@ -293,16 +297,24 @@ def _publicadores_reais() -> dict[str, Publisher]:
 logger = logging.getLogger(__name__)
 
 INTERVALO_DO_AGENDADOR_S = 1.0
+INTERVALO_DA_LIMPEZA_PENDENTE = timedelta(minutes=1)
 
 
 async def _tique_do_agendador(engine: Engine, fila: JobQueue, rotinas: bool = False) -> None:
-    """Enfileira as publicações vencidas a cada segundo (RN-07) e as rotinas devidas (RF-32/33)."""
+    """Enfileira as publicações vencidas a cada segundo (RN-07) e as rotinas devidas (RF-32/33).
+
+    A cada minuto, tenta de novo a limpeza que ficou pendente por arquivo em uso (R18-12).
+    """
+    proxima_limpeza = datetime.now(UTC)
     while True:
         try:
             agora = datetime.now(UTC)
             await asyncio.to_thread(enfileira_vencidas, engine, fila, agora)
             if rotinas:
                 await asyncio.to_thread(enfileira_rotinas, engine, fila, agora)
+            if agora >= proxima_limpeza:
+                proxima_limpeza = agora + INTERVALO_DA_LIMPEZA_PENDENTE
+                await asyncio.to_thread(repetir_limpezas_pendentes, engine)
         except Exception:
             # Uma iteração com erro (ex.: banco travado) não pode matar o tique para sempre.
             logger.exception("scheduler tick failed; retrying in %s s", INTERVALO_DO_AGENDADOR_S)

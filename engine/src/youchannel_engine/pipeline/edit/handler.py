@@ -20,8 +20,8 @@ from youchannel_engine.jobs.errors import TemporaryJobError
 from youchannel_engine.jobs.worker import Handler, JobContext
 from youchannel_engine.pipeline.edit.etapas import (
     ETAPA_CORTE,
-    apaga_arquivos_derivados,
     etapa_ativa,
+    remove_derivados,
 )
 from youchannel_engine.pipeline.edit.silence import (
     SilenceError,
@@ -73,12 +73,7 @@ def _descarta_derivados_de_corte(
                 Derivative.item_id == item_id, Derivative.kind == DERIVADO_CORTE
             )
         ).all()
-        caminhos = [Path(antigo.path) for antigo in antigos if Path(antigo.path) != source]
-        for antigo in antigos:
-            session.delete(antigo)
-        session.commit()
-    # Depois do commit: a linha nunca fica apontando para um arquivo apagado.
-    apaga_arquivos_derivados(caminhos, pasta_derivados)
+        remove_derivados(session, antigos, pasta_derivados, preservar=source)
 
 
 def criar_handler_cortar_silencios(
