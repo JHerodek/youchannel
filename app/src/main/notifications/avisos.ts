@@ -59,6 +59,9 @@ export function mensagemDoAviso(aviso: AvisoDePublicacao): { title: string; body
   const rede = textos.redes[aviso.network] ?? aviso.network
   const item = aviso.itemName || `Publicação ${aviso.publicacaoId}`
   const bloco = textos[aviso.tipo]
-  const mensagem = aviso.conexaoPerdida ? textos.requer_acao.mensagemConexaoPerdida : bloco.mensagem
+  let mensagem = aviso.conexaoPerdida ? textos.requer_acao.mensagemConexaoPerdida : bloco.mensagem
+  if (aviso.tipo === 'concluida' && aviso.network === 'tiktok') {
+    mensagem = textos.concluida.mensagemTikTok
+  }
   return { title: bloco.titulo, body: mensagem(item, rede) }
 }

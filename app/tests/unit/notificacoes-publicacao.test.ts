@@ -133,3 +133,21 @@ describe('fc4_t05_requer_acao: conta desconectada (R4-A4, D4-1)', () => {
     })
   })
 })
+
+describe('r11-6: TikTok publica como "Só eu"', () => {
+  it('r11-6-aviso: a notificação de publicado no TikTok cita "Só eu"', () => {
+    const aviso = {
+      tipo: 'concluida' as const,
+      publicacaoId: 1,
+      itemName: 'palestra.mp4',
+      network: 'tiktok',
+    }
+
+    expect(mensagemDoAviso(aviso).body).toBe(
+      "palestra.mp4 foi publicado no TikTok como 'Só eu' (privado).",
+    )
+    expect(mensagemDoAviso({ ...aviso, network: 'youtube' }).body).toBe(
+      'palestra.mp4 foi publicado no YouTube.',
+    )
+  })
+})

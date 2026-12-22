@@ -128,6 +128,7 @@ export function ContasPanel() {
       >
         {textos.conectarTikTok}
       </button>
+      <p className="text-sm">{textos.avisoTikTok}</p>
     </section>
   )
 }

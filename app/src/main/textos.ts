@@ -27,6 +27,9 @@ export const TEXTOS_MAIN = {
     concluida: {
       titulo: 'Publicação concluída',
       mensagem: (item: string, rede: string): string => `${item} foi publicado no ${rede}.`,
+      /** O TikTok só recebe `SELF_ONLY` até a auditoria do app (R11-6). */
+      mensagemTikTok: (item: string, rede: string): string =>
+        `${item} foi publicado no ${rede} como 'Só eu' (privado).`,
     },
     falha: {
       titulo: 'Falha na publicação',
