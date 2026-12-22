@@ -410,7 +410,12 @@ app.on('before-quit', () => ciclo.sinalizarSaida())
 void app.whenReady().then(() => {
   const logs = new AppLog(pastaDeLogs(app.getPath('appData')))
   logs.escrever('info', `app ${app.getVersion()} iniciado`)
-  criarBandeja()
+  try {
+    criarBandeja()
+  } catch (erro) {
+    // Sem o ícone o app ainda precisa da janela, do IPC e do motor (R15-07).
+    logs.escrever('erro', `bandeja não criada: ${String(erro)}`)
+  }
   registerIpcHandlers(ipcMain, () => app.getVersion())
   registerEngineHandlers(ipcMain, () => engineStatus.get())
   registerLogsHandlers(ipcMain, async () => {
