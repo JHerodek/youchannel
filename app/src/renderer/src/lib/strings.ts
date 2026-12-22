@@ -335,6 +335,7 @@ export const TEXTOS = {
     comoReconectar: (botao: string): string => `Use o botão "${botao}" abaixo para reconectar.`,
     erro: 'Não foi possível concluir a ação na conta. Tente de novo.',
     erroLista: 'Não foi possível carregar as contas.',
+    carregando: 'Carregando contas…',
   },
   sugestoesPico: {
     titulo: 'Sugestões de horário de pico',
@@ -356,6 +357,10 @@ export const TEXTOS = {
     erroConectar: 'Não foi possível conectar o Google Agenda. Tente de novo.',
     ausente: (nome: string) => `A agenda "${nome}" não foi encontrada no Google.`,
     recriar: 'Recriar agenda',
+    reconectar: 'Reconectar Google Agenda',
+    requerAcao: 'A conexão com o Google Agenda expirou ou foi revogada.',
+    carregando: 'Carregando agenda…',
+    erroLer: 'Não foi possível ler o estado da agenda.',
     sincronizar: 'O que sincronizar',
     opcoesDeSincronizacao: {
       tudo: 'Compromissos e publicações',

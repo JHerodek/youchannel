@@ -1,42 +1,37 @@
-import { useEffect, useState } from 'react'
-import type { AgendaGoogle } from '../../../../shared/ipc'
+import { useCallback, useEffect, useState } from 'react'
+import { useLeituraPeriodica } from '../../hooks/useLeituraPeriodica'
 import { TEXTOS } from '../../lib/strings'
+import { ErroDeLeitura } from '../shared/ErroDeLeitura'
 import { SincronizacaoDaAgenda } from './SincronizacaoDaAgenda'
 
 /** Conexão do Google Agenda (RF-31): cria a agenda "YouChannel" pelo botão, sem escolher nada ainda. */
 export function AgendaGooglePanel() {
-  const [agenda, setAgenda] = useState<AgendaGoogle | null>(null)
+  const ler = useCallback(() => window.youchannel.statusAgendaGoogle(), [])
+  const { dados: agenda, falhou, tentarDeNovo, alterar } = useLeituraPeriodica(ler)
   const [erro, setErro] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
 
+  // A agenda apagada é detectada em segundo plano: relê ao voltar para a janela.
   useEffect(() => {
-    let ativo = true
-    async function ler(): Promise<void> {
-      try {
-        const estado = await window.youchannel.statusAgendaGoogle()
-        if (ativo) setAgenda(estado)
-      } catch {
-        if (ativo) setAgenda(null)
-      }
-    }
-    // A agenda apagada é detectada em segundo plano: relê ao voltar para a janela.
-    const aoFocar = (): void => void ler()
-    window.addEventListener('focus', aoFocar)
-    void ler()
-    return () => {
-      ativo = false
-      window.removeEventListener('focus', aoFocar)
-    }
-  }, [])
+    window.addEventListener('focus', tentarDeNovo)
+    return () => window.removeEventListener('focus', tentarDeNovo)
+  }, [tentarDeNovo])
 
   // Há um ID gravado mas a agenda não responde: ela foi apagada no Google.
   const ausente = agenda !== null && !agenda.connected && agenda.calendarId !== null
+  const requerAcao = agenda?.requiresAction === true
+
+  function rotuloDoBotao(): string {
+    if (ausente) return TEXTOS.agendaGoogle.recriar
+    return requerAcao ? TEXTOS.agendaGoogle.reconectar : TEXTOS.agendaGoogle.conectar
+  }
 
   async function conectar(): Promise<void> {
     setOcupado(true)
     setErro(null)
     try {
-      setAgenda(await window.youchannel.conectarAgendaGoogle())
+      const conectada = await window.youchannel.conectarAgendaGoogle()
+      alterar(() => conectada)
     } catch {
       setErro(TEXTOS.agendaGoogle.erroConectar)
     } finally {
@@ -49,20 +44,26 @@ export function AgendaGooglePanel() {
       <h3 id="titulo-agenda-google" className="font-semibold">
         {TEXTOS.agendaGoogle.titulo}
       </h3>
-      {erro && <p role="alert">{erro}</p>}
-      {ausente && <p>{TEXTOS.agendaGoogle.ausente(agenda.name)}</p>}
-      {agenda?.connected ? (
-        <p>{TEXTOS.agendaGoogle.conectada(agenda.name)}</p>
-      ) : (
-        <button
-          type="button"
-          disabled={ocupado}
-          onClick={() => void conectar()}
-          className="rounded border border-neutral-300 px-3 py-1"
-        >
-          {ausente ? TEXTOS.agendaGoogle.recriar : TEXTOS.agendaGoogle.conectar}
-        </button>
+      {falhou && (
+        <ErroDeLeitura mensagem={TEXTOS.agendaGoogle.erroLer} aoTentarDeNovo={tentarDeNovo} />
       )}
+      {erro && <p role="alert">{erro}</p>}
+      {agenda === null && !falhou && <p>{TEXTOS.agendaGoogle.carregando}</p>}
+      {ausente && <p>{TEXTOS.agendaGoogle.ausente(agenda.name)}</p>}
+      {requerAcao && <p>{TEXTOS.agendaGoogle.requerAcao}</p>}
+      {agenda !== null &&
+        (agenda.connected && !requerAcao ? (
+          <p>{TEXTOS.agendaGoogle.conectada(agenda.name)}</p>
+        ) : (
+          <button
+            type="button"
+            disabled={ocupado}
+            onClick={() => void conectar()}
+            className="rounded border border-neutral-300 px-3 py-1"
+          >
+            {rotuloDoBotao()}
+          </button>
+        ))}
       <SincronizacaoDaAgenda />
     </section>
   )

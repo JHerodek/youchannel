@@ -179,6 +179,7 @@ interface AgendaJson {
   calendar_id: string | null
   name: string
   sync: ModoDeSincronizacao
+  requires_action?: boolean
 }
 
 function paraAgenda(dado: AgendaJson): AgendaGoogle {
@@ -187,6 +188,7 @@ function paraAgenda(dado: AgendaJson): AgendaGoogle {
     calendarId: dado.calendar_id,
     name: dado.name,
     sync: dado.sync,
+    ...(dado.requires_action ? { requiresAction: true } : {}),
   }
 }
 
@@ -331,6 +333,11 @@ export class EngineHttp {
 
   async statusAgendaGoogle(): Promise<AgendaGoogle> {
     return paraAgenda((await this.pedir('GET', '/api/v1/calendario')) as AgendaJson)
+  }
+
+  /** Token perdido (revogado ou expirado): a agenda passa a pedir reconexão (FL-04). */
+  async marcarAgendaRequerAcao(): Promise<void> {
+    await this.pedir('POST', '/api/v1/calendario/requer-acao')
   }
 
   /** O token vai só nesta chamada: o motor não o grava (RN-08). */
