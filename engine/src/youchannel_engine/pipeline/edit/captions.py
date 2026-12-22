@@ -10,12 +10,14 @@ Sem chamada de rede; lista de argumentos e timeout (code-style.md).
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from youchannel_engine.pipeline.edit.reframe import _ffprobe_ao_lado
 from youchannel_engine.pipeline.edit.silence import (
     SilenceError,
     limite_de_tempo,
@@ -31,6 +33,12 @@ TAMANHO_FONTE = 72
 COR_FALADA = "&H0000FFFF"  # amarelo: palavra já falada (PrimaryColour)
 COR_A_FALAR = "&H00FFFFFF"  # branco: ainda não falada (SecondaryColour)
 COR_CONTORNO = "&H00000000"
+SONDA_AUDIO_TIMEOUT_S = 60.0
+# Codecs de áudio que o MP4 aceita por cópia; os demais (WMA, ADPCM, PCM de 8 bits…) viram AAC.
+AUDIO_COPIAVEL_EM_MP4 = frozenset(
+    {"aac", "mp3", "mp2", "ac3", "eac3", "alac", "flac", "opus", "vorbis"}
+    | {"pcm_s16le", "pcm_s16be", "pcm_s24le", "pcm_s32le", "pcm_f32le"}
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,6 +132,40 @@ def gera_ass(blocos: list[Bloco], largura: int = 1080, altura: int = 1920) -> st
     return "\n".join(cabecalho + eventos) + "\n"
 
 
+def _codecs_de_audio(video: Path, ffmpeg: str) -> list[str]:
+    """Codec de cada faixa de áudio. Lista vazia se o ffprobe não conseguir ler o arquivo."""
+    if not video.is_file():
+        return []  # o FFmpeg relata o erro
+    with limite_de_tempo("ler o áudio do vídeo"):
+        try:
+            resultado = subprocess.run(
+                [
+                    _ffprobe_ao_lado(ffmpeg), "-v", "error", "-select_streams", "a",
+                    "-show_entries", "stream=codec_name", "-print_format", "json",
+                    str(video.resolve()),
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=SONDA_AUDIO_TIMEOUT_S,
+                check=True,
+            )  # fmt: skip
+        except (OSError, subprocess.CalledProcessError):
+            return []  # sem a leitura, o áudio é copiado e o FFmpeg relata o erro
+    faixas = json.loads(resultado.stdout).get("streams", [])
+    return [str(faixa.get("codec_name", "")) for faixa in faixas]
+
+
+def _argumentos_de_audio(video: Path, ffmpeg: str) -> list[str]:
+    """Copia o áudio; só a faixa que o MP4 não aceita é convertida para AAC."""
+    argumentos = ["-c:a", "copy"]
+    for indice, codec in enumerate(_codecs_de_audio(video, ffmpeg)):
+        if codec not in AUDIO_COPIAVEL_EM_MP4:
+            argumentos += [f"-c:a:{indice}", "aac"]
+    return argumentos
+
+
 def queima_legendas(
     video: Path,
     blocos: list[Bloco],
@@ -131,7 +173,9 @@ def queima_legendas(
     ffmpeg: str = "ffmpeg",
     duracao_s: float | None = None,
 ) -> None:
-    """Grava `destino` com as legendas queimadas; o áudio é copiado sem reencode.
+    """Grava `destino` com as legendas queimadas.
+
+    O áudio é copiado sem reencode, salvo o que o MP4 não aceita, que vira AAC.
 
     O limite de tempo cresce com `duracao_s`; sem ela, vale o fim da última fala.
     """
@@ -143,12 +187,13 @@ def queima_legendas(
     ass = pasta / f"{re.sub(r'[^A-Za-z0-9_-]', '_', destino.stem)}.ass"
     ass.write_text(gera_ass(blocos), encoding="utf-8")
     try:
+        audio = _argumentos_de_audio(video, ffmpeg)
         with limite_de_tempo("queimar as legendas"), saida_atomica(destino) as parcial:
             comando = [
                 ffmpeg, "-y", "-v", "error", "-i", str(video.resolve()),
                 "-vf", f"ass={ass.name}",
                 "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast",
-                "-crf", "23", "-c:a", "copy", "-movflags", "+faststart", parcial.name,
+                "-crf", "23", *audio, "-movflags", "+faststart", parcial.name,
             ]  # fmt: skip
             subprocess.run(
                 comando,
