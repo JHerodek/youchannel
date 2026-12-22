@@ -75,6 +75,8 @@ export class MetaOAuth {
       this.deps.pausaFinalMs ?? PAUSA_FINAL_MS,
       (m, c) => new MetaOAuthError(m, c),
     )
+    // Se o navegador não abrir, ninguém espera `retorno`: sem tratador ele ficaria órfão (R13-12).
+    retorno.catch(() => undefined)
     try {
       const url = new URL(META_AUTH_URL)
       url.search = new URLSearchParams({

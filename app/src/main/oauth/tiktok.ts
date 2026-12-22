@@ -86,6 +86,8 @@ export class TikTokOAuth {
       this.deps.pausaFinalMs ?? PAUSA_FINAL_MS,
       (m, c) => new TikTokOAuthError(m, c),
     )
+    // Se o navegador não abrir, ninguém espera `retorno`: sem tratador ele ficaria órfão (R13-12).
+    retorno.catch(() => undefined)
     try {
       const url = new URL(TIKTOK_AUTH_URL)
       url.search = new URLSearchParams({

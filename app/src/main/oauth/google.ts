@@ -132,6 +132,8 @@ export class GoogleOAuth {
         state,
         this.deps.timeoutMs ?? TEMPO_MAXIMO_CONSENTIMENTO_MS,
       )
+      // Se o navegador não abrir, ninguém espera `retorno`: sem tratador ele ficaria órfão (R13-12).
+      retorno.catch(() => undefined)
       const url = new URL(this.endpoints.auth)
       url.search = new URLSearchParams({
         client_id: this.deps.clientId,
@@ -271,6 +273,7 @@ function esperarRetorno(servidor: Server, state: string, timeoutMs: number): Pro
       () => reject(new OAuthError('Tempo esgotado esperando o consentimento.', 'tempo_esgotado')),
       timeoutMs,
     )
+    servidor.once('close', () => clearTimeout(timer))
     servidor.on('request', (req, res) => {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1')
       const codigo = url.searchParams.get('code')
