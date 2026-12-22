@@ -592,6 +592,7 @@ def criar_handler_publicacao(
             agendada = publicacao.scheduled_for
             sessao = publicacao.upload_url
             sessao_anterior = publicacao.previous_upload_url
+            tamanho_sessao = publicacao.upload_size
             video = publicacao.external_id
 
         adaptador = publicadores.get(rede)
@@ -601,11 +602,12 @@ def criar_handler_publicacao(
         ctx.report_progress(10)
 
         def guarda_sessao(url: str) -> None:
+            tamanho = arquivo.stat().st_size if arquivo.is_file() else None
             with Session(engine) as session:
                 session.execute(
                     update(Publication)
                     .where(Publication.id == publicacao_id)
-                    .values(upload_url=url, previous_upload_url=None)
+                    .values(upload_url=url, previous_upload_url=None, upload_size=tamanho)
                 )
                 session.commit()
 
@@ -630,6 +632,7 @@ def criar_handler_publicacao(
         retomada = Retomada(
             sessao=sessao,
             sessao_anterior=sessao_anterior,
+            tamanho_sessao=tamanho_sessao,
             video_id=video,
             ao_criar_sessao=guarda_sessao,
             ao_receber_video=guarda_video,

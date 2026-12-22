@@ -60,6 +60,8 @@ class Retomada:
     ao_descartar_video: Callable[[], None] = field(default=_nada)
     # Sessão deixada por um reagendamento: conferir se já virou vídeo antes de criar outra.
     sessao_anterior: str | None = None
+    # Tamanho do arquivo com que `sessao` ou `sessao_anterior` foi aberta; None se desconhecido.
+    tamanho_sessao: int | None = None
 
 
 class Publisher(Protocol):
