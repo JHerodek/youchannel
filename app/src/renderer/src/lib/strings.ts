@@ -361,6 +361,9 @@ export const TEXTOS = {
       publicacoes: 'Só publicações',
     },
     erroSincronizar: 'Não foi possível salvar a escolha. Tente de novo.',
+    carregandoSincronizacao: 'Carregando…',
+    erroLerSincronizacao: 'Não foi possível ler a escolha. Tentando de novo…',
+    tentarDeNovo: 'Tentar de novo',
   },
   compromissos: {
     titulo: 'Compromissos',
