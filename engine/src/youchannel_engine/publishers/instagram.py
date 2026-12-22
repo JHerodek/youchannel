@@ -148,10 +148,18 @@ class InstagramPublisher:
         if tamanho == 0:
             raise PublisherRejectedError("arquivo de vídeo vazio")
         ig_id = self.ig_user_id(token)
-        self._confere_teto(token, ig_id)
-        conteiner, publicado = self._prepara_conteiner(
-            token, ig_id, pedido, arquivo, tamanho, retomada
-        )
+        try:
+            self._confere_teto(token, ig_id)
+        except QuotaExceededError:
+            # Um Reel que já saiu não espera quota: confere o contêiner guardado (RN-11).
+            guardado = retomada.sessao or retomada.sessao_anterior
+            if guardado is None or self._estado_conteiner(token, guardado) != PUBLISHED:
+                raise
+            conteiner, publicado = guardado, True
+        else:
+            conteiner, publicado = self._prepara_conteiner(
+                token, ig_id, pedido, arquivo, tamanho, retomada
+            )
         # Contêiner já PUBLISHED: a mídia existe (publicação anterior sem o ID gravado).
         media = (
             self._midia_do_conteiner(token, conteiner)
