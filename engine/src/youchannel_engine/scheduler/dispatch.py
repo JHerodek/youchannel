@@ -285,17 +285,20 @@ def _atrasada_alem_da_tolerancia(engine: Engine, publicacao_id: int, ctx: JobCon
     depois de falha: publicar agora sairia fora da tolerância; o usuário decide entre "Publicar
     agora" e "Remarcar".
 
-    `publicando` entra quando é resto de uma queda (sem outro job vivo) e a rede não confirmou o
-    envio (sem `external_id`). A sessão guardada não é confirmação (o envio pode estar pela
-    metade) e fica na publicação para o reenvio conferir antes de criar outra (R10-15).
+    Com `external_id` a rede já recebeu o vídeo: em nenhum estado vai a `atrasado`; o handler
+    consulta a rede e conclui (R11-2). Se a rede recusar o envio, o ID é apagado e o reenvio
+    volta a seguir a RN-07.
+
+    `publicando` entra quando é resto de uma queda (sem outro job vivo). A sessão guardada não é
+    confirmação (o envio pode estar pela metade) e fica na publicação para o reenvio conferir
+    antes de criar outra (R10-15).
     """
     with Session(engine) as session:
         publicacao = session.get(Publication, publicacao_id)
-        if publicacao is None:
+        if publicacao is None or publicacao.external_id is not None:
             return False
-        sem_confirmacao = publicacao.state == PUBLICANDO and publicacao.external_id is None
         if publicacao.state not in _ESTADOS_PUBLICAVEIS and not (
-            sem_confirmacao and _retomavel_apos_queda(engine, publicacao_id, ctx)
+            _retomavel_apos_queda(engine, publicacao_id, ctx)
         ):
             return False
         if publicacao.scheduled_for is None:
