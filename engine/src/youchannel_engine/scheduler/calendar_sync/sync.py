@@ -111,6 +111,7 @@ def sincronizar(
         raise
     # Sem transação aberta durante a rede: a leitura acima não segura lock do SQLite (FC1-T19).
     session.commit()
+    _resgatar_vinculos(session, mudancas, escopo)
     marcar: set[int] = set()
     for evento in mudancas:
         _aplicar_remoto(session, evento, agora, resultado, escopo, marcar)
@@ -213,6 +214,90 @@ def _e_o_evento_vinculado(
     link: CalendarLink | None, evento: dict[str, Any]
 ) -> TypeGuard[CalendarLink]:
     return link is not None and link.google_event_id == str(evento.get("id"))
+
+
+def _resgatar_vinculos(
+    session: Session, mudancas: list[dict[str, Any]], escopo: frozenset[str]
+) -> None:
+    """Registro ativo sem vínculo cujo evento já está no Google (resposta perdida): vincula
+    antes das regras de RN-19, para a edição e a exclusão remotas valerem (R12-24).
+
+    Só o ID calculado identifica o evento. Entre versões, vale a mais nova lida. Evento que
+    ainda está como o app o enviaria não tem o que aplicar e segue pelo 409 do envio (R12-22).
+    """
+    vinculados = set(session.scalars(select(CalendarLink.google_event_id)))
+    soltos = {str(e.get("id")): e for e in mudancas if str(e.get("id")) not in vinculados}
+    if not soltos:
+        return
+    fuso = _fuso_do_usuario(session)
+    if "compromisso" in escopo:
+        for compromisso in session.scalars(select(Appointment)).all():
+            if (
+                compromisso.state == ESTADO_CANCELADO_COMPROMISSO
+                or _link_do_compromisso(session, compromisso.id) is not None
+            ):
+                continue
+            evento = _evento_do_registro(soltos, f"compromisso:{compromisso.id}")
+            if evento is not None and not _como_enviado(
+                evento, _corpo_compromisso(compromisso, fuso), fuso
+            ):
+                session.add(_vinculo_resgatado(evento, compromisso_id=compromisso.id))
+    if "publicacao" in escopo:
+        for publicacao in session.scalars(select(Publication)).all():
+            if (
+                publicacao.state == ESTADO_CANCELADO_PUBLICACAO
+                or publicacao.scheduled_for is None
+                or _link_da_publicacao(session, publicacao.id) is not None
+            ):
+                continue
+            evento = _evento_do_registro(soltos, f"publicacao:{publicacao.id}")
+            if evento is None:
+                continue
+            # Na publicação, só o horário e a exclusão mudam algo no app.
+            if evento.get("status") == "cancelled" or _inicio(evento, fuso) != _utc(
+                publicacao.scheduled_for
+            ):
+                session.add(_vinculo_resgatado(evento, publicacao_id=publicacao.id))
+
+
+def _evento_do_registro(eventos: dict[str, dict[str, Any]], chave: str) -> dict[str, Any] | None:
+    for versao in reversed(range(MAX_VERSOES_DO_EVENTO)):
+        evento = eventos.get(_id_do_evento(chave, versao))
+        if evento is not None:
+            return evento
+    return None
+
+
+def _como_enviado(evento: dict[str, Any], corpo: dict[str, Any], fuso: str) -> bool:
+    if evento.get("status") == "cancelled":
+        return False
+    textos = ("summary", "location", "description")
+    if any((evento.get(campo) or "") != corpo[campo] for campo in textos):
+        return False
+    try:
+        return _intervalo(evento, fuso) == _intervalo(corpo, fuso)
+    except EventoSemIntervalo:
+        return False
+
+
+def _inicio(evento: dict[str, Any], fuso: str) -> datetime | None:
+    try:
+        return _intervalo(evento, fuso)[0]
+    except EventoSemIntervalo:
+        return None
+
+
+def _vinculo_resgatado(
+    evento: dict[str, Any], compromisso_id: int | None = None, publicacao_id: int | None = None
+) -> CalendarLink:
+    """Sem `etag`, para o evento não passar por eco; pendente, para o envio levar o local."""
+    return CalendarLink(
+        appointment_id=compromisso_id,
+        publication_id=publicacao_id,
+        google_event_id=str(evento["id"]),
+        remote_etag=None,
+        synced_at=None,
+    )
 
 
 def _vincular_orfao(
