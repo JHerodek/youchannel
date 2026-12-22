@@ -368,6 +368,10 @@ export const TEXTOS = {
     recriar: 'Recriar agenda',
     reconectar: 'Reconectar Google Agenda',
     requerAcao: 'A conexão com o Google Agenda expirou ou foi revogada.',
+    ultimoCiclo: (quando: string) => `Último ciclo: ${quando}`,
+    nuncaSincronizada: 'nunca',
+    recorrentes: (titulos: string) =>
+      `Eventos recorrentes no Google: só a primeira ocorrência entra no app, as seguintes não (${titulos}).`,
     carregando: 'Carregando agenda…',
     erroLer: 'Não foi possível ler o estado da agenda.',
     sincronizar: 'O que sincronizar',

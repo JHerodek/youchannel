@@ -180,6 +180,8 @@ interface AgendaJson {
   name: string
   sync: ModoDeSincronizacao
   requires_action?: boolean
+  last_sync_at?: string
+  recurring?: string[]
 }
 
 function paraAgenda(dado: AgendaJson): AgendaGoogle {
@@ -189,6 +191,8 @@ function paraAgenda(dado: AgendaJson): AgendaGoogle {
     name: dado.name,
     sync: dado.sync,
     ...(dado.requires_action ? { requiresAction: true } : {}),
+    ...(dado.last_sync_at ? { lastSyncAt: dado.last_sync_at } : {}),
+    ...(dado.recurring ? { recurring: dado.recurring } : {}),
   }
 }
 

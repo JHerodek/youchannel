@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useFusoDasConfiguracoes } from '../../hooks/useFusoDasConfiguracoes'
 import { useLeituraPeriodica } from '../../hooks/useLeituraPeriodica'
 import { TEXTOS } from '../../lib/strings'
+import { chaveDoDia, horarioLocal } from '../calendar/calendarioLogica'
 import { ErroDeLeitura } from '../shared/ErroDeLeitura'
 import { SincronizacaoDaAgenda } from './SincronizacaoDaAgenda'
 
@@ -10,6 +12,7 @@ export function AgendaGooglePanel() {
   const { dados: agenda, falhou, tentarDeNovo, alterar } = useLeituraPeriodica(ler)
   const [erro, setErro] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
+  const fuso = useFusoDasConfiguracoes()
 
   // A agenda apagada é detectada em segundo plano: relê ao voltar para a janela.
   useEffect(() => {
@@ -25,6 +28,15 @@ export function AgendaGooglePanel() {
     if (ausente) return TEXTOS.agendaGoogle.recriar
     return requerAcao ? TEXTOS.agendaGoogle.reconectar : TEXTOS.agendaGoogle.conectar
   }
+
+  /** Data do último ciclo no fuso do usuário (RN-09); null enquanto o fuso não foi lido. */
+  function ultimoCiclo(iso: string | undefined): string | null {
+    if (iso === undefined) return TEXTOS.agendaGoogle.nuncaSincronizada
+    if (fuso === null) return null
+    const [ano, mes, dia] = chaveDoDia(new Date(iso), fuso).split('-')
+    return `${dia}/${mes}/${ano} ${horarioLocal(iso, fuso)}`
+  }
+  const quando = agenda === null ? null : ultimoCiclo(agenda.lastSyncAt)
 
   async function conectar(): Promise<void> {
     setOcupado(true)
@@ -64,6 +76,10 @@ export function AgendaGooglePanel() {
             {rotuloDoBotao()}
           </button>
         ))}
+      {quando !== null && <p>{TEXTOS.agendaGoogle.ultimoCiclo(quando)}</p>}
+      {agenda?.recurring && agenda.recurring.length > 0 && (
+        <p>{TEXTOS.agendaGoogle.recorrentes(agenda.recurring.join(', '))}</p>
+      )}
       <SincronizacaoDaAgenda />
     </section>
   )
