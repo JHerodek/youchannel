@@ -189,7 +189,7 @@ def alvos_de_publicacao(
 
 def _sessao_da_cancelada(
     session: Session, item_id: int, conta: Account
-) -> tuple[str | None, int | None, datetime | None, str | None]:
+) -> tuple[str | None, int | None, datetime | None, str | None, str | None]:
     """Sessão, contêiner ou publish_id da última cancelada do mesmo item e conta (R8-2).
 
     Só a mais recente vale: sem marca (nunca enviada, ou marca recusada pela rede), não se
@@ -198,10 +198,11 @@ def _sessao_da_cancelada(
     A rede pode ter aceitado aquele envio: o novo confere antes de enviar de novo. Vem com o
     tamanho com que a sessão foi aberta, o único total que ela aceita numa consulta (R9-1),
     e com o horário público dela, para o aviso de horário antigo (R10-16), e com a
-    visibilidade, para o aviso de visibilidade antiga (R12-4).
+    visibilidade, para o aviso de visibilidade antiga (R12-4), e com a impressão do texto, para
+    o aviso de texto antigo (R12-36).
     """
     if conta.network not in REDES_COM_SESSAO_ANTERIOR:
-        return None, None, None, None
+        return None, None, None, None, None
     sessao = func.coalesce(Publication.upload_url, Publication.previous_upload_url)
     linha = session.execute(
         select(
@@ -209,6 +210,7 @@ def _sessao_da_cancelada(
             Publication.upload_size,
             Publication.upload_public_at,
             Publication.upload_visibility,
+            Publication.upload_text_hash,
         )
         .where(
             Publication.item_id == item_id,
@@ -219,8 +221,8 @@ def _sessao_da_cancelada(
         .limit(1)
     ).first()
     if linha is None or linha[0] is None:
-        return None, None, None, None
-    return linha[0], linha[1], linha[2], linha[3]
+        return None, None, None, None, None
+    return linha[0], linha[1], linha[2], linha[3], linha[4]
 
 
 def cria_publicacoes(
@@ -238,7 +240,7 @@ def cria_publicacoes(
     final = derivado_final(cast(Engine, session.get_bind()), item_id)
     derivado_id = final.id if final is not None else None
     for conta in contas:
-        sessao_anterior, tamanho_sessao, publico_em, visibilidade = _sessao_da_cancelada(
+        sessao_anterior, tamanho_sessao, publico_em, visibilidade, texto = _sessao_da_cancelada(
             session, item_id, conta
         )
         session.add(
@@ -253,6 +255,7 @@ def cria_publicacoes(
                 upload_size=tamanho_sessao,
                 upload_public_at=publico_em,
                 upload_visibility=visibilidade,
+                upload_text_hash=texto,
                 state=ESTADO_AGENDADO,
                 created_at=agora,
                 updated_at=agora,
