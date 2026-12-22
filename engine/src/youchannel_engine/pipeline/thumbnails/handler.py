@@ -12,6 +12,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from youchannel_engine.db.models import Derivative, Item, ItemMetadata
+from youchannel_engine.jobs.cleanup import item_encerrado
 from youchannel_engine.jobs.errors import TemporaryJobError
 from youchannel_engine.jobs.worker import Handler, JobContext
 from youchannel_engine.pipeline.edit.etapas import ETAPA_QUADROS, etapa_ativa, video_final
@@ -34,6 +35,9 @@ def criar_handler_thumbnails(engine: Engine, pasta: Path, ffmpeg: str = "ffmpeg"
     def gerar(ctx: JobContext) -> None:
         if ctx.item_id is None:
             raise ValueError("job gerar_thumbnails sem item")
+        if item_encerrado(engine, ctx.item_id):
+            ctx.set_result({"gerado": False, "motivo": "item encerrado"})
+            return
         if not etapa_ativa(engine, ctx.item_id, ETAPA_QUADROS):
             ctx.set_result({"gerado": False, "motivo": "etapa desligada"})
             return

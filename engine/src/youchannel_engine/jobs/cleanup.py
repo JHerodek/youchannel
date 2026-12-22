@@ -2,6 +2,9 @@
 
 Regras:
 - Só age quando toda publicação não cancelada do item está `publicado`.
+- Com a cadeia de edição do item pendente, espera: roda quando ela terminar (R17-02). Quadros e
+  capa só seguram a limpeza enquanto em execução: na fila, saem sem gerar nada depois dela.
+- O bruto não vai à Lixeira enquanto outro item não encerrado usar o mesmo arquivo (R17-02).
 - Apaga os derivados do item (linhas em `derivatives` e os arquivos delas).
 - O vídeo bruto fica no lugar, a menos que a opção "mandar o bruto para a Lixeira" esteja
   ligada; nesse caso vai à Lixeira do Windows, nunca é apagado em definitivo (RN-05).
@@ -15,14 +18,33 @@ from collections.abc import Callable
 from pathlib import Path
 
 from send2trash import send2trash
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, or_, select
 from sqlalchemy.orm import Session
 
-from youchannel_engine.db.models import Derivative, Item, Publication, Setting
+from youchannel_engine.db.models import Derivative, Item, Job, Publication, Setting
+from youchannel_engine.jobs.chain import (
+    KIND_CORTAR_SILENCIOS,
+    KIND_LEGENDAR,
+    KIND_QUADROS,
+    KIND_REENQUADRAR,
+)
+from youchannel_engine.jobs.queue import JobState
 
 _log = logging.getLogger(__name__)
 
 ITEM_CONCLUIDO = "concluido"
+ITEM_DESCARTADO = "descartado"
+# Item encerrado: nada mais é gerado nem refeito para ele.
+ITEM_ENCERRADOS = (ITEM_CONCLUIDO, ITEM_DESCARTADO)
+# Jobs que leem o bruto ou gravam derivados do item.
+_KINDS_DA_CADEIA = (KIND_CORTAR_SILENCIOS, KIND_REENQUADRAR, KIND_LEGENDAR)
+KINDS_DE_EDICAO = (*_KINDS_DA_CADEIA, KIND_QUADROS)
+_EDICAO_PENDENTE = (
+    JobState.NA_FILA,
+    JobState.EM_EXECUCAO,
+    JobState.AGUARDANDO_QUOTA,
+    JobState.PAUSADO,
+)
 ITEM_EM_REVISAO = "transcrito"
 PUBLICACAO_CANCELADA = "cancelado"
 PUBLICACAO_PUBLICADA = "publicado"
@@ -45,6 +67,38 @@ def _ligado(session: Session, chave: str, padrao: bool) -> bool:
     return linha.value == "1"
 
 
+def item_encerrado(engine: Engine, item_id: int) -> bool:
+    with Session(engine) as session:
+        item = session.get(Item, item_id)
+        return item is not None and item.state in ITEM_ENCERRADOS
+
+
+def _edicao_pendente(session: Session, item_id: int) -> bool:
+    cadeia = Job.kind.in_(_KINDS_DA_CADEIA) & Job.state.in_(_EDICAO_PENDENTE)
+    quadros = (Job.kind == KIND_QUADROS) & (Job.state == JobState.EM_EXECUCAO)
+    consulta = select(Job.id).where(Job.item_id == item_id, or_(cadeia, quadros))
+    return session.scalars(consulta).first() is not None
+
+
+def _bruto_em_uso(session: Session, item: Item) -> bool:
+    """Outro item não encerrado usa o mesmo arquivo (reimportação)."""
+    outros = session.scalars(
+        select(Item.source_path).where(Item.id != item.id, Item.state.not_in(ITEM_ENCERRADOS))
+    )
+    # Comparação por `Path`: no Windows ignora maiúsculas e o tipo de barra.
+    return any(Path(caminho) == Path(item.source_path) for caminho in outros)
+
+
+def limpar_apos_edicao(engine: Engine, item_id: int) -> None:
+    """Roda a limpeza que ficou adiada enquanto havia job de edição do item (R17-02)."""
+    with Session(engine) as session:
+        item = session.get(Item, item_id)
+        if item is None or item.state == ITEM_CONCLUIDO:
+            return
+        descartado = item.state == ITEM_DESCARTADO
+    limpar_se_concluido(engine, item_id, manter_estado=descartado)
+
+
 def limpar_se_concluido(
     engine: Engine,
     item_id: int,
@@ -60,7 +114,7 @@ def limpar_se_concluido(
         if not _ligado(session, SETTING_CLEANUP_ENABLED, padrao=True):
             return False
         item = session.get(Item, item_id)
-        if item is None:
+        if item is None or _edicao_pendente(session, item_id):
             return False
         # Item que voltou à Revisão (R12-30) não conclui antes da nova aprovação.
         if not manter_estado and item.state == ITEM_EM_REVISAO:
@@ -95,7 +149,9 @@ def limpar_se_concluido(
                 continue
             session.delete(derivado)
 
-        if _ligado(session, SETTING_RAW_TO_TRASH, padrao=False):
+        if _ligado(session, SETTING_RAW_TO_TRASH, padrao=False) and not _bruto_em_uso(
+            session, item
+        ):
             try:
                 lixeira(Path(item.source_path))
             except Exception:
