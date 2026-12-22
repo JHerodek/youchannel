@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Connection, Engine, select
 from sqlalchemy.orm import Session
 
 from youchannel_engine import settings_store
@@ -70,8 +70,13 @@ def etapas_do_item(engine: Engine, item_id: int) -> dict[str, dict[str, bool]]:
     }
 
 
-def salva_etapas_do_item(engine: Engine, item_id: int, mudancas: Mapping[str, Any]) -> None:
-    """Grava a escolha de etapas do vídeo. `None` volta a etapa ao padrão das Configurações."""
+def salva_etapas_do_item(
+    engine: Engine | Connection, item_id: int, mudancas: Mapping[str, Any]
+) -> None:
+    """Grava a escolha de etapas do vídeo. `None` volta a etapa ao padrão das Configurações.
+
+    Com uma `Connection` já em transação, quem a abriu é quem confirma (R10-17).
+    """
     for etapa, valor in mudancas.items():
         if etapa not in ETAPAS:
             raise ValueError(f"etapa desconhecida: {etapa!r}")
