@@ -79,6 +79,10 @@ class ClienteDaAgenda:
     def inserir(self, corpo: dict[str, Any]) -> dict[str, Any]:
         return self._http("POST", _url_eventos(self._calendario_id), self._cabecalhos, corpo)
 
+    def obter(self, evento_id: str) -> dict[str, Any]:
+        url = _url_eventos(self._calendario_id, evento_id)
+        return self._http("GET", url, self._cabecalhos, None)
+
     def atualizar(self, evento_id: str, corpo: dict[str, Any]) -> dict[str, Any]:
         url = _url_eventos(self._calendario_id, evento_id)
         return self._http("PATCH", url, self._cabecalhos, _anular_campo_oposto(corpo))

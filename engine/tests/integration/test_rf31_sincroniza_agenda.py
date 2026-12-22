@@ -469,6 +469,10 @@ class _AgendaQueVigiaOLock:
         self._confere("inserir")
         return self._google.inserir(corpo)
 
+    def obter(self, evento_id: str) -> dict[str, Any]:
+        self._confere("obter")
+        return self._google.obter(evento_id)
+
     def atualizar(self, evento_id: str, corpo: dict[str, Any]) -> dict[str, Any]:
         self._confere("atualizar")
         return self._google.atualizar(evento_id, corpo)
