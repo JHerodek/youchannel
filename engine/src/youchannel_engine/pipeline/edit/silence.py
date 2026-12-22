@@ -27,6 +27,9 @@ MENSAGEM_TEMPO_ESGOTADO = "o processamento do vídeo passou do tempo limite ao {
 
 logger = logging.getLogger(__name__)
 
+# libx264 em yuv420p recusa largura ou altura ímpar; corta no máximo 1 px por eixo.
+FILTRO_DIMENSOES_PARES = "crop=trunc(iw/2)*2:trunc(ih/2)*2"
+
 Intervalo = tuple[float, float]
 
 _SILENCE_START = re.compile(r"silence_start: (-?\d+(?:\.\d+)?)")
@@ -250,9 +253,10 @@ def cortar_silencios(
             rotulos += f"[a{indice}]"
     if tem_video:
         partes.append(f"{rotulos}concat=n={len(fala)}:v=1:a=1[outv][outa]")
+        partes.append(f"[outv]{FILTRO_DIMENSOES_PARES}[parv]")
         mapas = [
             "-map",
-            "[outv]",
+            "[parv]",
             "-map",
             "[outa]",
             "-c:v",
