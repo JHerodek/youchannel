@@ -207,3 +207,50 @@ def test_r5_b3_coleta_retoma_na_pagina_que_falhou(engine: Engine) -> None:
     em_dia = ColetorFalso(paginas)
     _handler(engine, em_dia)(_contexto(engine))
     assert em_dia.chamadas == [None]
+
+
+class Morte(BaseException):
+    """O processo morre no meio da coleta: nenhum `except Exception` é executado."""
+
+
+def test_r10_1_youtube_morte_entre_paginas_retoma_da_pagina_certa(engine: Engine) -> None:
+    def pagina(identificador: str, proxima: str | None) -> PaginaDeComentarios:
+        return interpreta_pagina(
+            {
+                "items": [
+                    {
+                        "snippet": {
+                            "videoId": "vid01",
+                            "topLevelComment": {
+                                "id": identificador,
+                                "snippet": {"publishedAt": "2026-12-16T10:00:00Z"},
+                            },
+                        }
+                    }
+                ],
+                "nextPageToken": proxima,
+            }
+        )
+
+    paginas = {
+        None: pagina("c3", "PAGINA2"),
+        "PAGINA2": pagina("c2", "PAGINA3"),
+        "PAGINA3": pagina("c1", None),
+    }
+
+    class ColetorQueMorre(ColetorFalso):
+        def pagina(
+            self, token: str, canal_id: str, pagina_token: str | None = None
+        ) -> PaginaDeComentarios:
+            if pagina_token == "PAGINA3":
+                raise Morte
+            return super().pagina(token, canal_id, pagina_token)
+
+    with pytest.raises(Morte):
+        _handler(engine, ColetorQueMorre(paginas))(_contexto(engine))
+    assert {c.id_externo for c in _todos(engine)} == {"c3", "c2"}
+
+    retomada = ColetorFalso(paginas)
+    _handler(engine, retomada)(_contexto(engine))
+    assert retomada.chamadas == [None, "PAGINA3"]
+    assert {c.id_externo for c in _todos(engine)} == {"c3", "c2", "c1"}

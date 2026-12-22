@@ -8,6 +8,9 @@
   `pageToken` da página que falhou fica pendente (`settings`): a coleta seguinte olha o topo e
   retoma dali, sem refazer o que já foi gravado (R5-B3). No Instagram o mesmo vale por vídeo,
   guardando a URL da página (sem o token) em uma chave própria (R6-3).
+- A próxima página fica pendente na mesma transação dos comentários da atual: fechar o app no
+  meio não perde as que faltam (R10-1).
+- A recusa de uma mídia do Instagram não impede a coleta das seguintes (R10-1).
 - Pendência recusada de vez pela rede (ex.: `pageToken` inválido) é descartada; a do YouTube é
   por canal, e a falha do YouTube não impede a coleta do Instagram (R7-4).
 - Sem dados do autor (RN-18): o modelo `Comentario` não tem coluna para isso.
@@ -116,17 +119,27 @@ def _ler_pendentes(session: Session, chave: str) -> list[str]:
     return [t for t in valor if isinstance(t, str)] if isinstance(valor, list) else []
 
 
+def _anotar_pendentes(session: Session, chave: str, pendentes: list[str]) -> None:
+    """Anota a pendência na transação de `session`, sem confirmar."""
+    linha = session.get(Setting, chave)
+    if not pendentes:
+        if linha is not None:
+            session.delete(linha)
+    elif linha is None:
+        session.add(Setting(key=chave, value=json.dumps(pendentes)))
+    else:
+        linha.value = json.dumps(pendentes)
+
+
 def _gravar_pendentes(engine: Engine, chave: str, pendentes: list[str]) -> None:
     with Session(engine) as session:
-        linha = session.get(Setting, chave)
-        if not pendentes:
-            if linha is not None:
-                session.delete(linha)
-        elif linha is None:
-            session.add(Setting(key=chave, value=json.dumps(pendentes)))
-        else:
-            linha.value = json.dumps(pendentes)
+        _anotar_pendentes(session, chave, pendentes)
         session.commit()
+
+
+def _a_retomar(inicios: list[str | None]) -> list[str]:
+    """O que fica guardado dos trechos que faltam ler (o topo não se guarda)."""
+    return [sem_token(t) for t in inicios if t is not None]
 
 
 def _migrar_pendentes_sem_canal(engine: Engine, chave_do_canal: str) -> None:
@@ -184,10 +197,20 @@ def criar_handler_coletar_comentarios(
     instagram: FonteDoInstagram | None = None,
 ) -> Handler:
     def gravar(
-        rede: str, pagina: PaginaDeComentarios, conhecidos: set[str], momento: datetime
+        rede: str,
+        pagina: PaginaDeComentarios,
+        conhecidos: set[str],
+        momento: datetime,
+        chave: str,
+        adiante: list[str | None],
     ) -> tuple[int, bool]:
-        """Grava o que é novo de uma página; devolve (quantos, se a coleta deve parar aqui)."""
+        """Grava o que é novo de uma página; devolve (quantos, se o trecho acaba aqui).
+
+        Na mesma transação ficam pendentes a próxima página e os trechos de `adiante`, para a
+        coleta retomar dali se o app fechar.
+        """
         a_gravar, parar = _novas(pagina.conversas, conhecidos)
+        parar = parar or not pagina.proxima
         gravados = 0
         with Session(engine) as session:
             for conversa in a_gravar:
@@ -195,6 +218,8 @@ def criar_handler_coletar_comentarios(
                     session.add(_linha(rede, comentario, momento))
                     conhecidos.add(comentario.id_externo)
                     gravados += 1
+            proxima = None if parar else pagina.proxima
+            _anotar_pendentes(session, chave, _a_retomar([proxima, *adiante]))
             session.commit()
         return gravados, parar
 
@@ -227,17 +252,18 @@ def criar_handler_coletar_comentarios(
                 except Exception:
                     _guardar_falha(chave, pagina_token, trechos[indice + 1 :])
                     raise
-                gravados, parar = gravar(rede, pagina, conhecidos, momento)
+                gravados, parar = gravar(
+                    rede, pagina, conhecidos, momento, chave, trechos[indice + 1 :]
+                )
                 total += gravados
-                if parar or not pagina.proxima:
+                if parar:
                     break
                 pagina_token = pagina.proxima
         _gravar_pendentes(engine, chave, [])
         return total
 
     def _guardar_falha(chave: str, falhou: str | None, adiante: list[str | None]) -> None:
-        pendentes = [sem_token(t) for t in (falhou, *adiante) if t is not None]
-        _gravar_pendentes(engine, chave, pendentes)
+        _gravar_pendentes(engine, chave, _a_retomar([falhou, *adiante]))
 
     def coletar(ctx: JobContext) -> None:
         momento = agora()
@@ -293,13 +319,19 @@ def criar_handler_coletar_comentarios(
                 conta_ig = _id_da_conta_conectada(engine, REDE_INSTAGRAM)
                 token_ig = instagram.token_de(conta_ig if conta_ig is not None else 0)
                 for media_id in instagram.coletor.videos(token_ig, conta):
-                    novos[REDE_INSTAGRAM] += percorrer(
-                        REDE_INSTAGRAM,
-                        f"{CHAVE_PENDENTES_INSTAGRAM}:{media_id}",
-                        partial(instagram.coletor.pagina, token_ig, media_id),
-                        conhecidos,
-                        momento,
-                        descartar_recusada=True,
-                    )
+                    # A recusa de uma mídia não impede as outras; quota e falha temporária sobem.
+                    try:
+                        novos[REDE_INSTAGRAM] += percorrer(
+                            REDE_INSTAGRAM,
+                            f"{CHAVE_PENDENTES_INSTAGRAM}:{media_id}",
+                            partial(instagram.coletor.pagina, token_ig, media_id),
+                            conhecidos,
+                            momento,
+                            descartar_recusada=True,
+                        )
+                    except ErroDeComentarios:
+                        logger.warning(
+                            "Instagram refused comments of media %s", media_id, exc_info=True
+                        )
 
     return coletar
