@@ -407,7 +407,7 @@ def _edicao_incompleta(engine: Engine, item_id: int) -> bool:
 
 
 def _falha_e_esquece_o_envio(engine: Engine, publicacao_id: int) -> None:
-    """R9-3: `falhou` e, no mesmo UPDATE, sem o ID recusado.
+    """R9-3: `falhou` e, no mesmo UPDATE, sem o ID recusado, inclusive a marca anterior (R11-3).
 
     Nada reenvia sozinho; o "Repetir" do usuário, depois de conferir na rede, faz um envio novo.
     """
@@ -415,7 +415,7 @@ def _falha_e_esquece_o_envio(engine: Engine, publicacao_id: int) -> None:
         session.execute(
             update(Publication)
             .where(Publication.id == publicacao_id, Publication.state == PUBLICANDO)
-            .values(state=FALHOU, upload_url=None, external_id=None)
+            .values(state=FALHOU, upload_url=None, previous_upload_url=None, external_id=None)
         )
         session.commit()
 
