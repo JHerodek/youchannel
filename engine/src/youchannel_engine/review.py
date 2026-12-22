@@ -61,6 +61,7 @@ def edita_metadados(
     """
     if rede not in NETWORKS:
         raise LookupError(f"rede desconhecida: {rede}")
+    trava_o_item(session, item_id)
     item = _item(session, item_id)
     if item.state != ITEM_PARA_REVISAR:
         raise AcaoInvalidaError(f"item está em '{item.state}'; só se edita antes de aprovar")
@@ -80,8 +81,17 @@ def edita_metadados(
     linha.hashtags = novo.hashtags
     linha.tags = novo.tags
     linha.adjusted = False
+    linha.manual = True
     session.commit()
     return linha
+
+
+def trava_o_item(session: Session, item_id: int) -> None:
+    """Toma a trava de escrita antes de ler os metadados do item (R12-43).
+
+    A edição à mão e o fim do job `metadados` não se cruzam: um lê o que o outro já gravou.
+    """
+    session.execute(update(Item).where(Item.id == item_id).values(state=Item.state))
 
 
 def _redes_da_regra(session: Session) -> tuple[str, ...]:
@@ -89,6 +99,14 @@ def _redes_da_regra(session: Session) -> tuple[str, ...]:
     from youchannel_engine.pipeline.automatico import regra_ativa
 
     return regra_ativa(session).redes
+
+
+def redes_sem_metadados(session: Session, item_id: int) -> list[str]:
+    """Redes da regra ainda sem texto para o item, na ordem da regra."""
+    com_texto = set(
+        session.scalars(select(ItemMetadata.network).where(ItemMetadata.item_id == item_id))
+    )
+    return [rede for rede in _redes_da_regra(session) if rede not in com_texto]
 
 
 def rede_valida(rede: str) -> Network:
@@ -102,17 +120,17 @@ def aprova(
 ) -> Item:
     """Aprova o item com o horário escolhido. Sem aprovação, nada é agendado (RN-03).
 
+    Só aprova com texto em todas as redes da regra: não se agenda parte dela (R12-43).
+
     Não confirma a transação: quem chama a confirma junto com as publicações (R10-7).
     """
     momento = datetime.now(UTC) if agora is None else agora
     item = _item(session, item_id)
     if item.state != ITEM_PARA_REVISAR:
         raise AcaoInvalidaError(f"item está em '{item.state}'; só se aprova um item em revisão")
-    tem_metadados = session.scalars(
-        select(ItemMetadata.id).where(ItemMetadata.item_id == item_id).limit(1)
-    ).first()
-    if tem_metadados is None:
-        raise AcaoInvalidaError("item sem metadados gerados")
+    sem_texto = redes_sem_metadados(session, item_id)
+    if sem_texto:
+        raise AcaoInvalidaError(f"item sem metadados para: {', '.join(sem_texto)}")
     if agendar_para <= momento:
         raise DadosInvalidosError(HORARIO_JA_PASSOU)
     # UPDATE condicionado (R10-7): de duas aprovações simultâneas, só uma passa.

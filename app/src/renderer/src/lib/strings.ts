@@ -141,6 +141,8 @@ export const TEXTOS = {
     proximoHorarioSugerido: (quando: string): string => `Próximo horário sugerido: ${quando}`,
     agendamentoAjuda: 'Use o seu horário local. O app guarda em UTC.',
     aprovar: 'Aprovar e agendar',
+    faltaTexto: (redes: string[]): string =>
+      `Para aprovar, escreva e salve o texto de: ${redes.join(', ')}.`,
     semConta: (redes: string[]): string =>
       `Aprovado, mas nada foi agendado em ${redes.join(', ')}: não há conta conectada. ` +
       'Conecte a conta no painel Contas, abaixo nesta tela, para poder publicar nessas redes.',

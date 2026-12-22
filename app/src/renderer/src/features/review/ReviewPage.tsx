@@ -275,6 +275,12 @@ export function ReviewPage() {
       ]
     : []
 
+  // R12-43: só se aprova com texto salvo em todas as redes da regra.
+  const redesSemTexto =
+    revisao?.item.state === 'transcrito'
+      ? (revisao.redesSemMetadados ?? []).map((rede) => rede.network)
+      : []
+
   const textos = TEXTOS.revisao
   return (
     <section aria-labelledby="titulo-revisao" className="w-full max-w-2xl space-y-4">
@@ -418,7 +424,9 @@ export function ReviewPage() {
             {revisao.metadata.length === 0 && <p className="text-sm">{textos.semMetadados}</p>}
             {formularios.map((linha) => (
               <FormularioDaRede
-                key={`${versao}-${linha.network}`}
+                // Texto que muda no motor (LLM que terminou depois) recria o formulário:
+                // ninguém aprova o que não está na tela (R12-43).
+                key={`${versao}-${linha.network}-${JSON.stringify([linha.title, linha.description, linha.hashtags, linha.tags])}`}
                 linha={linha}
                 onSalvar={(edicao) => salvar(linha.network, edicao)}
               />
@@ -454,11 +462,18 @@ export function ReviewPage() {
                 </button>
               </div>
             )}
+            {redesSemTexto.length > 0 && (
+              <p className="text-sm">{textos.faltaTexto(redesSemTexto.map(rotuloDaRede))}</p>
+            )}
             <div className="flex gap-3">
               <button
                 type="button"
                 className="rounded border border-neutral-400 px-3 py-1 disabled:opacity-50"
-                disabled={decidindo || !podeAprovar(revisao.item.state, horarioLocal, fuso)}
+                disabled={
+                  decidindo ||
+                  redesSemTexto.length > 0 ||
+                  !podeAprovar(revisao.item.state, horarioLocal, fuso)
+                }
                 onClick={() => void aprovar()}
               >
                 {textos.aprovar}

@@ -1,4 +1,8 @@
-"""Job `metadados`: gera os metadados das redes de destino e grava em `item_metadata` (RF-04)."""
+"""Job `metadados`: gera os metadados das redes de destino e grava em `item_metadata` (RF-04).
+
+Texto escrito ou editado pelo usuário vence: o que o LLM gerar para aquela rede é descartado,
+sem registro de sugestão (R12-43).
+"""
 
 from __future__ import annotations
 
@@ -96,10 +100,22 @@ def criar_handler_metadados(engine: Engine, client_factory: Callable[[], LLMClie
         except InvalidLLMOutputError as erro:
             raise TemporaryJobError(str(erro)) from erro
         ctx.report_progress(90)
+        # Lido antes da sessão de escrita: a consulta abre outra conexão.
+        exige_revisao = settings_store.valor(engine, "review_mode") != "automatico"
         with Session(engine) as session:
+            review.trava_o_item(session, ctx.item_id)
+            manuais = set(
+                session.scalars(
+                    select(ItemMetadata.network).where(
+                        ItemMetadata.item_id == ctx.item_id, ItemMetadata.manual
+                    )
+                )
+            )
+            novos = {rede: bruto for rede, bruto in resultado.items() if rede not in manuais}
             # Mesma transação da troca do texto: volta à Revisão e cancela o que não saiu.
+            # Sem texto a trocar, a aprovação continua valendo.
             manter: set[str] = set()
-            if settings_store.valor(engine, "review_mode") != "automatico":
+            if exige_revisao and novos:
                 try:
                     manter = review.devolve_para_revisao(session, ctx.item_id)
                 except JobEmExecucaoError as erro:
@@ -113,7 +129,7 @@ def criar_handler_metadados(engine: Engine, client_factory: Callable[[], LLMClie
                     select(ItemMetadata).where(ItemMetadata.item_id == ctx.item_id)
                 )
             }
-            for rede, bruto in resultado.items():
+            for rede, bruto in novos.items():
                 if rede in manter:
                     continue
                 ajuste = adjust_to_limits(rede, bruto)

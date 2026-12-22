@@ -33,7 +33,7 @@ from youchannel_engine.pipeline.automatico import (
     regra_ativa,
 )
 from youchannel_engine.pipeline.metadata.limits import limits_for
-from youchannel_engine.pipeline.metadata.types import NETWORKS, Network, NetworkMetadata
+from youchannel_engine.pipeline.metadata.types import Network, NetworkMetadata
 
 _log = logging.getLogger(__name__)
 router = APIRouter(prefix="/videos", tags=["revisao"])
@@ -76,9 +76,8 @@ def _revisao(session: SessionDep, video_id: int) -> RevisaoOut:
         select(ItemMetadata).where(ItemMetadata.item_id == video_id).order_by(ItemMetadata.network)
     ).all()
     redes_da_regra = list(regra_ativa(session).redes)
-    geradas = {linha.network for linha in linhas}
     sem_metadados = (
-        [rede for rede in redes_da_regra if rede in NETWORKS and rede not in geradas]
+        review.redes_sem_metadados(session, video_id)
         if item.state == review.ITEM_PARA_REVISAR
         else []
     )
