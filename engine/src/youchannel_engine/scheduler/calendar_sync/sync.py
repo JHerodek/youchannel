@@ -263,6 +263,8 @@ def _remoto_do_compromisso(
             resultado.recebidos += 1
         session.delete(link)
         return
+    if not _e_o_evento_vinculado(link, evento):
+        return  # cópia do evento: só o vinculado altera o original (R10-13)
     if link is not None and evento.get("etag") == link.remote_etag:
         return  # eco da nossa própria escrita: nada mudou no Google desde o último envio
     instante_remoto = _instante(evento.get("updated"))
@@ -306,6 +308,8 @@ def _remoto_da_publicacao(
         # Apagar o evento não cancela a publicação: sai o vínculo, o envio recria e pergunta.
         resultado.perguntas.append(f"Cancelar a publicação {ident}?")
         return
+    if not _e_o_evento_vinculado(link, evento):
+        return  # cópia do evento: só o vinculado reagenda a publicação (R10-13)
     if link is not None and evento.get("etag") == link.remote_etag:
         return  # eco da nossa própria escrita
     inicio, _fim, _dia = _intervalo(evento)
