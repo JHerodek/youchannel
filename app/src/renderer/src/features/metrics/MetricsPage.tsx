@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { ListaDeMetricas, MetricaDaPublicacao } from '../../../../shared/ipc'
 import { TEXTOS } from '../../lib/strings'
+import { useFusoDasConfiguracoes } from '../../hooks/useFusoDasConfiguracoes'
+import { chaveDoDia, horarioLocal } from '../calendar/calendarioLogica'
 
 /** Painel de métricas (RF-26): lê o último resultado coletado pelo motor. Não chama a rede. */
 export function MetricsPage() {
@@ -8,6 +10,7 @@ export function MetricsPage() {
   const [erro, setErro] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [coletando, setColetando] = useState(false)
+  const fuso = useFusoDasConfiguracoes()
 
   useEffect(() => {
     let ativo = true
@@ -56,7 +59,10 @@ export function MetricsPage() {
       {lista !== null && (
         <p className="text-sm text-neutral-500">
           {lista.ultimaColeta
-            ? TEXTOS.metricas.ultimaColeta(lista.ultimaColeta)
+            ? fuso &&
+              TEXTOS.metricas.ultimaColeta(
+                `${chaveDoDia(new Date(lista.ultimaColeta), fuso)} ${horarioLocal(lista.ultimaColeta, fuso)}`,
+              )
             : TEXTOS.metricas.semColeta}
         </p>
       )}

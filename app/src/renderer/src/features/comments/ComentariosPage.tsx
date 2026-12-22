@@ -1,9 +1,16 @@
 import { useEffect, useState } from 'react'
 import type { AnaliseDeComentarios } from '../../../../shared/ipc'
 import { TEXTOS } from '../../lib/strings'
+import { useFusoDasConfiguracoes } from '../../hooks/useFusoDasConfiguracoes'
+import { chaveDoDia, horarioLocal } from '../calendar/calendarioLogica'
 
 /** Ordem de exibição das categorias de comentário (RF-33). */
 const CATEGORIAS = ['critica', 'sugestao', 'pedido_de_tema', 'pergunta', 'elogio', 'outro'] as const
+
+/** Data e hora de um instante do motor no fuso das Configurações (RN-09). */
+function dataNoFuso(iso: string, fuso: string): string {
+  return `${chaveDoDia(new Date(iso), fuso)} ${horarioLocal(iso, fuso)}`
+}
 
 /** Aba Comentários (RF-34): lê a análise do motor por período. Não chama a rede nem o LLM. */
 export function ComentariosPage() {
@@ -13,6 +20,7 @@ export function ComentariosPage() {
   const [erro, setErro] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [analisando, setAnalisando] = useState(false)
+  const fuso = useFusoDasConfiguracoes()
 
   useEffect(() => {
     void carregar(null, null)
@@ -101,11 +109,11 @@ export function ComentariosPage() {
         <>
           <p className="text-sm text-neutral-500">
             {analise.ultimaColeta
-              ? TEXTOS.comentarios.ultimaColeta(analise.ultimaColeta)
+              ? fuso && TEXTOS.comentarios.ultimaColeta(dataNoFuso(analise.ultimaColeta, fuso))
               : TEXTOS.comentarios.semColeta}
             {' · '}
             {analise.ultimaAnalise
-              ? TEXTOS.comentarios.ultimaAnalise(analise.ultimaAnalise)
+              ? fuso && TEXTOS.comentarios.ultimaAnalise(dataNoFuso(analise.ultimaAnalise, fuso))
               : TEXTOS.comentarios.semAnalise}
           </p>
 
