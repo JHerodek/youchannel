@@ -65,8 +65,8 @@ CODIGO_TOKEN_INVALIDO = 190
 class TokenRevogadoError(TemporaryJobError):
     """Token recusado com o código 190: a Meta não tem renovação no app (FL-01, R15-04).
 
-    A publicação trata como definitivo e marca a conta `requer_acao`. É subclasse de
-    `TemporaryJobError` para os demais usos do adaptador (coleta de comentários) não mudarem.
+    A publicação e a coleta de comentários tratam como definitivo e marcam a conta
+    `requer_acao`. É subclasse de `TemporaryJobError` para os demais usos do adaptador não mudarem.
     """
 
 
