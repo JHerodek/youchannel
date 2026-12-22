@@ -62,6 +62,7 @@ export const TEXTOS = {
   fila: {
     titulo: 'Fila',
     vazia: 'Nenhum item na fila.',
+    miniatura: (itemId: number): string => `Miniatura do vídeo ${itemId}`,
     erroLista: 'Não foi possível atualizar a fila. Tentando de novo…',
     erroAcao: 'Não foi possível concluir a ação. Veja se o item ainda está nesse estado.',
     tentativas: (quantidade: number): string =>
@@ -279,6 +280,8 @@ export const TEXTOS = {
     recusadoPeloMotor: (motivo: string): string => `Não foi possível reagendar: ${motivo}`,
     filtroRede: 'Rede',
     filtroEstado: 'Estado',
+    filtroDataInicial: 'De',
+    filtroDataFinal: 'Até',
     todas: 'Todas',
     cancelar: 'Cancelar publicação',
     publicarAgora: 'Publicar agora',

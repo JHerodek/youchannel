@@ -214,7 +214,7 @@ export function CalendarioPage() {
 
   const porDia = agruparPorDia(publicacoes, fuso)
   const compromissosPorDia = compromissosDoDia(compromissos, fuso, tipoCompromisso)
-  const visiveis = filtrar(publicacoes, filtros)
+  const visiveis = filtrar(publicacoes, filtros, fuso)
 
   return (
     <section aria-labelledby="titulo-calendario" className="w-full max-w-4xl space-y-4">
@@ -269,6 +269,24 @@ export function CalendarioPage() {
                   </option>
                 ))}
               </select>
+            </label>
+            <label className="text-sm">
+              {TEXTOS.calendario.filtroDataInicial}{' '}
+              <input
+                type="date"
+                value={filtros.dataInicial ?? ''}
+                onChange={(e) => setFiltros({ ...filtros, dataInicial: e.target.value })}
+                className="rounded border border-neutral-300 px-2 py-1"
+              />
+            </label>
+            <label className="text-sm">
+              {TEXTOS.calendario.filtroDataFinal}{' '}
+              <input
+                type="date"
+                value={filtros.dataFinal ?? ''}
+                onChange={(e) => setFiltros({ ...filtros, dataFinal: e.target.value })}
+                className="rounded border border-neutral-300 px-2 py-1"
+              />
             </label>
           </div>
           {visiveis.length === 0 && (

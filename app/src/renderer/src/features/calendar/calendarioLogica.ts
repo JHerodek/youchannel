@@ -182,16 +182,29 @@ export function reagendaParaDia(
 export interface FiltrosDaLista {
   rede: string
   estado: string
+  /** Período, nas datas civis do fuso do usuário e com as pontas incluídas; vazio: sem limite. */
+  dataInicial?: DataCivil
+  dataFinal?: DataCivil
+}
+
+function dentroDoPeriodo(p: PublicacaoResumo, filtros: FiltrosDaLista, fuso: string): boolean {
+  const { dataInicial = '', dataFinal = '' } = filtros
+  if (dataInicial === '' && dataFinal === '') return true
+  if (p.scheduledFor === null) return false
+  const dia = chaveDoDia(new Date(p.scheduledFor), fuso)
+  return (dataInicial === '' || dia >= dataInicial) && (dataFinal === '' || dia <= dataFinal)
 }
 
 export function filtrar(
   publicacoes: readonly PublicacaoResumo[],
   filtros: FiltrosDaLista,
+  fuso = 'UTC',
 ): PublicacaoResumo[] {
   return publicacoes.filter(
     (p) =>
       (filtros.rede === '' || p.network === filtros.rede) &&
-      (filtros.estado === '' || p.state === filtros.estado),
+      (filtros.estado === '' || p.state === filtros.estado) &&
+      dentroDoPeriodo(p, filtros, fuso),
   )
 }
 
