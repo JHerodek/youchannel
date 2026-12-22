@@ -19,7 +19,10 @@ from pathlib import Path
 from typing import Any
 
 DETECT_TIMEOUT_S = 300.0
-CUT_TIMEOUT_S = 1800.0
+# Corte: piso fixo mais uma margem por minuto de mídia, para vídeo longo não estourar o limite.
+CUT_TIMEOUT_BASE_S = 1800.0
+CUT_TIMEOUT_S_POR_MINUTO = 300.0
+MENSAGEM_TEMPO_ESGOTADO = "o processamento do vídeo passou do tempo limite ao {acao}"
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +37,19 @@ _STREAM_AUDIO = re.compile(r"Stream #\d+:\d+.*?: Audio:")
 
 class SilenceError(Exception):
     """FFmpeg falhou ao detectar ou cortar; o job decide entre retentativa e falha."""
+
+
+@contextlib.contextmanager
+def limite_de_tempo(acao: str) -> Iterator[None]:
+    """Tempo esgotado do FFmpeg vira `SilenceError`, que os handlers retentam (RN-06)."""
+    try:
+        yield
+    except subprocess.TimeoutExpired as erro:
+        raise SilenceError(MENSAGEM_TEMPO_ESGOTADO.format(acao=acao)) from erro
+
+
+def limite_do_corte(duracao_s: float) -> float:
+    return CUT_TIMEOUT_BASE_S + CUT_TIMEOUT_S_POR_MINUTO * duracao_s / 60
 
 
 @contextlib.contextmanager
@@ -53,11 +69,13 @@ def saida_atomica(destino: Path) -> Iterator[Path]:
 
 
 def apagar_parciais_orfaos(pasta: Path) -> None:
-    """Apaga os temporários de `saida_atomica` que um motor morto no meio do render deixou (R8-5).
+    """Apaga os temporários que um motor morto no meio do render deixou (R8-5).
+
+    São as saídas parciais de `saida_atomica` e os grafos `.ffgraph` do corte de silêncios.
 
     Só pode rodar sem workers ativos: um temporário em uso seria apagado.
     """
-    for parcial in pasta.glob("*.parcial.*"):
+    for parcial in (*pasta.glob("*.parcial.*"), *pasta.glob("*.ffgraph")):
         try:
             parcial.unlink(missing_ok=True)
         except OSError as erro:
@@ -105,15 +123,16 @@ def detectar_silencios(
     video: Path, limiar_db: float, duracao_min_s: float, ffmpeg: str = "ffmpeg"
 ) -> Deteccao:
     """Roda `silencedetect` no áudio. Sem faixa de áudio, não há silêncio a cortar."""
-    info = subprocess.run(
-        [ffmpeg, "-hide_banner", "-i", str(video)],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=DETECT_TIMEOUT_S,
-        check=False,
-    )
+    with limite_de_tempo("detectar silêncios"):
+        info = subprocess.run(
+            [ffmpeg, "-hide_banner", "-i", str(video)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=DETECT_TIMEOUT_S,
+            check=False,
+        )
     cabecalho = info.stderr
     duracao = interpreta_duracao(cabecalho)
     tem_video = _STREAM_VIDEO.search(cabecalho) is not None
@@ -121,27 +140,28 @@ def detectar_silencios(
     if not tem_audio:
         return Deteccao(duracao, [], tem_video, tem_audio)
     filtro = f"silencedetect=noise={limiar_db:g}dB:d={duracao_min_s:g}"
-    resultado = subprocess.run(
-        [
-            ffmpeg,
-            "-hide_banner",
-            "-nostats",
-            "-i",
-            str(video),
-            "-vn",
-            "-af",
-            filtro,
-            "-f",
-            "null",
-            "-",
-        ],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=DETECT_TIMEOUT_S,
-        check=False,
-    )
+    with limite_de_tempo("detectar silêncios"):
+        resultado = subprocess.run(
+            [
+                ffmpeg,
+                "-hide_banner",
+                "-nostats",
+                "-i",
+                str(video),
+                "-vn",
+                "-af",
+                filtro,
+                "-f",
+                "null",
+                "-",
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=DETECT_TIMEOUT_S,
+            check=False,
+        )
     if resultado.returncode != 0:
         raise SilenceError(f"ffmpeg falhou ao detectar silêncios: {resultado.stderr[-300:]}")
     silencios = interpreta_silencios(resultado.stderr, duracao)
@@ -190,7 +210,12 @@ def remapear_segmentos(
 
 
 def cortar_silencios(
-    video: Path, fala: list[Intervalo], destino: Path, tem_video: bool, ffmpeg: str = "ffmpeg"
+    video: Path,
+    fala: list[Intervalo],
+    destino: Path,
+    tem_video: bool,
+    ffmpeg: str = "ffmpeg",
+    duracao_s: float | None = None,
 ) -> None:
     """Gera `destino` só com os trechos de fala, reencodando (corte exato, sem quadros perdidos)."""
     partes: list[str] = []
@@ -227,7 +252,7 @@ def cortar_silencios(
         arquivo.write(";".join(partes))
         script = Path(arquivo.name)
     try:
-        with saida_atomica(destino) as parcial:
+        with limite_de_tempo("cortar os silêncios"), saida_atomica(destino) as parcial:
             comando = [
                 ffmpeg, "-y", "-v", "error", "-i", str(video),
                 "-filter_complex_script", str(script), *mapas,
@@ -236,7 +261,7 @@ def cortar_silencios(
             subprocess.run(
                 comando,
                 check=True,
-                timeout=CUT_TIMEOUT_S,
+                timeout=limite_do_corte(fala[-1][1] if duracao_s is None else duracao_s),
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
