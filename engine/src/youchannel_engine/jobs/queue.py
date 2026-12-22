@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, cast
 
-from sqlalchemy import CursorResult, Engine, Result, or_, select, true, update
+from sqlalchemy import Connection, CursorResult, Engine, Result, or_, select, true, update
 from sqlalchemy.orm import Session
 
 from youchannel_engine.db.models import Job
@@ -72,9 +72,11 @@ class JobQueue:
         kind: str,
         payload: dict[str, Any] | None = None,
         now: datetime | None = None,
+        conexao: Connection | None = None,
     ) -> int:
+        """Grava o job. Com uma `conexao` já em transação, quem a abriu é quem confirma."""
         moment = _agora(now)
-        with Session(self._engine) as session:
+        with Session(self._engine if conexao is None else conexao) as session:
             job = Job(
                 item_id=item_id,
                 kind=kind,

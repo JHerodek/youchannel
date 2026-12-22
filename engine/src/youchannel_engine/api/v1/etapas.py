@@ -94,9 +94,10 @@ def gravar(
     except ValueError as erro:
         raise HTTPException(status_code=422, detail=str(erro)) from erro
     _descarta_sessoes_de_envio(session, video_id)
-    session.commit()
     # Só as etapas de edição rodam de novo: `so_edicao` faz a cadeia pular os metadados (LLM).
-    fila.enqueue(video_id, KIND_CORTAR_SILENCIOS, {"so_edicao": True})
+    # O job entra na mesma transação das etapas: uma queda não deixa um sem o outro (R12-6).
+    fila.enqueue(video_id, KIND_CORTAR_SILENCIOS, {"so_edicao": True}, conexao=session.connection())
+    session.commit()
     return _saida(request, video_id)
 
 
