@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import type { ListaDeMetricas, MetricaDaPublicacao } from '../../../../shared/ipc'
+import type { ListaDeMetricas, MetricaDaPublicacao, TotalPorRede } from '../../../../shared/ipc'
 import { TEXTOS } from '../../lib/strings'
 import { useLeituraPeriodica } from '../../hooks/useLeituraPeriodica'
 import { ErroDeLeitura } from '../shared/ErroDeLeitura'
@@ -58,6 +58,9 @@ export function MetricsPage() {
         </p>
       )}
       {lista !== null && lista.items.length === 0 && <p>{TEXTOS.metricas.vazio}</p>}
+      {lista?.totais?.map((total) => (
+        <TotalDaRede key={total.rede} total={total} />
+      ))}
       {lista !== null && lista.items.length > 0 && (
         <ul className="space-y-3">
           {lista.items.map((item) => (
@@ -75,6 +78,27 @@ export function MetricsPage() {
         </ul>
       )}
     </section>
+  )
+}
+
+function TotalDaRede({ total }: { total: TotalPorRede }) {
+  const nome = TEXTOS.metricas.totalDaRede(TEXTOS.metricas.redes[total.rede] ?? total.rede)
+  const entradas = [
+    [TEXTOS.metricas.visualizacoes, total.visualizacoes],
+    [TEXTOS.metricas.engajamento, total.engajamento],
+  ] as const
+  return (
+    <div role="group" aria-label={nome} className="rounded-lg border border-neutral-400 p-3">
+      <p className="font-medium">{nome}</p>
+      <dl className="grid grid-cols-2 gap-x-4 text-sm">
+        {entradas.map(([rotulo, valor]) => (
+          <div key={rotulo} className="flex justify-between">
+            <dt>{rotulo}</dt>
+            <dd className="font-mono">{valor ?? TEXTOS.metricas.semDados}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   )
 }
 

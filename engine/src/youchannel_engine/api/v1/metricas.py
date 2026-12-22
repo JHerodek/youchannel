@@ -17,6 +17,9 @@ from youchannel_engine.jobs.metricas import REDE_DAS_METRICAS, enfileira_coleta
 
 router = APIRouter(prefix="/metricas", tags=["metricas"])
 
+METRICAS_DE_VISUALIZACAO = ("views",)
+METRICAS_DE_ENGAJAMENTO = ("likes", "comments", "shares")
+
 
 class MetricaOut(BaseModel):
     publicacao_id: int
@@ -28,16 +31,29 @@ class MetricaOut(BaseModel):
     valores: dict[str, float]
 
 
+class TotalPorRedeOut(BaseModel):
+    rede: str
+    visualizacoes: float | None
+    engajamento: float | None
+
+
 class ListaMetricasOut(BaseModel):
     ultima_coleta: datetime | None
     itens: list[MetricaOut]
+    totais: list[TotalPorRedeOut] = []
 
 
 class ColetaOut(BaseModel):
     job_id: int
 
 
-@router.get("", response_model=ListaMetricasOut)
+def _soma(itens: list[MetricaOut], nomes: tuple[str, ...]) -> float | None:
+    """Soma o que foi coletado (o que falta vale zero); `None` se não há nada a somar."""
+    valores = [item.valores[nome] for item in itens for nome in nomes if nome in item.valores]
+    return sum(valores) if valores else None
+
+
+@router.get("", response_model=ListaMetricasOut, response_model_exclude_unset=True)
 def listar(session: SessionDep) -> ListaMetricasOut:
     """A coleta mais recente de cada publicação do YouTube, a mais nova primeiro."""
     linhas = session.execute(
@@ -49,23 +65,36 @@ def listar(session: SessionDep) -> ListaMetricasOut:
     ).all()
     vistos: set[int] = set()
     itens: list[MetricaOut] = []
+    por_rede: dict[str, list[MetricaOut]] = {}
     for metrica, publicacao, titulo in linhas:
         if publicacao.id in vistos or publicacao.external_id is None:
             continue
         vistos.add(publicacao.id)
-        itens.append(
-            MetricaOut(
-                publicacao_id=publicacao.id,
-                video_id=publicacao.external_id,
-                titulo=titulo,
-                inicio=metrica.inicio,
-                fim=metrica.fim,
-                coletado_em=metrica.coletado_em,
-                valores=metrica.valores,
-            )
+        item = MetricaOut(
+            publicacao_id=publicacao.id,
+            video_id=publicacao.external_id,
+            titulo=titulo,
+            inicio=metrica.inicio,
+            fim=metrica.fim,
+            coletado_em=metrica.coletado_em,
+            valores=metrica.valores,
         )
+        itens.append(item)
+        por_rede.setdefault(publicacao.network, []).append(item)
     ultima = max((item.coletado_em for item in itens), default=None)
-    return ListaMetricasOut(ultima_coleta=ultima, itens=itens)
+    totais = [
+        TotalPorRedeOut(
+            rede=rede,
+            visualizacoes=_soma(da_rede, METRICAS_DE_VISUALIZACAO),
+            engajamento=_soma(da_rede, METRICAS_DE_ENGAJAMENTO),
+        )
+        for rede, da_rede in por_rede.items()
+    ]
+    resposta = ListaMetricasOut(ultima_coleta=ultima, itens=itens)
+    # Sem publicação com métrica não há rede a totalizar: o campo fica fora da resposta.
+    if totais:
+        resposta.totais = totais
+    return resposta
 
 
 @router.post("/coleta", status_code=202, response_model=ColetaOut)

@@ -211,9 +211,17 @@ export interface MetricaDaPublicacao {
   valores: Record<string, number>
 }
 
+/** Soma das publicações de uma rede (RF-26). `null` quando não há dado a somar. */
+export interface TotalPorRede {
+  rede: string
+  visualizacoes: number | null
+  engajamento: number | null
+}
+
 export interface ListaDeMetricas {
   ultimaColeta: string | null
   items: MetricaDaPublicacao[]
+  totais?: TotalPorRede[]
 }
 
 export interface ColetaDeMetricas {

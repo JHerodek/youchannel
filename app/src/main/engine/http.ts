@@ -35,6 +35,7 @@ import type {
   ListaDeMetricas,
   AnaliseAceita,
   AnaliseDeComentarios,
+  TotalPorRede,
 } from '../../shared/ipc'
 
 /** Verbo da rota do motor para cada ação da fila (`/api/v1/jobs/{id}/{verbo}`). */
@@ -96,6 +97,7 @@ interface MetricaJson {
 interface ListaMetricasJson {
   ultima_coleta: string | null
   itens: MetricaJson[]
+  totais?: TotalPorRede[]
 }
 
 interface CompromissoJson {
@@ -274,6 +276,7 @@ export class EngineHttp {
         coletadoEm: item.coletado_em,
         valores: item.valores,
       })),
+      totais: dados.totais ?? [],
     }
   }
 
