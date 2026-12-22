@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type {
   EdicaoDeMetadados,
   EstadoDaEtapa,
@@ -9,6 +9,7 @@ import type {
   VideoResumo,
 } from '../../../../shared/ipc'
 import { TEXTOS } from '../../lib/strings'
+import { EVENTO_CONFIGURACOES_SALVAS } from '../settings/eventoDeConfiguracoes'
 import {
   contadoresDaRede,
   motivoDoMotor,
@@ -30,8 +31,17 @@ function escolhaDaEtapa(estado: EstadoDaEtapa): EscolhaDeEtapa {
   return estado.ativa ? 'ligada' : 'desligada'
 }
 
-/** Fuso usado enquanto as Configurações não chegam (igual ao do Calendário). */
+/** Fuso das Configurações que não definem um (igual ao do Calendário). */
 const FUSO_PADRAO = 'America/Sao_Paulo'
+
+/** Intervalo entre novas tentativas de ler o fuso enquanto o motor não responde. */
+const INTERVALO_LEITURA_FUSO_MS = 1000
+
+/** Edição digitada e ainda não salva no formulário de uma rede. */
+interface EdicaoPendente {
+  edicao: EdicaoDeMetadados
+  salvavel: boolean
+}
 
 /** Intervalo entre consultas da lista de vídeos da tela Revisão. */
 export const INTERVALO_LISTA_VIDEOS_MS = 2000
@@ -50,15 +60,20 @@ export function ReviewPage() {
   const [agendandoFaltantes, setAgendandoFaltantes] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [semConta, setSemConta] = useState<string[]>([])
-  const [horarioLocal, setHorarioLocal] = useState('')
-  const [fuso, setFuso] = useState(FUSO_PADRAO)
+  // null: o usuário não tocou no campo desde a abertura, e vale a sugestão.
+  const [horarioDigitado, setHorarioDigitado] = useState<string | null>(null)
+  // null: ainda não lido. Sem ele não se sugere nem se agenda (RN-09).
+  const [fuso, setFuso] = useState<string | null>(null)
   const [miniaturas, setMiniaturas] = useState<MiniaturaDaRevisao[]>([])
   const [erroMiniaturas, setErroMiniaturas] = useState(false)
   const [etapas, setEtapas] = useState<EtapasDoVideo | null>(null)
   const [escolhasDeEtapa, setEscolhasDeEtapa] = useState<Record<string, EscolhaDeEtapa>>({})
   const [mensagemEtapas, setMensagemEtapas] = useState<string | null>(null)
   const [decidindo, setDecidindo] = useState(false)
-  const [sugestaoDePico, setSugestaoDePico] = useState<string | null>(null)
+  const [picoUtc, setPicoUtc] = useState<string | null>(null)
+  // Cada abertura de vídeo tem um número: resposta de outra abertura é descartada.
+  const aberturaRef = useRef(0)
+  const pendentesRef = useRef(new Map<string, EdicaoPendente>())
 
   useEffect(() => {
     let ativo = true
@@ -83,66 +98,82 @@ export function ReviewPage() {
   }, [])
 
   useEffect(() => {
-    // O horário de aprovação é lido no fuso das Configurações (RN-09); sem elas, vale o padrão.
+    // O horário é sugerido e aprovado no fuso das Configurações (RN-09). O motor pode ainda não
+    // estar pronto: tenta até ler, e relê quando as Configurações são salvas.
     let ativo = true
-    void (async () => {
+    let leitura = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const ler = async (atual: number): Promise<void> => {
       try {
         const configuracoes = await window.youchannel.lerConfiguracoes()
-        if (ativo) setFuso(configuracoes.values.timezone || FUSO_PADRAO)
+        if (ativo && atual === leitura) setFuso(configuracoes.values.timezone || FUSO_PADRAO)
       } catch {
-        // mantém o fuso padrão
+        if (ativo && atual === leitura) {
+          timer = setTimeout(() => void ler(atual), INTERVALO_LEITURA_FUSO_MS)
+        }
       }
-    })()
+    }
+    const reler = (): void => {
+      clearTimeout(timer)
+      setFuso(null)
+      void ler(++leitura)
+    }
+    void ler(leitura)
+    window.addEventListener(EVENTO_CONFIGURACOES_SALVAS, reler)
     return () => {
       ativo = false
+      clearTimeout(timer)
+      window.removeEventListener(EVENTO_CONFIGURACOES_SALVAS, reler)
     }
   }, [])
 
+  function registrarPendente(rede: string, pendente: EdicaoPendente | null): void {
+    if (pendente) pendentesRef.current.set(rede, pendente)
+    else pendentesRef.current.delete(rede)
+  }
+
   async function abrir(videoId: number): Promise<void> {
+    const abertura = ++aberturaRef.current
     let carregada: RevisaoDoVideo
     try {
       const novaRevisao = await window.youchannel.lerRevisao(videoId)
+      if (abertura !== aberturaRef.current) return
       setRevisao(novaRevisao)
       setVersao((v) => v + 1)
-      setHorarioLocal('')
-      setSugestaoDePico(null)
+      setHorarioDigitado(null)
+      setPicoUtc(null)
       setSemConta([])
       setErro(null)
       carregada = novaRevisao
     } catch {
-      setErro(TEXTOS.revisao.erroCarregar)
+      if (abertura === aberturaRef.current) setErro(TEXTOS.revisao.erroCarregar)
       return
     }
-    await sugerirPico(carregada)
-    await carregarMiniaturas(videoId)
-    await carregarEtapas(videoId)
+    await sugerirPico(carregada, abertura)
+    if (abertura !== aberturaRef.current) return
+    await carregarMiniaturas(videoId, abertura)
+    if (abertura !== aberturaRef.current) return
+    await carregarEtapas(videoId, abertura)
   }
 
   /** RF-11: sugere o próximo pico da primeira rede da regra e o usa como horário inicial. */
-  async function sugerirPico(carregada: RevisaoDoVideo): Promise<void> {
+  async function sugerirPico(carregada: RevisaoDoVideo, abertura: number): Promise<void> {
     const rede = carregada.redesDaRegra[0]
     if (!rede) return
     try {
       // As publicações do próprio item não ocupam o horário dele (R12-11). Item em revisão
       // também pode tê-las, se voltou de aprovado (R12-30), então o id vai sempre (R12-32).
       const pico = await window.youchannel.lerProximoPico(rede, carregada.item.id)
-      if (!pico.momentoUtc) return
-      const local = utcParaHorarioLocal(pico.momentoUtc, pico.fuso)
-      if (local === null) return
-      setHorarioLocal(local)
-      setSugestaoDePico(
-        TEXTOS.revisao.proximoHorarioSugerido(
-          new Date(pico.momentoUtc).toLocaleString('pt-BR', { timeZone: pico.fuso }),
-        ),
-      )
+      if (abertura === aberturaRef.current) setPicoUtc(pico.momentoUtc)
     } catch {
       // sem sugestão: o horário continua em branco para o usuário escolher
     }
   }
 
-  async function carregarEtapas(videoId: number): Promise<void> {
+  async function carregarEtapas(videoId: number, abertura: number): Promise<void> {
     try {
       const estados = await window.youchannel.listarEtapas(videoId)
+      if (abertura !== aberturaRef.current) return
       setEtapas(estados)
       setEscolhasDeEtapa(
         Object.fromEntries(
@@ -151,7 +182,7 @@ export function ReviewPage() {
       )
       setMensagemEtapas(null)
     } catch {
-      setEtapas(null)
+      if (abertura === aberturaRef.current) setEtapas(null)
     }
   }
 
@@ -168,8 +199,10 @@ export function ReviewPage() {
       setMensagemEtapas(TEXTOS.revisao.etapasNadaMudou)
       return
     }
+    const abertura = aberturaRef.current
     try {
       const novas = await window.youchannel.salvarEtapas(revisao.item.id, mudancas)
+      if (abertura !== aberturaRef.current) return
       setEtapas(novas)
       setEscolhasDeEtapa(
         Object.fromEntries(
@@ -178,17 +211,20 @@ export function ReviewPage() {
       )
       setMensagemEtapas(TEXTOS.revisao.etapasSalvas)
       // A edição roda de novo: os quadros e a capa podem ter mudado.
-      await carregarMiniaturas(revisao.item.id)
+      await carregarMiniaturas(revisao.item.id, abertura)
     } catch {
-      setMensagemEtapas(TEXTOS.revisao.erroEtapas)
+      if (abertura === aberturaRef.current) setMensagemEtapas(TEXTOS.revisao.erroEtapas)
     }
   }
 
-  async function carregarMiniaturas(videoId: number): Promise<void> {
+  async function carregarMiniaturas(videoId: number, abertura: number): Promise<void> {
     try {
-      setMiniaturas((await window.youchannel.listarMiniaturas(videoId)).items)
+      const lista = await window.youchannel.listarMiniaturas(videoId)
+      if (abertura !== aberturaRef.current) return
+      setMiniaturas(lista.items)
       setErroMiniaturas(false)
     } catch {
+      if (abertura !== aberturaRef.current) return
       setMiniaturas([])
       setErroMiniaturas(true)
     }
@@ -196,52 +232,71 @@ export function ReviewPage() {
 
   async function escolherMiniatura(derivadoId: number): Promise<void> {
     if (!revisao) return
+    const abertura = aberturaRef.current
     try {
       const lista = await window.youchannel.escolherMiniatura(revisao.item.id, derivadoId)
+      if (abertura !== aberturaRef.current) return
       setMiniaturas(lista.items)
       setErroMiniaturas(false)
     } catch {
-      setErroMiniaturas(true)
+      if (abertura === aberturaRef.current) setErroMiniaturas(true)
     }
   }
 
   async function salvar(rede: string, edicao: EdicaoDeMetadados): Promise<void> {
     if (!revisao) return
+    const abertura = aberturaRef.current
     try {
-      setRevisao(await window.youchannel.editarMetadados(revisao.item.id, rede, edicao))
+      const salva = await window.youchannel.editarMetadados(revisao.item.id, rede, edicao)
+      if (abertura !== aberturaRef.current) return
+      setRevisao(salva)
       setErro(null)
     } catch (falha) {
-      setErro(mensagemDaFalha(falha))
+      if (abertura === aberturaRef.current) setErro(mensagemDaFalha(falha))
     }
   }
 
+  /** R12-47: a edição ainda não salva é gravada antes; só se aprova o que o motor guardou. */
   async function aprovar(): Promise<void> {
-    const utc = horarioParaUtc(horarioLocal, fuso)
     if (!revisao || utc === null) return
+    const abertura = aberturaRef.current
+    const videoId = revisao.item.id
+    const pendentes = [...pendentesRef.current]
+    const invalidas = pendentes.filter(([, pendente]) => !pendente.salvavel)
+    if (invalidas.length > 0) {
+      setErro(TEXTOS.revisao.edicaoNaoSalvavel(invalidas.map(([rede]) => rotuloDaRede(rede))))
+      return
+    }
     setDecidindo(true)
     try {
-      const aprovada = await window.youchannel.aprovarRevisao(revisao.item.id, utc)
+      for (const [rede, { edicao }] of pendentes) {
+        const salva = await window.youchannel.editarMetadados(videoId, rede, edicao)
+        if (abertura === aberturaRef.current) setRevisao(salva)
+      }
+      const aprovada = await window.youchannel.aprovarRevisao(videoId, utc)
+      if (abertura !== aberturaRef.current) return
       setRevisao(aprovada)
       setSemConta(aprovada.redesSemConta ?? [])
       setErro(null)
     } catch (falha) {
-      setErro(mensagemDaFalha(falha))
+      if (abertura === aberturaRef.current) setErro(mensagemDaFalha(falha))
     } finally {
       setDecidindo(false)
     }
   }
 
   async function agendarFaltantes(): Promise<void> {
-    const utc = horarioParaUtc(horarioLocal, fuso)
     if (!revisao || utc === null || agendandoFaltantes) return
+    const abertura = aberturaRef.current
     setAgendandoFaltantes(true)
     try {
       const agendada = await window.youchannel.agendarRedesFaltantes(revisao.item.id, utc)
+      if (abertura !== aberturaRef.current) return
       setRevisao(agendada)
       setSemConta(agendada.redesSemConta ?? [])
       setErro(null)
     } catch (falha) {
-      setErro(mensagemDaFalha(falha))
+      if (abertura === aberturaRef.current) setErro(mensagemDaFalha(falha))
     } finally {
       setAgendandoFaltantes(false)
     }
@@ -249,16 +304,24 @@ export function ReviewPage() {
 
   async function descartar(): Promise<void> {
     if (!revisao) return
+    const abertura = aberturaRef.current
     setDecidindo(true)
     try {
-      setRevisao(await window.youchannel.descartarRevisao(revisao.item.id))
+      const descartada = await window.youchannel.descartarRevisao(revisao.item.id)
+      if (abertura !== aberturaRef.current) return
+      setRevisao(descartada)
       setErro(null)
     } catch {
-      setErro(TEXTOS.revisao.erroAcao)
+      if (abertura === aberturaRef.current) setErro(TEXTOS.revisao.erroAcao)
     } finally {
       setDecidindo(false)
     }
   }
+
+  // Um só fuso, o das Configurações, para sugerir e para agendar (o motor manda o instante).
+  const sugeridoLocal = picoUtc && fuso ? utcParaHorarioLocal(picoUtc, fuso) : null
+  const horarioLocal = horarioDigitado ?? sugeridoLocal ?? ''
+  const utc = fuso === null ? null : horarioParaUtc(horarioLocal, fuso)
 
   // FL-01: rede da regra sem geração ganha formulário vazio, para escrever à mão.
   const formularios: MetadadosDaRede[] = revisao
@@ -325,6 +388,7 @@ export function ReviewPage() {
             {textos.estados[revisao.item.state as keyof typeof textos.estados] ??
               revisao.item.state}
             {revisao.item.scheduledFor &&
+              fuso &&
               ` · ${textos.agendadoPara(new Date(revisao.item.scheduledFor).toLocaleString('pt-BR', { timeZone: fuso }))}`}
           </p>
           {etapas && (
@@ -429,6 +493,8 @@ export function ReviewPage() {
                 key={`${versao}-${linha.network}-${JSON.stringify([linha.title, linha.description, linha.hashtags, linha.tags])}`}
                 linha={linha}
                 onSalvar={(edicao) => salvar(linha.network, edicao)}
+                onPendente={registrarPendente}
+                bloqueado={decidindo}
               />
             ))}
           </div>
@@ -442,10 +508,17 @@ export function ReviewPage() {
                 type="datetime-local"
                 className="rounded border border-neutral-400 p-2"
                 value={horarioLocal}
-                onChange={(evento) => setHorarioLocal(evento.target.value)}
+                onChange={(evento) => setHorarioDigitado(evento.target.value)}
               />
               <p className="text-sm">{textos.agendamentoAjuda}</p>
-              {sugestaoDePico && <p className="text-sm">{sugestaoDePico}</p>}
+              {fuso === null && <p className="text-sm">{textos.aguardandoFuso}</p>}
+              {picoUtc && fuso && sugeridoLocal && (
+                <p className="text-sm">
+                  {textos.proximoHorarioSugerido(
+                    new Date(picoUtc).toLocaleString('pt-BR', { timeZone: fuso }),
+                  )}
+                </p>
+              )}
             </div>
             {revisao.item.state === 'aprovado' && (revisao.redesAAgendar ?? []).length > 0 && (
               <div className="space-y-1">
@@ -455,7 +528,7 @@ export function ReviewPage() {
                 <button
                   type="button"
                   className="rounded border border-neutral-400 px-3 py-1 disabled:opacity-50"
-                  disabled={horarioParaUtc(horarioLocal, fuso) === null || agendandoFaltantes}
+                  disabled={utc === null || agendandoFaltantes}
                   onClick={() => void agendarFaltantes()}
                 >
                   {textos.agendarFaltantes}
@@ -472,6 +545,7 @@ export function ReviewPage() {
                 disabled={
                   decidindo ||
                   redesSemTexto.length > 0 ||
+                  fuso === null ||
                   !podeAprovar(revisao.item.state, horarioLocal, fuso)
                 }
                 onClick={() => void aprovar()}
@@ -497,9 +571,14 @@ export function ReviewPage() {
 function FormularioDaRede({
   linha,
   onSalvar,
+  onPendente,
+  bloqueado,
 }: {
   linha: MetadadosDaRede
   onSalvar: (edicao: EdicaoDeMetadados) => Promise<void>
+  /** Registra a edição ainda não salva (ou null), para a aprovação gravá-la. */
+  onPendente: (rede: string, pendente: EdicaoPendente | null) => void
+  bloqueado: boolean
 }) {
   const textos = TEXTOS.revisao
   const [titulo, setTitulo] = useState(linha.title)
@@ -512,6 +591,20 @@ function FormularioDaRede({
   const contadores = contadoresDaRede(edicao, linha.limits)
   const excedido = Object.values(contadores).some((c: Contador) => c.excedido)
   const rotulo = rotuloDaRede(linha.network)
+  const salvavel = !excedido && titulo.trim() !== ''
+  const original = edicaoDoFormulario(
+    linha.title,
+    linha.description,
+    textoDaLista(linha.hashtags),
+    textoDaLista(linha.tags),
+  )
+  const alterado = JSON.stringify(edicao) !== JSON.stringify(original)
+
+  useEffect(() => {
+    if (!alterado) return
+    onPendente(linha.network, { edicao, salvavel })
+    return () => onPendente(linha.network, null)
+  })
 
   async function salvar(): Promise<void> {
     setSalvando(true)
@@ -523,7 +616,8 @@ function FormularioDaRede({
   }
 
   return (
-    <fieldset className="space-y-3 rounded-lg border border-neutral-400 p-3">
+    // Durante a aprovação nada se digita: o que entrasse depois de salvo se perderia.
+    <fieldset className="space-y-3 rounded-lg border border-neutral-400 p-3" disabled={bloqueado}>
       <legend className="px-1 font-medium">{rotulo}</legend>
       {linha.adjusted && <p className="text-sm">{textos.ajustado}</p>}
       <ContadorDeCampo
@@ -574,7 +668,7 @@ function FormularioDaRede({
       <button
         type="button"
         className="rounded border border-neutral-400 px-3 py-1 disabled:opacity-50"
-        disabled={excedido || salvando || titulo.trim() === ''}
+        disabled={!salvavel || salvando}
         onClick={() => void salvar()}
       >
         {salvando ? textos.salvando : textos.salvar}
