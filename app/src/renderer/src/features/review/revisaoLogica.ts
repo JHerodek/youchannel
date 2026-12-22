@@ -20,6 +20,14 @@ function tamanho(texto: string, utf16: boolean): number {
   return utf16 ? texto.length : [...texto].length
 }
 
+/** Custo das tags como o motor (`_fit_tags`): aspas se há espaço e separador a partir da segunda. */
+function custoDasTags(tags: readonly string[]): number {
+  return tags.reduce(
+    (soma, tag, i) => soma + tamanho(tag, false) + (tag.includes(' ') ? 2 : 0) + (i > 0 ? 1 : 0),
+    0,
+  )
+}
+
 // Mesmas regras do motor (`pipeline/metadata/limits.py`): \w do Python é Unicode.
 const HASHTAG_NA_DESCRICAO = /(?<![\p{L}\p{N}_])#[\p{L}\p{N}_]+/gu
 const MENCAO_NA_DESCRICAO = /(?<![\p{L}\p{N}_])@[\p{L}\p{N}_.]+/gu
@@ -47,14 +55,13 @@ export function contadoresDaRede(
   mencoes: Contador
   tags: Contador
 } {
-  const totalDeTags = metadados.tags.reduce((soma, tag) => soma + tag.length, 0)
   const utf16 = limites?.descriptionUtf16 ?? false
   const textoDasHashtags = metadados.hashtags.join(' ')
   const usadoNaDescricao =
     tamanho(metadados.description, utf16) +
     (metadados.hashtags.length > 0 ? tamanho(textoDasHashtags, utf16) + 1 : 0)
   return {
-    titulo: contador(metadados.title.length, limites?.titleMax ?? null),
+    titulo: contador(tamanho(metadados.title, false), limites?.titleMax ?? null),
     descricao: contador(usadoNaDescricao, limites?.descriptionMax ?? null),
     hashtags: contador(
       totalDeHashtags(metadados.description, metadados.hashtags),
@@ -64,7 +71,7 @@ export function contadoresDaRede(
       (metadados.description.match(MENCAO_NA_DESCRICAO) ?? []).length,
       limites?.mentionsMax ?? null,
     ),
-    tags: contador(totalDeTags, limites?.tagsTotalMax ?? null),
+    tags: contador(custoDasTags(metadados.tags), limites?.tagsTotalMax ?? null),
   }
 }
 
