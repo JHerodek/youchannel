@@ -148,9 +148,19 @@ def le_cabecalho(video: Path, ffmpeg: str = "ffmpeg") -> Cabecalho:
 
 
 def largura_do_recorte(largura: int, altura: int) -> int:
-    """Largura do recorte 9:16 sobre a altura inteira: par e no máximo a largura da fonte."""
+    """Largura do recorte 9:16: par e no máximo a largura da fonte."""
     cw = (altura * 9 // 16) // 2 * 2
     return min(cw, largura // 2 * 2)
+
+
+def altura_do_recorte(largura: int, altura: int) -> int:
+    """Altura do recorte: a inteira ou, em fonte mais estreita que 9:16, `largura * 16 / 9` (par).
+
+    Sem cortar a altura, o `scale` para 1080×1920 achataria a imagem (R13-06).
+    """
+    if largura * 16 >= altura * 9:
+        return altura
+    return largura_do_recorte(largura, altura) * 16 // 9 // 2 * 2
 
 
 def preenche_e_suaviza(
@@ -292,13 +302,16 @@ def reenquadrar(video: Path, destino: Path, ffmpeg: str = "ffmpeg") -> Reenquadr
     centros = preenche_e_suaviza([centro for _, centro in amostras])
     largura, altura = cabecalho.largura, cabecalho.altura
     cw = largura_do_recorte(largura, altura)
+    ch = altura_do_recorte(largura, altura)
+    # Só o centro horizontal do rosto é rastreado; na vertical o recorte fica no meio do quadro.
+    y = max(0, altura - ch) // 2
     limite = float(largura - cw)
     chaves = [
         (tempo, min(max(centro * largura - cw / 2, 0.0), limite))
         for (tempo, _), centro in zip(amostras, centros, strict=True)
     ]
     filtro = (
-        f"crop=w={cw}:h={altura}:x='{expressao_de_x(chaves)}':y=0,"
+        f"crop=w={cw}:h={ch}:x='{expressao_de_x(chaves)}':y={y},"
         f"scale={ALVO_LARGURA}:{ALVO_ALTURA},setsar=1"
     )
     mapas = ["-map", "0:a:0", "-c:a", "aac"] if cabecalho.tem_audio else ["-an"]
