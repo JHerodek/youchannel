@@ -43,6 +43,7 @@ _ESTADOS_PENDENTES = (
 _PUBLICACAO_EM_ENVIO = (
     "o vídeo tem publicação enfileirada ou em andamento; aguarde o envio terminar"
 )
+_EDICAO_EM_ANDAMENTO = "já há uma edição em andamento para este vídeo"
 
 
 class EstadoDaEtapaOut(BaseModel):
@@ -85,9 +86,13 @@ def gravar(
     if not _transcrito(session, video_id):
         raise HTTPException(status_code=409, detail="o vídeo ainda não foi transcrito")
     if _edicao_pendente(session, video_id):
-        raise HTTPException(status_code=409, detail="já há uma edição em andamento para este vídeo")
+        raise HTTPException(status_code=409, detail=_EDICAO_EM_ANDAMENTO)
     if _publicacao_ativa(session, video_id) or not _trava_sem_publicacao_ativa(session, video_id):
         raise HTTPException(status_code=409, detail=_PUBLICACAO_EM_ENVIO)
+    # De novo, já com a trava de escrita: outra troca pode ter enfileirado a edição depois da
+    # primeira leitura (R12-15).
+    if _edicao_pendente(session, video_id):
+        raise HTTPException(status_code=409, detail=_EDICAO_EM_ANDAMENTO)
     try:
         # Na conexão da sessão: grava na mesma transação que segura a trava de escrita.
         salva_etapas_do_item(session.connection(), video_id, corpo.etapas)
