@@ -11,6 +11,7 @@ Agendamento nativo: `status.publishAt` só vale com `privacyStatus` `private` no
 
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import urllib.error
@@ -73,12 +74,14 @@ def transporte_urllib(
     dados = corpo if metodo in ("POST", "PUT") else None
     pedido = urllib.request.Request(url, data=dados, headers=cabecalhos, method=metodo)
     try:
-        with urllib.request.urlopen(pedido, timeout=timeout) as resposta:  # noqa: S310 - URL HTTPS fixa
-            return resposta.status, dict(resposta.headers), resposta.read()
-    except urllib.error.HTTPError as erro:
-        # 308 (Resume Incomplete) também chega aqui: não é erro para o protocolo.
-        return erro.code, dict(erro.headers), erro.read()
-    except (urllib.error.URLError, TimeoutError) as erro:
+        try:
+            with urllib.request.urlopen(pedido, timeout=timeout) as resposta:  # noqa: S310 - URL HTTPS fixa
+                return resposta.status, dict(resposta.headers), resposta.read()
+        except urllib.error.HTTPError as erro:
+            # 308 (Resume Incomplete) também chega aqui: não é erro para o protocolo.
+            return erro.code, dict(erro.headers), erro.read()
+    except (OSError, http.client.HTTPException) as erro:
+        # OSError cobre URLError, timeout e reset; HTTPException, resposta cortada (RN-06).
         raise TemporaryJobError(f"falha de rede com o YouTube: {erro}") from erro
 
 

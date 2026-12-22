@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 import urllib.request
@@ -26,11 +27,13 @@ def post_urllib(
 ) -> tuple[int, Mapping[str, str], bytes]:
     pedido = urllib.request.Request(url, data=corpo, headers=cabecalhos, method="POST")
     try:
-        with urllib.request.urlopen(pedido, timeout=timeout) as resposta:  # noqa: S310 - URL HTTPS fixa
-            return resposta.status, dict(resposta.headers), resposta.read()
-    except urllib.error.HTTPError as erro:
-        return erro.code, dict(erro.headers), erro.read()
-    except (urllib.error.URLError, TimeoutError) as erro:
+        try:
+            with urllib.request.urlopen(pedido, timeout=timeout) as resposta:  # noqa: S310 - URL HTTPS fixa
+                return resposta.status, dict(resposta.headers), resposta.read()
+        except urllib.error.HTTPError as erro:
+            return erro.code, dict(erro.headers), erro.read()
+    except (OSError, http.client.HTTPException) as erro:
+        # OSError cobre URLError, timeout e reset; HTTPException, resposta cortada (RN-06).
         raise TemporaryJobError(f"falha de rede ao falar com o LLM: {erro}") from erro
 
 
