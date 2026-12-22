@@ -64,6 +64,7 @@ class PublicacaoOut(BaseModel):
     stale_publish_at: datetime | None
     # R12-4: visibilidade antiga com que o YouTube ficou; o usuário ajusta no Studio.
     stale_visibility: Privacidade | None
+    stale_text: bool
 
 
 class TentativaOut(BaseModel):
@@ -128,6 +129,7 @@ def _saida(session: Session, publicacao: Publication) -> PublicacaoOut:
         url=publicacao.url,
         stale_publish_at=_horario_antigo(publicacao),
         stale_visibility=cast(Privacidade | None, publicacao.stale_visibility),
+        stale_text=bool(publicacao.stale_text),
     )
 
 

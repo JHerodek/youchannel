@@ -16,6 +16,8 @@ aguardando_quota, falhou, requer_acao (conta desconectada, D4-1). A EF só fixa 
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
@@ -440,6 +442,19 @@ def _marca(engine: Engine, publicacao_id: int, de: tuple[str, ...], para: str) -
     return int(cast(Any, resultado).rowcount)
 
 
+def _impressao_do_texto(rede: str, pedido: PedidoPublicacao) -> str | None:
+    """Impressão do texto que a rede recebe ao abrir a sessão (R12-36).
+
+    None nas redes que mandam o texto depois do upload: não ficam com texto antigo.
+    """
+    if rede not in REDES_COM_SESSAO_ANTERIOR:
+        return None
+    texto = [pedido.descricao]
+    if rede == "youtube":  # só ele recebe título e tags
+        texto += [pedido.titulo, *pedido.tags]
+    return hashlib.sha256(json.dumps(texto).encode("utf-8")).hexdigest()
+
+
 def _inicia_envio(engine: Engine, publicacao_id: int) -> bool:
     """Marca `publicando` só se o horário ainda vale, no mesmo UPDATE condicional (R6-2).
 
@@ -640,6 +655,7 @@ def criar_handler_publicacao(
             _marca(engine, publicacao_id, (PUBLICANDO,), FALHOU)
             raise ValueError(f"sem adaptador para a rede {rede}")
         ctx.report_progress(10)
+        impressao = _impressao_do_texto(rede, pedido)
 
         def guarda_sessao(url: str) -> None:
             tamanho = arquivo.stat().st_size if arquivo.is_file() else None
@@ -654,6 +670,7 @@ def criar_handler_publicacao(
                         upload_size=tamanho,
                         upload_public_at=agendada if publico else None,
                         upload_visibility=pedido.privacidade if rede == "youtube" else None,
+                        upload_text_hash=impressao,
                     )
                 )
                 session.commit()
@@ -760,6 +777,8 @@ def criar_handler_publicacao(
                         ),
                         else_=None,
                     ),
+                    # R12-36: mesma ideia para o texto (nulo se a sessão não o registrou).
+                    stale_text=case((Publication.upload_text_hash != impressao, True), else_=None),
                 )
             )
             session.commit()

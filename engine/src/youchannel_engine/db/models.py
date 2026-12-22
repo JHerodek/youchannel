@@ -171,6 +171,10 @@ class Publication(Base):
     upload_visibility: Mapped[str | None] = mapped_column(String(16))
     # Visibilidade antiga com que o vídeo recuperado ficou no YouTube (R12-4).
     stale_visibility: Mapped[str | None] = mapped_column(String(16))
+    # Impressão do texto com que a sessão de `upload_url` foi aberta (R12-36).
+    upload_text_hash: Mapped[str | None] = mapped_column(String(64))
+    # O vídeo recuperado ficou na rede com o texto antigo (R12-36).
+    stale_text: Mapped[bool | None]
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
 

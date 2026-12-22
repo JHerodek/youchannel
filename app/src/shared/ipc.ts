@@ -308,6 +308,8 @@ export interface PublicacaoResumo {
   stalePublishAt?: string | null
   /** R12-4: visibilidade antiga com que o YouTube ficou (ajustar no Studio). */
   staleVisibility?: 'public' | 'unlisted' | 'private' | null
+  /** R12-36: a rede ficou com o texto antigo do vídeo (ajustar na rede). */
+  staleText?: boolean
 }
 
 export interface ListaDePublicacoes {
