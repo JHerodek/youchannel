@@ -58,6 +58,7 @@ def probe_media(
             errors="replace",
             timeout=timeout,
             check=False,
+            stdin=subprocess.DEVNULL,
         )
     except subprocess.TimeoutExpired as exc:
         raise ProbeError(MOTIVO_TEMPO_ESGOTADO) from exc
