@@ -20,11 +20,20 @@ export interface MotorDaAgenda {
 }
 
 export class ContaAgenda {
-  constructor(private readonly deps: { oauth: OAuthDaAgenda; motor: () => MotorDaAgenda }) {}
+  constructor(
+    private readonly deps: {
+      oauth: OAuthDaAgenda
+      motor: () => MotorDaAgenda
+      /** Retoma a sincronização, pausada se a agenda tinha sido apagada. */
+      aoConectar?: () => void
+    },
+  ) {}
 
   async conectar(): Promise<AgendaGoogle> {
     await this.deps.oauth.connect(ESCOPOS_DA_AGENDA)
     const token = await this.deps.oauth.getAccessToken()
-    return this.deps.motor().criarAgendaGoogle(token)
+    const agenda = await this.deps.motor().criarAgendaGoogle(token)
+    this.deps.aoConectar?.()
+    return agenda
   }
 }

@@ -55,7 +55,7 @@ export const TEXTOS_MAIN = {
     mensagemTokenPerdido:
       'A conexão com o Google Agenda expirou ou foi revogada e a sincronização parou. Reconecte a agenda em Configurações.',
     mensagemAgendaAusente:
-      'A agenda "YouChannel" foi apagada no Google e a sincronização está pausada. Reconecte a agenda em Configurações para recriá-la.',
+      'A agenda "YouChannel" foi apagada no Google e a sincronização está pausada. Use o botão "Recriar agenda" no painel Google Agenda.',
   },
   lembreteCompromisso: {
     titulo: (titulo: string) => `Lembrete: ${titulo}`,

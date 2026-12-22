@@ -1,7 +1,8 @@
 """Rotas do Google Agenda (RF-31, F6-1-T05a): estado e criação da agenda "YouChannel".
 
-A agenda é criada uma vez; chamar de novo devolve a mesma (idempotente). O token vem na
-chamada e não é gravado (RN-08).
+A agenda é criada uma vez; chamar de novo devolve a mesma (idempotente). Se ela foi apagada no
+Google, o estado vira `connected: false` com o `calendar_id` antigo, e só um novo pedido do
+usuário cria outra (R10-6). O token vem na chamada e não é gravado (RN-08).
 """
 
 from __future__ import annotations
@@ -11,17 +12,27 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from youchannel_engine.api.v1.deps import SessionDep
-from youchannel_engine.db.models import Setting
-from youchannel_engine.publishers.google_calendar import NOME_DA_AGENDA, ErroDaAgenda
-from youchannel_engine.scheduler.calendar_sync.sync import MODO_TUDO, sincronizar
+from youchannel_engine.db.models import CalendarLink, Setting
+from youchannel_engine.publishers.google_calendar import (
+    NOME_DA_AGENDA,
+    ErroDaAgenda,
+    ErroHttpDaAgenda,
+)
+from youchannel_engine.scheduler.calendar_sync.sync import (
+    CHAVE_SYNC_TOKEN,
+    MODO_TUDO,
+    sincronizar,
+)
 
 router = APIRouter(prefix="/calendario", tags=["calendário"])
 
 CHAVE_DA_AGENDA = "google_calendar_id"
 CHAVE_DA_SINCRONIZACAO = "google_calendar_sync"
+CHAVE_DA_AUSENCIA = "google_calendar_missing"
 MODOS_DE_SINCRONIZACAO = Literal["tudo", "compromissos", "publicacoes"]
 
 
@@ -54,7 +65,28 @@ def _saida(session: Session) -> AgendaOut:
     sync = modo.value if modo is not None else "tudo"
     if registro is None:
         return AgendaOut(connected=False, calendar_id=None, sync=sync)  # type: ignore[arg-type]
-    return AgendaOut(connected=True, calendar_id=registro.value, sync=sync)  # type: ignore[arg-type]
+    conectada = session.get(Setting, CHAVE_DA_AUSENCIA) is None
+    return AgendaOut(connected=conectada, calendar_id=registro.value, sync=sync)  # type: ignore[arg-type]
+
+
+def _marcar_ausencia(session: Session, ausente: bool) -> None:
+    registro = session.get(Setting, CHAVE_DA_AUSENCIA)
+    if ausente and registro is None:
+        session.add(Setting(key=CHAVE_DA_AUSENCIA, value="1"))
+    elif not ausente and registro is not None:
+        session.delete(registro)
+    session.commit()
+
+
+def _agenda_sumiu(request: Request, token: str, calendario_id: str) -> bool:
+    """Confere de novo antes de recriar, para não duplicar uma agenda que voltou a responder."""
+    try:
+        request.app.state.cliente_da_agenda(token, calendario_id).listar(None)
+    except ErroHttpDaAgenda as erro:
+        if erro.status == 404:
+            return True
+        raise
+    return False
 
 
 @router.get("", response_model=AgendaOut)
@@ -64,14 +96,24 @@ def ler_agenda(session: SessionDep) -> AgendaOut:
 
 @router.post("/agenda", response_model=AgendaOut, status_code=201)
 def criar_agenda(corpo: AgendaIn, request: Request, session: SessionDep) -> AgendaOut:
-    if session.get(Setting, CHAVE_DA_AGENDA) is not None:
+    registro = session.get(Setting, CHAVE_DA_AGENDA)
+    if registro is not None and session.get(Setting, CHAVE_DA_AUSENCIA) is None:
         return _saida(session)
     try:
+        if registro is not None and not _agenda_sumiu(request, corpo.access_token, registro.value):
+            _marcar_ausencia(session, False)
+            return _saida(session)
         calendario_id: str = request.app.state.criar_agenda(corpo.access_token)
     except ErroDaAgenda as erro:
         raise HTTPException(status_code=502, detail=str(erro)) from None
-    session.add(Setting(key=CHAVE_DA_AGENDA, value=calendario_id))
-    session.commit()
+    if registro is None:
+        session.add(Setting(key=CHAVE_DA_AGENDA, value=calendario_id))
+    else:
+        # O syncToken e os vínculos são da agenda apagada: sem eles, tudo é enviado à nova.
+        registro.value = calendario_id
+        session.execute(delete(Setting).where(Setting.key == CHAVE_SYNC_TOKEN))
+        session.execute(delete(CalendarLink))
+    _marcar_ausencia(session, False)
     return _saida(session)
 
 
@@ -107,6 +149,7 @@ def sincronizar_agenda(
     except ErroDaAgenda as erro:
         session.rollback()
         raise HTTPException(status_code=502, detail=str(erro)) from None
+    _marcar_ausencia(session, resultado.agenda_ausente)
     return SincronizacaoAgendaOut(
         enviados=resultado.enviados,
         recebidos=resultado.recebidos,

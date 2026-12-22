@@ -88,6 +88,7 @@ let contaYoutubeServico: ContaYoutube | undefined
 let contaAgendaServico: ContaAgenda | undefined
 let oauthAgendaServico: ReturnType<typeof oauthFalso> | GoogleOAuth | undefined
 let contaInstagramServico: ContaInstagram | undefined
+let sincronizadorDaAgenda: SincronizadorDaAgenda | undefined
 let contaTikTokServico: ContaTikTok | undefined
 let tokensPorContaServico: TokensPorConta | undefined
 
@@ -199,7 +200,11 @@ function oauthDaAgenda(): GoogleOAuth | ReturnType<typeof oauthFalso> {
 /** Google Agenda (RF-31): mesmo OAuth do YouTube, com o escopo da agenda pedido à parte. */
 function contaAgenda(): ContaAgenda {
   if (!contaAgendaServico) {
-    contaAgendaServico = new ContaAgenda({ oauth: oauthDaAgenda(), motor: motorPronto })
+    contaAgendaServico = new ContaAgenda({
+      oauth: oauthDaAgenda(),
+      motor: motorPronto,
+      aoConectar: () => sincronizadorDaAgenda?.iniciar(),
+    })
   }
   return contaAgendaServico
 }
@@ -537,6 +542,7 @@ function iniciarSincronizacaoDaAgenda(logs: AppLog): void {
     registrar: (mensagem) => logs.escrever('erro', mensagem),
     notificar: mostrarLembrete,
   })
+  sincronizadorDaAgenda = sincronizador
   sincronizador.iniciar()
   app.on('will-quit', () => sincronizador.parar())
 }
