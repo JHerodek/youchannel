@@ -27,7 +27,10 @@ export function CompromissoForm({
   onSalvo,
   onFechar,
 }: CompromissoFormProps) {
-  const periodo = compromisso ? periodoDoCompromisso(compromisso, fuso) : null
+  // Os horários são lidos e gravados no fuso de quando o formulário abriu: trocar o fuso das
+  // Configurações com ele aberto não desloca o que está nos campos (RN-09).
+  const [fusoDaAbertura] = useState(fuso)
+  const periodo = compromisso ? periodoDoCompromisso(compromisso, fusoDaAbertura) : null
   const comHorario = compromisso && !compromisso.allDay ? compromisso : null
   const [tipo, setTipo] = useState<TipoDeCompromisso>(compromisso?.kind ?? 'gravacao')
   const [titulo, setTitulo] = useState(compromisso?.title ?? '')
@@ -35,9 +38,11 @@ export function CompromissoForm({
   // Só a edição muda o dia; na criação ele é o dia clicado no calendário.
   const [datas, setDatas] = useState(periodo)
   const [inicio, setInicio] = useState(
-    comHorario ? horarioLocal(comHorario.startsAt, fuso) : '09:00',
+    comHorario ? horarioLocal(comHorario.startsAt, fusoDaAbertura) : '09:00',
   )
-  const [fim, setFim] = useState(comHorario ? horarioLocal(comHorario.endsAt, fuso) : '10:00')
+  const [fim, setFim] = useState(
+    comHorario ? horarioLocal(comHorario.endsAt, fusoDaAbertura) : '10:00',
+  )
   const [local, setLocal] = useState(compromisso?.location ?? '')
   const [link, setLink] = useState(compromisso?.link ?? '')
   const [notas, setNotas] = useState(compromisso?.notes ?? '')
@@ -62,12 +67,13 @@ export function CompromissoForm({
       return
     }
     const { inicio: diaInicial, fim: diaFinal } = datas ?? { inicio: dia, fim: dia }
+    // Dia inteiro é data civil: vale a meia-noite do fuso atual, o mesmo que o motor regrava.
     const startsAt = diaInteiro
       ? instanteDoFuso(diaInicial, '00:00', fuso)
-      : instanteDoFuso(diaInicial, inicio, fuso)
+      : instanteDoFuso(diaInicial, inicio, fusoDaAbertura)
     const endsAt = diaInteiro
       ? instanteDoFuso(diaSeguinte(diaFinal), '00:00', fuso)
-      : instanteDoFuso(diaFinal, fim, fuso)
+      : instanteDoFuso(diaFinal, fim, fusoDaAbertura)
     if (Date.parse(endsAt) <= Date.parse(startsAt)) {
       setErro(TEXTOS.compromissos.erroFim)
       return

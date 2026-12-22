@@ -5,12 +5,13 @@ Só as chaves de `DEFAULTS` são gravadas. A chave do LLM não entra aqui (RN-08
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import Engine
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
-from youchannel_engine.db.models import Setting
+from youchannel_engine.db.models import Appointment, Setting
 
 TRANSCRIPTION_MODELS: tuple[str, ...] = ("tiny", "base", "small", "medium", "large-v3")
 REVIEW_MODES: tuple[str, ...] = ("revisao", "automatico")
@@ -137,6 +138,8 @@ def gravar(engine: Engine, mudancas: dict[str, str]) -> dict[str, str]:
     """Valida tudo antes de gravar: se uma chave falhar, nada é gravado."""
     normalizadas = {chave: valida(chave, valor_) for chave, valor_ in mudancas.items()}
     with Session(engine) as session:
+        if "timezone" in normalizadas:
+            _mover_dia_inteiro(session, normalizadas["timezone"])
         for chave, valor_ in normalizadas.items():
             linha = session.get(Setting, chave)
             if linha is None:
@@ -145,3 +148,25 @@ def gravar(engine: Engine, mudancas: dict[str, str]) -> dict[str, str]:
                 linha.value = valor_
         session.commit()
     return ler(engine)
+
+
+def _mover_dia_inteiro(session: Session, novo: str) -> None:
+    """Mantém a data civil dos compromissos de dia inteiro no fuso novo (RN-09, RF-30).
+
+    Roda na transação que grava o fuso. `updated_at` e o lembrete não mudam: o compromisso
+    continua nos mesmos dias, então não é edição do usuário (RN-19) nem remarcação.
+    """
+    registro = session.get(Setting, "timezone")
+    antigo = registro.value if registro is not None else DEFAULTS["timezone"]
+    if antigo == novo:
+        return
+    zona_antiga, zona_nova = ZoneInfo(antigo), ZoneInfo(novo)
+    consulta = select(Appointment).where(Appointment.all_day)
+    for compromisso in session.scalars(consulta):
+        primeiro = compromisso.starts_at.astimezone(zona_antiga).date()
+        # O fim é a meia-noite seguinte: o último dia é o do instante anterior.
+        ultimo = (compromisso.ends_at - timedelta(microseconds=1)).astimezone(zona_antiga).date()
+        compromisso.starts_at = datetime.combine(primeiro, time(0), zona_nova).astimezone(UTC)
+        compromisso.ends_at = datetime.combine(
+            ultimo + timedelta(days=1), time(0), zona_nova
+        ).astimezone(UTC)
