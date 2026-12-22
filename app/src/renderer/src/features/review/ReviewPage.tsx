@@ -260,6 +260,21 @@ export function ReviewPage() {
     }
   }
 
+  // FL-01: rede da regra sem geração ganha formulário vazio, para escrever à mão.
+  const formularios: MetadadosDaRede[] = revisao
+    ? [
+        ...revisao.metadata,
+        ...(revisao.redesSemMetadados ?? []).map((rede) => ({
+          ...rede,
+          title: '',
+          description: '',
+          hashtags: [],
+          tags: [],
+          adjusted: false,
+        })),
+      ]
+    : []
+
   const textos = TEXTOS.revisao
   return (
     <section aria-labelledby="titulo-revisao" className="w-full max-w-2xl space-y-4">
@@ -401,7 +416,7 @@ export function ReviewPage() {
           <div className="space-y-4">
             <h3 className="font-semibold">{textos.metadados}</h3>
             {revisao.metadata.length === 0 && <p className="text-sm">{textos.semMetadados}</p>}
-            {revisao.metadata.map((linha) => (
+            {formularios.map((linha) => (
               <FormularioDaRede
                 key={`${versao}-${linha.network}`}
                 linha={linha}
