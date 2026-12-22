@@ -78,8 +78,6 @@ def migrate_database(
         return
 
     backup = create_backup(db_path, data_dir, version, now) if db_path.exists() else None
-    if backup is not None:
-        prune_backups(data_dir)
 
     try:
         command.upgrade(config, "head")
@@ -87,3 +85,7 @@ def migrate_database(
         if backup is not None:
             restore_backup(backup, db_path)
         raise MigrationError(f"falha ao migrar o banco {db_path}: {exc}") from exc
+
+    # Só depois do sucesso: tentativas que falham não podem empurrar para fora a cópia boa.
+    if backup is not None:
+        prune_backups(data_dir)
