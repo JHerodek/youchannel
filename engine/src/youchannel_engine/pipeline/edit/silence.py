@@ -7,13 +7,14 @@ O vídeo nunca sai da máquina; este módulo não faz chamada de rede.
 from __future__ import annotations
 
 import contextlib
+import json
 import logging
 import os
 import re
 import subprocess
 import tempfile
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -24,8 +25,14 @@ DETECT_TIMEOUT_S = 300.0  # só a leitura do cabeçalho
 CUT_TIMEOUT_BASE_S = 1800.0
 CUT_TIMEOUT_S_POR_MINUTO = 300.0
 MENSAGEM_TEMPO_ESGOTADO = "o processamento do vídeo passou do tempo limite ao {acao}"
+MENSAGEM_SEM_DURACAO = (
+    "não foi possível descobrir a duração do vídeo; o arquivo pode estar incompleto ou corrompido"
+)
 
 logger = logging.getLogger(__name__)
+
+# libx264 em yuv420p recusa largura ou altura ímpar; corta no máximo 1 px por eixo.
+FILTRO_DIMENSOES_PARES = "crop=trunc(iw/2)*2:trunc(ih/2)*2"
 
 Intervalo = tuple[float, float]
 
@@ -38,6 +45,10 @@ _STREAM_AUDIO = re.compile(r"Stream #\d+:\d+.*?: Audio:")
 
 class SilenceError(Exception):
     """FFmpeg falhou ao detectar ou cortar; o job decide entre retentativa e falha."""
+
+
+class DuracaoIndisponivelError(Exception):
+    """Nenhuma fonte informa a duração: falha definitiva, repetir não muda o resultado."""
 
 
 @contextlib.contextmanager
@@ -120,6 +131,90 @@ def interpreta_duracao(saida: str) -> float:
     return int(horas) * 3600 + int(minutos) * 60 + float(segundos)
 
 
+def _ffprobe_ao_lado(ffmpeg: str) -> str:
+    """O ffprobe acompanha o ffmpeg: no PATH ou na mesma pasta do instalador."""
+    caminho = Path(ffmpeg)
+    nome = caminho.name.replace("ffmpeg", "ffprobe")
+    return nome if str(caminho) == caminho.name else str(caminho.with_name(nome))
+
+
+def duracao_da_faixa(faixa: Mapping[str, Any]) -> float | None:
+    """Duração (s) de uma faixa do ffprobe: campo `duration` ou tag `DURATION` (MKV/WebM)."""
+    duracao = faixa.get("duration")
+    if duracao is not None:
+        return float(duracao)
+    marca = faixa.get("tags", {}).get("DURATION")
+    return interpreta_duracao(f"Duration: {marca}") if marca else None
+
+
+def _le_com_ffprobe(video: Path, argumentos: list[str], ffmpeg: str) -> str:
+    with limite_de_tempo("ler a duração do vídeo"):
+        resultado = subprocess.run(
+            [_ffprobe_ao_lado(ffmpeg), "-v", "error", *argumentos, str(video)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=CUT_TIMEOUT_BASE_S,  # sem duração não há margem por minuto a somar
+            check=False,
+        )
+    if resultado.returncode != 0:
+        raise SilenceError(f"ffprobe falhou ao ler a duração: {resultado.stderr[-300:]}")
+    return resultado.stdout
+
+
+def _duracao_das_marcas(video: Path, ffmpeg: str) -> float | None:
+    """Maior tag `DURATION`, só se a faixa de vídeo e todas as de áudio a tiverem."""
+    saida = _le_com_ffprobe(
+        video,
+        ["-show_entries", "stream=codec_type,duration:stream_tags=DURATION", "-of", "json"],
+        ffmpeg,
+    )
+    faixas = [
+        faixa
+        for faixa in json.loads(saida).get("streams", [])
+        if faixa.get("codec_type") in ("video", "audio")
+    ]
+    duracoes = [duracao for faixa in faixas if (duracao := duracao_da_faixa(faixa)) is not None]
+    return max(duracoes) if duracoes and len(duracoes) == len(faixas) else None
+
+
+def _duracao_dos_pacotes(video: Path, ffmpeg: str) -> float | None:
+    """Do primeiro ao fim do último pacote, contando todas as faixas, como faz o cabeçalho."""
+    saida = _le_com_ffprobe(
+        video,
+        ["-show_entries", "packet=pts_time,dts_time,duration_time", "-of", "compact=p=0"],
+        ffmpeg,
+    )
+    inicio: float | None = None
+    fim = 0.0
+    for linha in saida.splitlines():
+        campos = dict(campo.split("=", 1) for campo in linha.split("|") if "=" in campo)
+        tempo = campos.get("pts_time", "N/A")
+        if tempo == "N/A":
+            tempo = campos.get("dts_time", "N/A")
+        if tempo == "N/A":
+            continue
+        duracao = campos.get("duration_time", "N/A")
+        instante = float(tempo)
+        inicio = instante if inicio is None else min(inicio, instante)
+        fim = max(fim, instante + (0.0 if duracao == "N/A" else float(duracao)))
+    return fim - inicio if inicio is not None and fim > inicio else None
+
+
+def le_duracao(video: Path, cabecalho: str, ffmpeg: str = "ffmpeg") -> float:
+    """Duração do cabeçalho do FFmpeg ou, sem ela, das tags ou dos pacotes (R14-02).
+
+    WebM gravado em fluxo não traz `Duration` no cabeçalho.
+    """
+    if _DURATION.search(cabecalho) is not None:
+        return interpreta_duracao(cabecalho)
+    duracao = _duracao_das_marcas(video, ffmpeg) or _duracao_dos_pacotes(video, ffmpeg)
+    if duracao is None:
+        raise DuracaoIndisponivelError(MENSAGEM_SEM_DURACAO)
+    return duracao
+
+
 def tem_faixa_de_audio(video: Path, ffmpeg: str = "ffmpeg") -> bool:
     """Há faixa de áudio? Lê só as faixas do cabeçalho: não exige a duração (R13-05)."""
     with limite_de_tempo("ler o vídeo"):
@@ -154,7 +249,7 @@ def detectar_silencios(
             check=False,
         )
     cabecalho = info.stderr
-    duracao = interpreta_duracao(cabecalho)
+    duracao = le_duracao(video, cabecalho, ffmpeg)
     tem_video = _STREAM_VIDEO.search(cabecalho) is not None
     tem_audio = _STREAM_AUDIO.search(cabecalho) is not None
     if not tem_audio:
@@ -250,9 +345,10 @@ def cortar_silencios(
             rotulos += f"[a{indice}]"
     if tem_video:
         partes.append(f"{rotulos}concat=n={len(fala)}:v=1:a=1[outv][outa]")
+        partes.append(f"[outv]{FILTRO_DIMENSOES_PARES}[parv]")
         mapas = [
             "-map",
-            "[outv]",
+            "[parv]",
             "-map",
             "[outa]",
             "-c:v",

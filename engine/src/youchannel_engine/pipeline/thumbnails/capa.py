@@ -9,14 +9,12 @@ from __future__ import annotations
 
 import json
 import subprocess
-from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
 
 from youchannel_engine.pipeline.edit.reframe import _ffprobe_ao_lado, le_dimensoes
 from youchannel_engine.pipeline.edit.silence import (
     SilenceError,
-    interpreta_duracao,
+    duracao_da_faixa,
     limite_de_tempo,
     saida_atomica,
 )
@@ -31,15 +29,6 @@ TAMANHO_TITULO = 96
 def instantes_dos_quadros(duracao_s: float) -> list[float]:
     """Tempos dos quadros sugeridos: equidistantes e dentro do vídeo."""
     return [round(duracao_s * fracao, 3) for fracao in FRACOES_DOS_QUADROS]
-
-
-def duracao_da_faixa(faixa: Mapping[str, Any]) -> float | None:
-    """Duração (s) de uma faixa do ffprobe: campo `duration` ou tag `DURATION` (MKV/WebM)."""
-    duracao = faixa.get("duration")
-    if duracao is not None:
-        return float(duracao)
-    marca = faixa.get("tags", {}).get("DURATION")
-    return interpreta_duracao(f"Duration: {marca}") if marca else None
 
 
 def le_duracao_do_video(video: Path, padrao_s: float, ffmpeg: str = "ffmpeg") -> float:
