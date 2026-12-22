@@ -10,6 +10,8 @@ Regras:
 - O vídeo bruto fica no lugar, a menos que a opção "mandar o bruto para a Lixeira" esteja
   ligada; nesse caso vai à Lixeira do Windows, nunca é apagado em definitivo (RN-05).
 - Ao terminar, o item fica `concluido`.
+- Derivado que não pôde ser apagado (arquivo aberto) mantém a linha e é tentado de novo por
+  `repetir_limpezas_pendentes` (R18-12).
 """
 
 from __future__ import annotations
@@ -90,6 +92,45 @@ def _bruto_em_uso(session: Session, item: Item) -> bool:
     return any(Path(caminho) == Path(item.source_path) for caminho in outros)
 
 
+def _apaga_derivados(session: Session, item: Item) -> None:
+    """Apaga arquivos e linhas dos derivados do item; a linha do que falhar fica."""
+    derivados = session.scalars(select(Derivative).where(Derivative.item_id == item.id)).all()
+    for derivado in derivados:
+        # RN-05: o bruto nunca é apagado como derivado. No modo de teste o derivado é o bruto.
+        if Path(derivado.path) == Path(item.source_path):
+            continue
+        # Cada arquivo por conta própria: o que falhar (arquivo aberto, pasta de rede) fica
+        # registrado e com a linha no lugar; o que já saiu não volta atrás.
+        try:
+            Path(derivado.path).unlink(missing_ok=True)
+        except OSError:
+            _log.exception("cleanup: could not remove %s (item %s)", derivado.path, item.id)
+            continue
+        session.delete(derivado)
+
+
+def repetir_limpezas_pendentes(engine: Engine) -> None:
+    """Tenta de novo os derivados que a limpeza não conseguiu apagar (R18-12).
+
+    A pendência é a própria linha de derivado num item já encerrado. Só os derivados: o bruto e
+    o estado do item não são tocados.
+    """
+    with Session(engine) as session:
+        if not _ligado(session, SETTING_CLEANUP_ENABLED, padrao=True):
+            return
+        pendentes = session.scalars(
+            select(Item)
+            .join(Derivative, Derivative.item_id == Item.id)
+            .where(Item.state.in_(ITEM_ENCERRADOS), Derivative.path != Item.source_path)
+            .distinct()
+        ).all()
+        for item in pendentes:
+            if _edicao_pendente(session, item.id):
+                continue
+            _apaga_derivados(session, item)
+            session.commit()
+
+
 def limpar_apos_edicao(engine: Engine, item_id: int) -> None:
     """Roda a limpeza que ficou adiada enquanto havia job de edição do item (R17-02)."""
     with Session(engine) as session:
@@ -138,19 +179,7 @@ def limpar_se_concluido(
             if redes_a_agendar(session, item_id, cancelada_ocupa=True):
                 return False
 
-        derivados = session.scalars(select(Derivative).where(Derivative.item_id == item_id)).all()
-        for derivado in derivados:
-            # RN-05: o bruto nunca é apagado como derivado. No modo de teste o derivado é o bruto.
-            if Path(derivado.path) == Path(item.source_path):
-                continue
-            # Cada arquivo por conta própria: o que falhar (arquivo aberto, pasta de rede) fica
-            # registrado e com a linha no lugar; o que já saiu não volta atrás.
-            try:
-                Path(derivado.path).unlink(missing_ok=True)
-            except OSError:
-                _log.exception("cleanup: could not remove %s (item %s)", derivado.path, item_id)
-                continue
-            session.delete(derivado)
+        _apaga_derivados(session, item)
 
         # O bruto só vai à Lixeira depois de publicado; o descarte sozinho o mantém (R18-04).
         if (

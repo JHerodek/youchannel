@@ -96,12 +96,31 @@ def salva_etapas_do_item(
         session.commit()
 
 
-def apaga_arquivos_derivados(caminhos: Iterable[Path], pasta_derivados: Path) -> None:
-    """Apaga do disco os arquivos de derivados removidos; fora da pasta deles, não toca."""
+def remove_derivados(
+    session: Session,
+    derivados: Iterable[Derivative],
+    pasta_derivados: Path,
+    preservar: Path | None = None,
+) -> None:
+    """Apaga os arquivos e as linhas dos derivados; fora da pasta deles, só a linha sai.
+
+    A linha só sai depois do arquivo: se ele estiver aberto em outro programa (Windows), ela
+    fica, o resto segue e o erro sobe ao final para o job tentar de novo (R18-12).
+    """
     pasta = pasta_derivados.resolve()
-    for caminho in caminhos:
-        if caminho.resolve().parent == pasta:
-            caminho.unlink(missing_ok=True)
+    falha: OSError | None = None
+    for derivado in derivados:
+        caminho = Path(derivado.path)
+        if caminho != preservar and caminho.resolve().parent == pasta:
+            try:
+                caminho.unlink(missing_ok=True)
+            except OSError as erro:
+                falha = erro
+                continue
+        session.delete(derivado)
+    session.commit()
+    if falha is not None:
+        raise falha
 
 
 def derivado_mais_recente(session: Session, item_id: int, kind: str) -> Derivative | None:

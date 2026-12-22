@@ -17,8 +17,8 @@ from youchannel_engine.jobs.errors import TemporaryJobError
 from youchannel_engine.jobs.worker import Handler, JobContext
 from youchannel_engine.pipeline.edit.etapas import (
     ETAPA_QUADROS,
-    apaga_arquivos_derivados,
     etapa_ativa,
+    remove_derivados,
     video_final,
 )
 from youchannel_engine.pipeline.edit.reframe import le_cabecalho
@@ -110,13 +110,7 @@ def criar_handler_thumbnails(engine: Engine, pasta: Path, ffmpeg: str = "ffmpeg"
 
 def _remove_derivados(engine: Engine, item_id: int, pasta_item: Path) -> None:
     with Session(engine) as session:
-        antigos = _antigos(session, item_id)
-        caminhos = [Path(antigo.path) for antigo in antigos]
-        for antigo in antigos:
-            session.delete(antigo)
-        session.commit()
-    # Depois do commit: a linha nunca fica apontando para um arquivo apagado.
-    apaga_arquivos_derivados(caminhos, pasta_item)
+        remove_derivados(session, _antigos(session, item_id), pasta_item)
 
 
 def _antigos(session: Session, item_id: int) -> list[Derivative]:

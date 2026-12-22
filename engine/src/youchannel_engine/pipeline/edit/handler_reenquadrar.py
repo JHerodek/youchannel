@@ -14,8 +14,8 @@ from youchannel_engine.jobs.worker import Handler, JobContext
 from youchannel_engine.pipeline.edit.etapas import (
     DERIVADO_DA_ETAPA,
     ETAPA_REENQUADRAMENTO,
-    apaga_arquivos_derivados,
     etapa_ativa,
+    remove_derivados,
     video_de_entrada,
 )
 from youchannel_engine.pipeline.edit.reframe import reenquadrar
@@ -70,13 +70,7 @@ def _substitui(session: Session, item_id: int, destino: Path) -> None:
 
 def _remove_derivados(engine: Engine, item_id: int, pasta_derivados: Path) -> None:
     with Session(engine) as session:
-        antigos = _antigos(session, item_id)
-        caminhos = [Path(antigo.path) for antigo in antigos]
-        for antigo in antigos:
-            session.delete(antigo)
-        session.commit()
-    # Depois do commit: a linha nunca fica apontando para um arquivo apagado.
-    apaga_arquivos_derivados(caminhos, pasta_derivados)
+        remove_derivados(session, _antigos(session, item_id), pasta_derivados)
 
 
 def _antigos(session: Session, item_id: int) -> list[Derivative]:
