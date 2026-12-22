@@ -27,7 +27,7 @@ async function importarEEsperarRevisao(
   await config.getByLabel('Revisão (eu aprovo cada vídeo)').check()
   await config.getByRole('button', { name: 'Salvar configurações' }).click()
   await expect(config.getByRole('status')).toHaveText(/Configurações salvas\.|Nenhuma alteração/)
-  await window.getByRole('button', { name: 'Escolher arquivos ou pastas' }).click()
+  await window.getByRole('button', { name: 'Escolher pasta' }).click()
   await expect(window.getByRole('status').filter({ hasText: '1 vídeo importado' })).toBeVisible({
     timeout: 60_000,
   })
