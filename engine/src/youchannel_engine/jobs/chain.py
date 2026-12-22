@@ -8,7 +8,7 @@ continuem testáveis sozinhos.
 
 from __future__ import annotations
 
-from sqlalchemy import Engine
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from youchannel_engine.db.models import Job
@@ -24,15 +24,23 @@ KIND_QUADROS = "gerar_thumbnails"
 
 
 def depois_da_importacao(engine: Engine, fila: JobQueue, handler: Handler) -> Handler:
-    """Enfileira `transcrever` para cada item que a importação criou."""
+    """Enfileira `transcrever` para cada item que a importação criou e ainda não o tem."""
 
     def encadeado(ctx: JobContext) -> None:
         handler(ctx)
         with Session(engine) as session:
             job = session.get(Job, ctx.job_id)
             resultado = job.result if job is not None else None
-        item_ids = resultado.get("item_ids", []) if resultado else []
-        for item_id in item_ids:
+            item_ids = resultado.get("item_ids", []) if resultado else []
+            # Reexecução do job: quem já tem `transcrever` não ganha outro (R17-01).
+            enfileirados = set(
+                session.scalars(
+                    select(Job.item_id).where(
+                        Job.kind == KIND_TRANSCREVER, Job.item_id.in_(item_ids)
+                    )
+                )
+            )
+        for item_id in (i for i in item_ids if i not in enfileirados):
             fila.enqueue(item_id, KIND_TRANSCREVER)
 
     return encadeado
