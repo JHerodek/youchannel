@@ -146,11 +146,16 @@ export class TikTokOAuth {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ refresh_token: atuais.refreshToken }).toString(),
     })
+    const dados = resposta.ok ? ((await resposta.json()) as RespostaRenovacao) : undefined
+    // O cofre pode ter mudado durante a espera (reconexão ou desconexão): vale o que está lá agora,
+    // tanto no sucesso quanto na falha da renovação antiga (R12-28).
+    const noCofre = this.ler()
+    if (!noCofre) throw new TikTokOAuthError('Nenhuma conta do TikTok conectada.', 'sem_conta')
+    if (noCofre.refreshToken !== atuais.refreshToken) return noCofre
     // O callback responde 401 só para `invalid_grant`; qualquer outra falha é temporária.
     if (resposta.status === 401) {
       throw new TikTokOAuthError('A conexão do TikTok expirou. Conecte de novo.', 'expirado')
     }
-    const dados = resposta.ok ? ((await resposta.json()) as RespostaRenovacao) : undefined
     if (
       !dados ||
       typeof dados.access_token !== 'string' ||
@@ -165,10 +170,6 @@ export class TikTokOAuth {
       refresh_expires_in: String(dados.refresh_expires_in),
       open_id: typeof dados.open_id === 'string' ? dados.open_id : atuais.openId,
     })
-    // O cofre pode ter mudado durante a espera (reconexão ou desconexão): vale o que está lá agora.
-    const noCofre = this.ler()
-    if (!noCofre) throw new TikTokOAuthError('Nenhuma conta do TikTok conectada.', 'sem_conta')
-    if (noCofre.refreshToken !== atuais.refreshToken) return noCofre
     this.gravar(novos)
     return novos
   }
