@@ -43,7 +43,7 @@ from youchannel_engine.jobs.chain import (
 )
 from youchannel_engine.jobs.cleanup import limpar_se_concluido
 from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
-from youchannel_engine.jobs.queue import CANCELAVEIS, JobQueue, JobState
+from youchannel_engine.jobs.queue import CANCELAVEIS, KIND_PRIORITARIO, JobQueue, JobState
 from youchannel_engine.jobs.retry import MAX_RETRIES
 from youchannel_engine.jobs.worker import Handler, JobContext
 from youchannel_engine.pipeline.edit.etapas import DERIVADO_DA_ETAPA, derivado_final
@@ -66,7 +66,7 @@ AGUARDANDO_QUOTA = "aguardando_quota"
 FALHOU = "falhou"
 REQUER_ACAO = "requer_acao"
 
-KIND_PUBLICAR = "publicar"
+KIND_PUBLICAR = KIND_PRIORITARIO
 # Resultado de cada tentativa de envio (RF-14). Mensagens de erro passam por limite de tamanho.
 TENTATIVA_PUBLICADA = "publicado"
 TENTATIVA_QUOTA = "aguardando_quota"
