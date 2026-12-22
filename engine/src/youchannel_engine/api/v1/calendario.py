@@ -16,12 +16,16 @@ from sqlalchemy.orm import Session
 from youchannel_engine.api.v1.deps import SessionDep
 from youchannel_engine.db.models import Setting
 from youchannel_engine.publishers.google_calendar import NOME_DA_AGENDA, ErroDaAgenda
-from youchannel_engine.scheduler.calendar_sync.sync import MODO_TUDO, sincronizar
+from youchannel_engine.scheduler.calendar_sync.sync import (
+    CHAVE_DA_SINCRONIZACAO,
+    CHAVE_SYNC_TOKEN,
+    MODO_TUDO,
+    sincronizar,
+)
 
 router = APIRouter(prefix="/calendario", tags=["calendário"])
 
 CHAVE_DA_AGENDA = "google_calendar_id"
-CHAVE_DA_SINCRONIZACAO = "google_calendar_sync"
 MODOS_DE_SINCRONIZACAO = Literal["tudo", "compromissos", "publicacoes"]
 
 
@@ -79,6 +83,13 @@ def criar_agenda(corpo: AgendaIn, request: Request, session: SessionDep) -> Agen
 def definir_sincronizacao(corpo: SincronizacaoIn, session: SessionDep) -> AgendaOut:
     """Escolhe o que sincronizar (RF-31). Vale para as próximas sincronizações."""
     registro = session.get(Setting, CHAVE_DA_SINCRONIZACAO)
+    anterior = registro.value if registro is not None else MODO_TUDO
+    if corpo.mode != anterior:
+        # O syncToken já passou pelos eventos fora do modo antigo: só uma listagem completa
+        # os traz de volta.
+        token = session.get(Setting, CHAVE_SYNC_TOKEN)
+        if token is not None:
+            session.delete(token)
     if registro is None:
         session.add(Setting(key=CHAVE_DA_SINCRONIZACAO, value=corpo.mode))
     else:
