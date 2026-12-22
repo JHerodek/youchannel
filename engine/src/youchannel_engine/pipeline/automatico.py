@@ -97,7 +97,11 @@ def proximo_horario_livre(
 ) -> datetime:
     """Primeiro horário-base em que nenhuma das contas tem publicação no mesmo instante (R11-8).
 
-    Avança pico a pico, sem limite: as publicações são finitas, então sempre há um livre.
+    Com a média dos picos livre, vale a média (FC1-T24). Ocupada, a base passa a ser os picos
+    da primeira rede da regra que tem tabela (sem nenhuma, as horas cheias), pois a média das
+    semanas seguintes cairia fora de qualquer pico (R12-2c). Sem limite: as publicações são
+    finitas, então sempre há um horário livre.
+
     `base` é a regra cujos picos formam o horário-base (sem ela, a própria `regra`), e
     `ignorar_publicacao` é a que está sendo remarcada: ela não ocupa o horário contra si.
     """
@@ -113,14 +117,15 @@ def proximo_horario_livre(
             )
         ).all()
     }
+    horario = proximo_horario(engine, base, agora, fuso, exige_pico=exige_pico)
     desde = agora
     while True:
-        horario = proximo_horario(engine, base, desde, fuso, exige_pico=exige_pico)
         da_rede = dict(horarios(regra, horario))
         if not any((conta.id, da_rede[conta.network]) in ocupados for conta in contas):
             return horario
-        # A partir do pico mais cedo da média: assim o próximo horário é sempre posterior.
-        desde = min(_proximos_picos(engine, base, desde, fuso), default=horario)
+        picos = _proximos_picos(engine, base, desde, fuso)
+        horario = picos[0] if picos else proxima_hora_cheia(desde, ZoneInfo(fuso))
+        desde = horario
 
 
 def proximo_pico_livre(
