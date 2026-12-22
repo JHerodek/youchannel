@@ -59,7 +59,19 @@ export function periodoDoCompromisso(
   }
 }
 
-/** Compromissos ativos agrupados pelo dia local, em ordem de início. */
+/** Todos os dias locais em que o compromisso acontece. */
+function diasDoCompromisso(compromisso: Compromisso, fuso: string): string[] {
+  const inicio = chaveDoDia(new Date(compromisso.startsAt), fuso)
+  // O fim é exclusivo: o que termina à meia-noite não ocupa o dia que começa ali.
+  const fim = Date.parse(compromisso.endsAt) - 1
+  // Sem um fim válido, o compromisso continua visível no dia do início.
+  const ultimo = Number.isNaN(fim) ? inicio : chaveDoDia(new Date(fim), fuso)
+  const dias = [inicio]
+  for (let dia = diaSeguinte(inicio); dia <= ultimo; dia = diaSeguinte(dia)) dias.push(dia)
+  return dias
+}
+
+/** Compromissos ativos em cada dia local do seu período, em ordem de início. */
 export function compromissosDoDia(
   compromissos: readonly Compromisso[],
   fuso: string,
@@ -69,10 +81,11 @@ export function compromissosDoDia(
   for (const compromisso of compromissos) {
     if (compromisso.state !== 'ativo') continue
     if (tipo !== '' && compromisso.kind !== tipo) continue
-    const dia = chaveDoDia(new Date(compromisso.startsAt), fuso)
-    const lista = porDia.get(dia) ?? []
-    lista.push(compromisso)
-    porDia.set(dia, lista)
+    for (const dia of diasDoCompromisso(compromisso, fuso)) {
+      const lista = porDia.get(dia) ?? []
+      lista.push(compromisso)
+      porDia.set(dia, lista)
+    }
   }
   for (const lista of porDia.values()) {
     lista.sort((a, b) => a.startsAt.localeCompare(b.startsAt))
