@@ -146,13 +146,17 @@ export class TikTokOAuth {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ refresh_token: atuais.refreshToken }).toString(),
     })
+    // O callback responde 401 só para `invalid_grant`; qualquer outra falha é temporária.
+    if (resposta.status === 401) {
+      throw new TikTokOAuthError('A conexão do TikTok expirou. Conecte de novo.', 'expirado')
+    }
     const dados = resposta.ok ? ((await resposta.json()) as RespostaRenovacao) : undefined
     if (
       !dados ||
       typeof dados.access_token !== 'string' ||
       typeof dados.refresh_token !== 'string'
     ) {
-      throw new TikTokOAuthError('A renovação do TikTok falhou. Conecte de novo.', 'expirado')
+      throw new TikTokOAuthError('A renovação do TikTok falhou. Tente de novo.', 'troca_falhou')
     }
     const novos = this.montar({
       access_token: dados.access_token,
