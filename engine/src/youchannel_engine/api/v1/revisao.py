@@ -63,6 +63,7 @@ def _metadados_out(linha: ItemMetadata) -> MetadadosOut:
         hashtags=linha.hashtags,
         tags=linha.tags,
         adjusted=linha.adjusted,
+        fingerprint=review.impressao_do_texto(linha),
         limits=_limites_out(linha.network),
     )
 
@@ -127,7 +128,13 @@ def editar(video_id: int, rede: str, corpo: MetadadosIn, session: SessionDep) ->
 def aprovar(video_id: int, corpo: AprovarRequest, session: SessionDep) -> RevisaoOut:
     try:
         agora = datetime.now(UTC)
-        item = review.aprova(session, video_id, corpo.scheduled_for, agora=agora)
+        item = review.aprova(
+            session,
+            video_id,
+            corpo.scheduled_for,
+            agora=agora,
+            impressoes=corpo.text_fingerprints,
+        )
         sem_conta = agenda_na_revisao(
             session, video_id, item.scheduled_for or corpo.scheduled_for, agora
         )

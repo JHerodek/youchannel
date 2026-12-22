@@ -6,6 +6,8 @@ A aprovação só grava a decisão e o horário escolhido; quem chama cria as pu
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 from datetime import UTC, datetime
 from typing import Any, cast
@@ -115,15 +117,39 @@ def rede_valida(rede: str) -> Network:
     return cast(Network, rede)
 
 
+def impressao_do_texto(linha: ItemMetadata) -> str:
+    """Impressão do texto de uma rede, para a aprovação conferir o que a tela mostrava (R12-48)."""
+    texto = [linha.title, linha.description, linha.hashtags, linha.tags]
+    return hashlib.sha256(json.dumps(texto).encode("utf-8")).hexdigest()
+
+
+def _redes_com_texto_mudado(session: Session, item_id: int, vistas: dict[str, str]) -> list[str]:
+    """Redes da regra cujo texto atual não é o que a tela mostrava, na ordem da regra."""
+    atuais = {
+        linha.network: impressao_do_texto(linha)
+        for linha in session.scalars(select(ItemMetadata).where(ItemMetadata.item_id == item_id))
+    }
+    return [rede for rede in _redes_da_regra(session) if atuais.get(rede) != vistas.get(rede)]
+
+
 def aprova(
-    session: Session, item_id: int, agendar_para: datetime, agora: datetime | None = None
+    session: Session,
+    item_id: int,
+    agendar_para: datetime,
+    agora: datetime | None = None,
+    impressoes: dict[str, str] | None = None,
 ) -> Item:
     """Aprova o item com o horário escolhido. Sem aprovação, nada é agendado (RN-03).
 
     Só aprova com texto em todas as redes da regra: não se agenda parte dela (R12-43).
 
+    Com `impressoes` (rede -> impressão do texto na tela), recusa o texto que mudou (R12-48).
+
     Não confirma a transação: quem chama a confirma junto com as publicações (R10-7).
     """
+    if impressoes is not None:
+        # Trava antes de ler: o texto conferido é o mesmo que se agenda nesta transação.
+        trava_o_item(session, item_id)
     momento = datetime.now(UTC) if agora is None else agora
     item = _item(session, item_id)
     if item.state != ITEM_PARA_REVISAR:
@@ -131,6 +157,10 @@ def aprova(
     sem_texto = redes_sem_metadados(session, item_id)
     if sem_texto:
         raise AcaoInvalidaError(f"item sem metadados para: {', '.join(sem_texto)}")
+    if impressoes is not None:
+        mudadas = _redes_com_texto_mudado(session, item_id, impressoes)
+        if mudadas:
+            raise AcaoInvalidaError(f"o texto mudou desde a tela em: {', '.join(mudadas)}")
     if agendar_para <= momento:
         raise DadosInvalidosError(HORARIO_JA_PASSOU)
     # UPDATE condicionado (R10-7): de duas aprovações simultâneas, só uma passa.

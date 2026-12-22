@@ -103,6 +103,8 @@ class MetadadosOut(BaseModel):
     tags: list[str]
     adjusted: bool
     limits: LimitesOut | None
+    # Impressão do texto, que a aprovação devolve em `text_fingerprints` (R12-48).
+    fingerprint: str
 
 
 class RedeSemMetadadosOut(BaseModel):
@@ -137,3 +139,5 @@ class MetadadosIn(BaseModel):
 class AprovarRequest(BaseModel):
     # Horário escolhido na revisão; precisa ter fuso (RN-09: tudo em UTC no motor).
     scheduled_for: AwareDatetime
+    # Só ao aprovar: rede -> `fingerprint` do texto exibido. Ausente (cliente antigo), não confere.
+    text_fingerprints: dict[str, str] | None = None
