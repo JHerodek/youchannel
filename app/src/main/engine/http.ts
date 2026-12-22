@@ -14,6 +14,7 @@ import type {
   ListaDeJobs,
   ListaDeVideos,
   ResultadoDeImportacao,
+  LimitesDaRede,
   ListaDeMiniaturas,
   EtapasDoVideo,
   ProximoPico,
@@ -721,12 +722,38 @@ function paraMiniaturas(dados: MiniaturasJson): ListaDeMiniaturas {
   }
 }
 
+interface LimitesJson {
+  title_max: number | null
+  description_max: number | null
+  tags_total_max: number | null
+  tag_max: number | null
+  forbidden_chars: string
+  hashtags_max: number | null
+  mentions_max: number | null
+  description_utf16: boolean
+}
+
+function paraLimites(limites: LimitesJson | null): LimitesDaRede | null {
+  if (limites === null) return null
+  return {
+    titleMax: limites.title_max,
+    descriptionMax: limites.description_max,
+    tagsTotalMax: limites.tags_total_max,
+    tagMax: limites.tag_max,
+    forbiddenChars: limites.forbidden_chars,
+    hashtagsMax: limites.hashtags_max,
+    mentionsMax: limites.mentions_max,
+    descriptionUtf16: limites.description_utf16,
+  }
+}
+
 interface RevisaoJson {
   item: ItemJson
   transcript: { language: string; text: string } | null
   networks_without_account?: string[]
   rule_networks?: string[]
   networks_to_schedule?: string[]
+  networks_without_metadata?: Array<{ network: string; limits: LimitesJson | null }>
   metadata: Array<{
     network: string
     title: string
@@ -734,16 +761,7 @@ interface RevisaoJson {
     hashtags: string[]
     tags: string[]
     adjusted: boolean
-    limits: {
-      title_max: number | null
-      description_max: number | null
-      tags_total_max: number | null
-      tag_max: number | null
-      forbidden_chars: string
-      hashtags_max: number | null
-      mentions_max: number | null
-      description_utf16: boolean
-    } | null
+    limits: LimitesJson | null
   }>
 }
 
@@ -771,6 +789,10 @@ function paraRevisao(dados: RevisaoJson): RevisaoDoVideo {
     redesSemConta: dados.networks_without_account ?? [],
     redesDaRegra: dados.rule_networks ?? [],
     redesAAgendar: dados.networks_to_schedule ?? [],
+    redesSemMetadados: (dados.networks_without_metadata ?? []).map((rede) => ({
+      network: rede.network,
+      limits: paraLimites(rede.limits),
+    })),
     metadata: dados.metadata.map((linha) => ({
       network: linha.network,
       title: linha.title,
@@ -778,19 +800,7 @@ function paraRevisao(dados: RevisaoJson): RevisaoDoVideo {
       hashtags: linha.hashtags,
       tags: linha.tags,
       adjusted: linha.adjusted,
-      limits:
-        linha.limits === null
-          ? null
-          : {
-              titleMax: linha.limits.title_max,
-              descriptionMax: linha.limits.description_max,
-              tagsTotalMax: linha.limits.tags_total_max,
-              tagMax: linha.limits.tag_max,
-              forbiddenChars: linha.limits.forbidden_chars,
-              hashtagsMax: linha.limits.hashtags_max,
-              mentionsMax: linha.limits.mentions_max,
-              descriptionUtf16: linha.limits.description_utf16,
-            },
+      limits: paraLimites(linha.limits),
     })),
   }
 }

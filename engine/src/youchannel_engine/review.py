@@ -55,7 +55,10 @@ def _item(session: Session, item_id: int) -> Item:
 def edita_metadados(
     session: Session, item_id: int, rede: str, novo: NetworkMetadata
 ) -> ItemMetadata:
-    """Troca os metadados de uma rede. Recusa o que passa do limite da rede (RN-04)."""
+    """Troca os metadados de uma rede. Recusa o que passa do limite da rede (RN-04).
+
+    Sem geração (LLM em falha), cria a linha da rede da regra com o texto escrito à mão (FL-01).
+    """
     if rede not in NETWORKS:
         raise LookupError(f"rede desconhecida: {rede}")
     item = _item(session, item_id)
@@ -64,11 +67,14 @@ def edita_metadados(
     linha = session.scalars(
         select(ItemMetadata).where(ItemMetadata.item_id == item_id, ItemMetadata.network == rede)
     ).first()
-    if linha is None:
+    if linha is None and rede not in _redes_da_regra(session):
         raise LookupError(f"item {item_id} não tem metadados para {rede}")
     ajuste = adjust_to_limits(rede_valida(rede), novo)
     if ajuste.adjusted:
         raise DadosInvalidosError("; ".join(ajuste.adjustments))
+    if linha is None:
+        linha = ItemMetadata(item_id=item_id, network=rede)
+        session.add(linha)
     linha.title = novo.title
     linha.description = novo.description
     linha.hashtags = novo.hashtags
@@ -76,6 +82,13 @@ def edita_metadados(
     linha.adjusted = False
     session.commit()
     return linha
+
+
+def _redes_da_regra(session: Session) -> tuple[str, ...]:
+    # Import local: `pipeline.automatico` importa este módulo.
+    from youchannel_engine.pipeline.automatico import regra_ativa
+
+    return regra_ativa(session).redes
 
 
 def rede_valida(rede: str) -> Network:

@@ -20,6 +20,7 @@ from youchannel_engine.api.v1.schemas import (
     LimitesOut,
     MetadadosIn,
     MetadadosOut,
+    RedeSemMetadadosOut,
     RevisaoOut,
     TranscricaoOut,
 )
@@ -32,14 +33,29 @@ from youchannel_engine.pipeline.automatico import (
     regra_ativa,
 )
 from youchannel_engine.pipeline.metadata.limits import limits_for
-from youchannel_engine.pipeline.metadata.types import Network, NetworkMetadata
+from youchannel_engine.pipeline.metadata.types import NETWORKS, Network, NetworkMetadata
 
 _log = logging.getLogger(__name__)
 router = APIRouter(prefix="/videos", tags=["revisao"])
 
 
+def _limites_out(rede: str) -> LimitesOut | None:
+    limites = limits_for(cast(Network, rede))
+    if limites is None:
+        return None
+    return LimitesOut(
+        title_max=limites.title_max,
+        description_max=limites.description_max,
+        tags_total_max=limites.tags_total_max,
+        tag_max=limites.tag_max,
+        forbidden_chars=limites.forbidden_chars,
+        hashtags_max=limites.hashtags_max,
+        mentions_max=limites.mentions_max,
+        description_utf16=limites.description_utf16,
+    )
+
+
 def _metadados_out(linha: ItemMetadata) -> MetadadosOut:
-    limites = limits_for(cast(Network, linha.network))
     return MetadadosOut(
         network=linha.network,
         title=linha.title,
@@ -47,20 +63,7 @@ def _metadados_out(linha: ItemMetadata) -> MetadadosOut:
         hashtags=linha.hashtags,
         tags=linha.tags,
         adjusted=linha.adjusted,
-        limits=(
-            None
-            if limites is None
-            else LimitesOut(
-                title_max=limites.title_max,
-                description_max=limites.description_max,
-                tags_total_max=limites.tags_total_max,
-                tag_max=limites.tag_max,
-                forbidden_chars=limites.forbidden_chars,
-                hashtags_max=limites.hashtags_max,
-                mentions_max=limites.mentions_max,
-                description_utf16=limites.description_utf16,
-            )
-        ),
+        limits=_limites_out(linha.network),
     )
 
 
@@ -72,11 +75,21 @@ def _revisao(session: SessionDep, video_id: int) -> RevisaoOut:
     linhas = session.scalars(
         select(ItemMetadata).where(ItemMetadata.item_id == video_id).order_by(ItemMetadata.network)
     ).all()
+    redes_da_regra = list(regra_ativa(session).redes)
+    geradas = {linha.network for linha in linhas}
+    sem_metadados = (
+        [rede for rede in redes_da_regra if rede in NETWORKS and rede not in geradas]
+        if item.state == review.ITEM_PARA_REVISAR
+        else []
+    )
     return RevisaoOut(
         item=ItemOut.model_validate(item),
         transcript=None if transcricao is None else TranscricaoOut.model_validate(transcricao),
         metadata=[_metadados_out(linha) for linha in linhas],
-        rule_networks=list(regra_ativa(session).redes),
+        rule_networks=redes_da_regra,
+        networks_without_metadata=[
+            RedeSemMetadadosOut(network=rede, limits=_limites_out(rede)) for rede in sem_metadados
+        ],
         networks_to_schedule=(
             redes_a_agendar(session, video_id) if item.state == review.ITEM_APROVADO else []
         ),

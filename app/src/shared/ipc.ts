@@ -133,6 +133,8 @@ export interface RevisaoDoVideo {
   metadata: MetadadosDaRede[]
   /** Redes da regra de cross-posting vigente, na ordem da regra (a primeira guia a sugestão de pico). */
   redesDaRegra: string[]
+  /** Só em item em revisão: redes da regra sem metadados, para escrever à mão (FL-01). */
+  redesSemMetadados?: Array<{ network: string; limits: LimitesDaRede | null }>
   /** Só ao aprovar: redes da regra sem conta conectada, que não foram agendadas (RN-03). */
   redesSemConta?: string[]
   /** Só em item aprovado: redes com metadados e conta conectada ainda sem publicação (D4-2). */

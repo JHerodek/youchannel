@@ -105,6 +105,13 @@ class MetadadosOut(BaseModel):
     limits: LimitesOut | None
 
 
+class RedeSemMetadadosOut(BaseModel):
+    """Rede da regra ainda sem metadados: a revisão abre um formulário vazio (FL-01)."""
+
+    network: str
+    limits: LimitesOut | None
+
+
 class RevisaoOut(BaseModel):
     item: ItemOut
     transcript: TranscricaoOut | None
@@ -116,6 +123,8 @@ class RevisaoOut(BaseModel):
     # Só em item aprovado: redes da regra com metadados e conta conectada que ainda não têm
     # publicação (ação "Agendar nas redes que faltam", D4-2).
     networks_to_schedule: list[str] = []
+    # Só em item em revisão: redes da regra sem metadados, para escrever à mão (FL-01).
+    networks_without_metadata: list[RedeSemMetadadosOut] = []
 
 
 class MetadadosIn(BaseModel):
