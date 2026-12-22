@@ -130,8 +130,13 @@ def enfileira_vencidas(engine: Engine, queue: JobQueue, agora: datetime) -> list
                 continue
             if not nativo and horario > agora:
                 continue
-            if horario <= agora and esta_atrasada(horario, agora):
+            if (
+                publicacao.external_id is None
+                and horario <= agora
+                and esta_atrasada(horario, agora)
+            ):
                 # RN-07 vale também para o nativo: o envio antecipado não aconteceu (FC3-T11).
+                # Com o ID da rede o envio aconteceu: enfileira para o handler concluir (R12-1).
                 _transita_se_igual(session, publicacao, horario, ATRASADO, agora)
                 session.commit()
                 continue

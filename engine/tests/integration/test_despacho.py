@@ -987,3 +987,30 @@ def test_r11_2_sem_envio_confirmado_alem_de_2h_continua_indo_a_atrasado(
 
     assert adaptador.chamadas == []
     assert _estado(banco, pid)[0] == ATRASADO
+
+
+@pytest.mark.parametrize("rede", ["tiktok", "youtube"])
+def test_r12_1_tique_nao_atrasa_publicacao_ja_recebida_pela_rede(
+    banco: Engine, tmp_path: Path, rede: str
+) -> None:
+    """R12-1, RN-07: com o ID da rede o tique enfileira para concluir, em vez de atrasar."""
+    pid = _publicacao(banco, tmp_path, rede=rede, agendada=AGORA - timedelta(hours=3))
+    with Session(banco) as session:
+        session.execute(update(Publication).where(Publication.id == pid).values(external_id="vid1"))
+        session.commit()
+
+    assert enfileira_vencidas(banco, JobQueue(banco), AGORA) == [pid]
+
+    assert _estado(banco, pid)[0] == ENFILEIRADA
+    [job] = _jobs(banco)
+    assert job.payload == {"publication_id": pid, "atraso_s": 3 * 3600}
+
+
+def test_r12_1_tique_sem_id_da_rede_continua_atrasando(banco: Engine, tmp_path: Path) -> None:
+    """R12-1, RN-07: sem o ID da rede o atraso acima de 2 h segue indo a `atrasado`."""
+    pid = _publicacao(banco, tmp_path, agendada=AGORA - timedelta(hours=3))
+
+    assert enfileira_vencidas(banco, JobQueue(banco), AGORA) == []
+
+    assert _estado(banco, pid)[0] == ATRASADO
+    assert _jobs(banco) == []
