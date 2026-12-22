@@ -45,6 +45,7 @@ def le_duracao_do_video(video: Path, padrao_s: float, ffmpeg: str = "ffmpeg") ->
             ],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=QUADRO_TIMEOUT_S, check=False,
+            stdin=subprocess.DEVNULL,
         )  # fmt: skip
     if resultado.returncode != 0:
         raise SilenceError(f"ffprobe falhou ao ler a duração: {resultado.stderr[-300:]}")
@@ -93,6 +94,7 @@ def _grava_imagem(comando: list[str], destino: Path, acao: str) -> bool:
         subprocess.run(
             [*comando, parcial.name], cwd=destino.parent, check=True, timeout=QUADRO_TIMEOUT_S,
             capture_output=True, text=True, encoding="utf-8", errors="replace",
+            stdin=subprocess.DEVNULL,
         )  # fmt: skip
         gravou = parcial.is_file() and parcial.stat().st_size > 0
         if not gravou:

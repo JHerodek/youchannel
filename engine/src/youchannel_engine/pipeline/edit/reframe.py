@@ -91,6 +91,7 @@ def _saida_de_informacao(video: Path, ffmpeg: str) -> str:
             errors="replace",
             timeout=DETECCAO_TIMEOUT_S,
             check=False,
+            stdin=subprocess.DEVNULL,
         )
     return info.stderr
 
@@ -110,6 +111,7 @@ def _le_rotacao(video: Path, ffmpeg: str) -> float:
             errors="replace",
             timeout=DETECCAO_TIMEOUT_S,
             check=False,
+            stdin=subprocess.DEVNULL,
         )  # fmt: skip
     if resultado.returncode != 0:
         raise SilenceError(f"ffprobe falhou ao ler a rotação: {resultado.stderr[-300:]}")
@@ -249,6 +251,7 @@ def _amostra_rostos(
             "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
         ],
         stdout=subprocess.PIPE,
+        stdin=subprocess.DEVNULL,
     )  # fmt: skip
     if processo.stdout is None:  # pragma: no cover - stdout=PIPE sempre cria o pipe
         raise SilenceError("ffmpeg sem saída de quadros")
@@ -307,9 +310,9 @@ def reenquadrar(video: Path, destino: Path, ffmpeg: str = "ffmpeg") -> Reenquadr
     cabecalho = le_cabecalho(video, ffmpeg)
     intervalo = max(1 / FPS_DETECCAO, cabecalho.duracao / MAX_AMOSTRAS)
     amostras = _amostra_rostos(video, ffmpeg, intervalo, cabecalho)
-    if not amostras:
-        raise SilenceError("nenhum quadro amostrado")
-    centros = preenche_e_suaviza([centro for _, centro in amostras])
+    # Vídeo curto demais para render um quadro: recorte central, como quando não há rosto.
+    quadros = amostras or [(0.0, None)]
+    centros = preenche_e_suaviza([centro for _, centro in quadros])
     largura, altura = cabecalho.largura, cabecalho.altura
     cw = largura_do_recorte(largura, altura)
     ch = altura_do_recorte(largura, altura)
@@ -318,7 +321,7 @@ def reenquadrar(video: Path, destino: Path, ffmpeg: str = "ffmpeg") -> Reenquadr
     limite = float(largura - cw)
     chaves = [
         (tempo, min(max(centro * largura - cw / 2, 0.0), limite))
-        for (tempo, _), centro in zip(amostras, centros, strict=True)
+        for (tempo, _), centro in zip(quadros, centros, strict=True)
     ]
     filtro = (
         f"crop=w={cw}:h={ch}:x='{expressao_de_x(chaves)}':y={y},"
@@ -342,6 +345,7 @@ def reenquadrar(video: Path, destino: Path, ffmpeg: str = "ffmpeg") -> Reenquadr
                 text=True,
                 encoding="utf-8",
                 errors="replace",
+                stdin=subprocess.DEVNULL,
             )
     except subprocess.CalledProcessError as erro:
         raise SilenceError(f"ffmpeg falhou ao reenquadrar: {erro.stderr[-300:]}") from erro
