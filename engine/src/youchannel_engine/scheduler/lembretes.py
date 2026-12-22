@@ -28,13 +28,17 @@ class LembreteVencido:
 
 
 def lembretes_vencidos(engine: Engine, agora: datetime) -> list[LembreteVencido]:
-    """Devolve os compromissos cujo lembrete venceu agora e marca o disparo. Não repete."""
+    """Devolve os compromissos cujo lembrete venceu agora e marca o disparo. Não repete.
+
+    Compromisso já encerrado não dispara, nem com o lembrete re-armado (R13-04).
+    """
     with Session(engine) as session:
         candidatos = session.scalars(
             select(Appointment).where(
                 Appointment.state == ESTADO_ATIVO,
                 Appointment.reminder_minutes.is_not(None),
                 Appointment.reminder_fired_at.is_(None),
+                Appointment.ends_at > agora,
             )
         ).all()
         vencidos: list[LembreteVencido] = []
