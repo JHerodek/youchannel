@@ -9,6 +9,7 @@ de comandos. Nada sai da máquina: o modelo é local e não há chamada de rede.
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 from collections.abc import Sequence
@@ -72,12 +73,51 @@ def _saida_de_informacao(video: Path, ffmpeg: str) -> str:
     return info.stderr
 
 
+def _ffprobe_ao_lado(ffmpeg: str) -> str:
+    """O ffprobe acompanha o ffmpeg: no PATH ou na mesma pasta do instalador."""
+    caminho = Path(ffmpeg)
+    nome = caminho.name.replace("ffmpeg", "ffprobe")
+    return nome if str(caminho) == caminho.name else str(caminho.with_name(nome))
+
+
+def _le_rotacao(video: Path, ffmpeg: str) -> float:
+    """Rotação da faixa de vídeo em graus: display matrix ou, na falta dela, a tag `rotate`."""
+    resultado = subprocess.run(
+        [
+            _ffprobe_ao_lado(ffmpeg), "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream_tags=rotate:stream_side_data=rotation",
+            "-print_format", "json", str(video),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=DETECCAO_TIMEOUT_S,
+        check=False,
+    )  # fmt: skip
+    if resultado.returncode != 0:
+        raise SilenceError(f"ffprobe falhou ao ler a rotação: {resultado.stderr[-300:]}")
+    for faixa in json.loads(resultado.stdout).get("streams", []):
+        for dado in faixa.get("side_data_list", []):
+            if "rotation" in dado:
+                return float(dado["rotation"])
+        return float(faixa.get("tags", {}).get("rotate", 0))
+    return 0.0
+
+
 def le_dimensoes(imagem_ou_video: Path, ffmpeg: str = "ffmpeg") -> tuple[int, int]:
-    """Largura e altura da faixa de vídeo (também serve a um quadro em JPEG, sem duração)."""
+    """Largura e altura da faixa de vídeo (também serve a um quadro em JPEG, sem duração).
+
+    São as dimensões que os filtros recebem: o FFmpeg gira o quadro antes deles, então em
+    rotação de ±90° largura e altura vêm trocadas em relação ao cabeçalho.
+    """
     achou = _VIDEO_SIZE.search(_saida_de_informacao(imagem_ou_video, ffmpeg))
     if achou is None:
         raise SilenceError("ffmpeg não encontrou faixa de vídeo")
-    return int(achou.group(1)), int(achou.group(2))
+    largura, altura = int(achou.group(1)), int(achou.group(2))
+    if round(_le_rotacao(imagem_ou_video, ffmpeg)) % 180 == 90:
+        return altura, largura
+    return largura, altura
 
 
 def le_cabecalho(video: Path, ffmpeg: str = "ffmpeg") -> Cabecalho:
