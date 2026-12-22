@@ -16,6 +16,8 @@ export const YOUTUBE_UPLOAD_SCOPE = 'https://www.googleapis.com/auth/youtube.upl
 /** Agenda própria do app no Google Agenda (RF-31): só eventos criados pelo YouChannel. */
 export const CALENDAR_APP_CREATED_SCOPE = 'https://www.googleapis.com/auth/calendar.app.created'
 export const VAULT_KEY_GOOGLE = 'oauth.google'
+/** Chave só da Agenda (R10-5): conectar um canal de outra conta Google não troca o token dela. */
+export const VAULT_KEY_AGENDA = 'oauth.google.agenda'
 const MARGEM_RENOVACAO_MS = 60_000
 const TEMPO_MAXIMO_CONSENTIMENTO_MS = 5 * 60_000
 
@@ -31,6 +33,8 @@ export interface GoogleOAuthDeps {
   fetch: FetchLike
   endpoints?: typeof GOOGLE_ENDPOINTS
   scopes?: string[]
+  /** Chave dos tokens no cofre; o padrão é a do YouTube. */
+  chaveDoCofre?: string
   now?: () => number
   timeoutMs?: number
   /** Verdadeiro quando a concessão é usada por outro recurso (Agenda): então não se revoga no Google. */
@@ -44,9 +48,7 @@ interface TokensGuardados {
   scope: string
 }
 
-/** A Agenda está conectada na chave global do cofre (escopo do calendário concedido)? */
-export function agendaConectadaNoCofre(vault: VaultLike): boolean {
-  const bruto = vault.get(VAULT_KEY_GOOGLE)
+function temEscopoDaAgenda(bruto: string | undefined): boolean {
   if (!bruto) return false
   try {
     const { scope } = JSON.parse(bruto) as { scope?: string }
@@ -54,6 +56,26 @@ export function agendaConectadaNoCofre(vault: VaultLike): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * Versões anteriores guardavam a Agenda na chave do YouTube: copia o token para a chave própria.
+ * Precisa rodar antes de qualquer conexão nova sobrescrever a chave antiga (R10-5).
+ */
+export function migrarChaveDaAgenda(vault: VaultLike): void {
+  try {
+    if (vault.get(VAULT_KEY_AGENDA) !== undefined) return
+    const antigo = vault.get(VAULT_KEY_GOOGLE)
+    if (antigo !== undefined && temEscopoDaAgenda(antigo)) vault.set(VAULT_KEY_AGENDA, antigo)
+  } catch {
+    // Sem cofre do sistema o app segue abrindo; o erro aparece na operação que usar o token.
+  }
+}
+
+/** A Agenda está conectada (chave própria no cofre, com o escopo do calendário)? */
+export function agendaConectadaNoCofre(vault: VaultLike): boolean {
+  migrarChaveDaAgenda(vault)
+  return temEscopoDaAgenda(vault.get(VAULT_KEY_AGENDA))
 }
 
 export class OAuthError extends Error {
@@ -75,10 +97,12 @@ export interface ContaGoogle {
 export class GoogleOAuth {
   private readonly endpoints: typeof GOOGLE_ENDPOINTS
   private readonly now: () => number
+  private readonly chave: string
 
   constructor(private readonly deps: GoogleOAuthDeps) {
     this.endpoints = deps.endpoints ?? GOOGLE_ENDPOINTS
     this.now = deps.now ?? Date.now
+    this.chave = deps.chaveDoCofre ?? VAULT_KEY_GOOGLE
   }
 
   status(): ContaGoogle {
@@ -162,7 +186,7 @@ export class GoogleOAuth {
     if (!tokens) return
     // A revogação vale para a concessão inteira: com a Agenda usando o mesmo token, só apaga o local.
     if (this.deps.concessaoEmUso?.()) {
-      this.deps.vault.delete(VAULT_KEY_GOOGLE)
+      this.deps.vault.delete(this.chave)
       return
     }
     try {
@@ -174,16 +198,16 @@ export class GoogleOAuth {
     } catch {
       // Sem rede: o token local sai do mesmo jeito; a revogação fica a cargo do usuário no Google.
     }
-    this.deps.vault.delete(VAULT_KEY_GOOGLE)
+    this.deps.vault.delete(this.chave)
   }
 
   private ler(): TokensGuardados | undefined {
-    const bruto = this.deps.vault.get(VAULT_KEY_GOOGLE)
+    const bruto = this.deps.vault.get(this.chave)
     return bruto ? (JSON.parse(bruto) as TokensGuardados) : undefined
   }
 
   private gravar(tokens: TokensGuardados): void {
-    this.deps.vault.set(VAULT_KEY_GOOGLE, JSON.stringify(tokens))
+    this.deps.vault.set(this.chave, JSON.stringify(tokens))
   }
 
   private async pedirToken(corpo: Record<string, string>): Promise<RespostaToken> {

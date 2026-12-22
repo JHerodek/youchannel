@@ -62,7 +62,7 @@ export class SincronizadorDaAgenda {
     } catch (erro) {
       this.opcoes.registrar(`falha ao sincronizar a agenda: ${String(erro)}`)
       if (renovacaoPerdida(erro) && !this.tokenPerdidoAvisado) {
-        // Só avisa: nada é revogado nem desconectado, o refresh token é o mesmo do YouTube (R5-B5).
+        // Só avisa: nada é revogado nem desconectado, a concessão pode ser a mesma do YouTube (R5-B5).
         this.tokenPerdidoAvisado = true
         const t = TEXTOS_MAIN.agendaGoogle
         this.opcoes.notificar?.({ titulo: t.tituloTokenPerdido, mensagem: t.mensagemTokenPerdido })
