@@ -34,6 +34,10 @@ def _data_url(caminho: Path) -> str:
     return f"data:image/jpeg;base64,{dados}"
 
 
+def _tem_arquivo(caminho: Path) -> bool:
+    return caminho.is_file() and caminho.stat().st_size > 0
+
+
 def _derivados_de_imagem(session: Session, item_id: int) -> list[Derivative]:
     return list(
         session.scalars(
@@ -52,6 +56,8 @@ def lista_miniaturas(session: Session, item_id: int) -> list[Miniatura]:
         raise LookupError(f"item {item_id} não existe")
     miniaturas: list[Miniatura] = []
     for derivado in _derivados_de_imagem(session, item_id):
+        if not _tem_arquivo(Path(derivado.path)):
+            continue  # arquivo perdido ou nunca gravado (R13-07)
         params = derivado.params or {}
         tempo = params.get("tempo_s")
         miniaturas.append(
@@ -69,7 +75,12 @@ def lista_miniaturas(session: Session, item_id: int) -> list[Miniatura]:
 def escolhe_miniatura(session: Session, item_id: int, derivado_id: int) -> None:
     """Marca `derivado_id` como escolhido e desmarca os outros do item."""
     alvo = session.get(Derivative, derivado_id)
-    if alvo is None or alvo.item_id != item_id or alvo.kind not in ROTULOS:
+    if (
+        alvo is None
+        or alvo.item_id != item_id
+        or alvo.kind not in ROTULOS
+        or not _tem_arquivo(Path(alvo.path))
+    ):
         raise LookupError(f"miniatura {derivado_id} não existe neste item")
     for derivado in _derivados_de_imagem(session, item_id):
         params = dict(derivado.params or {})

@@ -21,6 +21,7 @@ from youchannel_engine.pipeline.thumbnails.capa import (
     extrai_quadro,
     gera_capa,
     instantes_dos_quadros,
+    le_duracao_do_video,
 )
 
 DERIVADO_QUADRO = "thumbnail"
@@ -57,14 +58,17 @@ def criar_handler_thumbnails(engine: Engine, pasta: Path, ffmpeg: str = "ffmpeg"
         ctx.report_progress(10)
         try:
             cabecalho = le_cabecalho(origem, ffmpeg)
-            instantes = instantes_dos_quadros(cabecalho.duracao)
-            quadros: list[Path] = []
-            for indice, instante in enumerate(instantes):
-                destino = pasta_item / f"quadro-{indice + 1}.jpg"
-                extrai_quadro(origem, instante, destino, ffmpeg)
-                quadros.append(destino)
+            duracao = le_duracao_do_video(origem, cabecalho.duracao, ffmpeg)
+            quadros: list[tuple[int, float, Path]] = []  # (posição, instante, arquivo)
+            for posicao, instante in enumerate(instantes_dos_quadros(duracao), start=1):
+                destino = pasta_item / f"quadro-{posicao}.jpg"
+                if extrai_quadro(origem, instante, destino, ffmpeg):
+                    quadros.append((posicao, instante, destino))
+            if not quadros:
+                raise SilenceError("nenhum quadro pôde ser extraído da faixa de vídeo")
+            _, instante_da_capa, quadro_da_capa = quadros[len(quadros) // 2]
             capa = pasta_item / "capa.jpg"
-            gera_capa(quadros[len(quadros) // 2], titulo, capa, ffmpeg)
+            gera_capa(quadro_da_capa, titulo, capa, ffmpeg)
         except SilenceError as erro:
             raise TemporaryJobError(str(erro)) from erro
 
@@ -77,13 +81,13 @@ def criar_handler_thumbnails(engine: Engine, pasta: Path, ffmpeg: str = "ffmpeg"
             ).all()
             for antigo in antigos:
                 session.delete(antigo)
-            for indice, (instante, quadro) in enumerate(zip(instantes, quadros, strict=True)):
+            for posicao, instante, quadro in quadros:
                 session.add(
                     Derivative(
                         item_id=ctx.item_id,
                         kind=DERIVADO_QUADRO,
                         path=str(quadro),
-                        params={"tempo_s": instante, "posicao": indice + 1},
+                        params={"tempo_s": instante, "posicao": posicao},
                     )
                 )
             session.add(
@@ -91,7 +95,7 @@ def criar_handler_thumbnails(engine: Engine, pasta: Path, ffmpeg: str = "ffmpeg"
                     item_id=ctx.item_id,
                     kind=DERIVADO_CAPA,
                     path=str(capa),
-                    params={"titulo": titulo, "tempo_s": instantes[len(instantes) // 2]},
+                    params={"titulo": titulo, "tempo_s": instante_da_capa},
                 )
             )
             session.commit()
