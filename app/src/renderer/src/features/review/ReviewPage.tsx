@@ -3,6 +3,7 @@ import type {
   EdicaoDeMetadados,
   EstadoDaEtapa,
   EtapasDoVideo,
+  ImpressoesDoTexto,
   MetadadosDaRede,
   MiniaturaDaRevisao,
   RevisaoDoVideo,
@@ -15,7 +16,9 @@ import {
   motivoDoMotor,
   type Contador,
   edicaoDoFormulario,
+  foiRecusaPorConflito,
   horarioParaUtc,
+  impressoesDe,
   podeAprovar,
   rotuloDaRede,
   textoDaLista,
@@ -267,21 +270,49 @@ export function ReviewPage() {
       setErro(TEXTOS.revisao.edicaoNaoSalvavel(invalidas.map(([rede]) => rotuloDaRede(rede))))
       return
     }
+    // R12-48: o motor confere o texto exibido no clique. Do que for salvo agora, só a rede
+    // editada muda: o resto da resposta ainda não foi visto.
+    const impressoes = impressoesDe(revisao.metadata)
     setDecidindo(true)
     try {
       for (const [rede, { edicao }] of pendentes) {
         const salva = await window.youchannel.editarMetadados(videoId, rede, edicao)
         if (abertura === aberturaRef.current) setRevisao(salva)
+        Object.assign(impressoes, impressoesDe(salva.metadata.filter((m) => m.network === rede)))
       }
-      const aprovada = await window.youchannel.aprovarRevisao(videoId, utc)
+      const aprovada =
+        Object.keys(impressoes).length > 0
+          ? await window.youchannel.aprovarRevisao(videoId, utc, impressoes)
+          : await window.youchannel.aprovarRevisao(videoId, utc)
       if (abertura !== aberturaRef.current) return
       setRevisao(aprovada)
       setSemConta(aprovada.redesSemConta ?? [])
       setErro(null)
     } catch (falha) {
-      if (abertura === aberturaRef.current) setErro(mensagemDaFalha(falha))
+      if (foiRecusaPorConflito(falha)) await relerAposConflito(videoId, impressoes, abertura)
+      else if (abertura === aberturaRef.current) setErro(mensagemDaFalha(falha))
     } finally {
       setDecidindo(false)
+    }
+  }
+
+  /** R12-48: relê a revisão e, se o texto mudou, mostra o novo e pede para revisar. */
+  async function relerAposConflito(
+    videoId: number,
+    enviadas: ImpressoesDoTexto,
+    abertura: number,
+  ): Promise<void> {
+    try {
+      const atual = await window.youchannel.lerRevisao(videoId)
+      if (abertura !== aberturaRef.current) return
+      setRevisao(atual)
+      const mudadas = atual.metadata
+        .filter((m) => atual.redesDaRegra.includes(m.network))
+        .filter((m) => m.fingerprint !== enviadas[m.network])
+        .map((m) => rotuloDaRede(m.network))
+      setErro(mudadas.length > 0 ? TEXTOS.revisao.textoMudou(mudadas) : TEXTOS.revisao.erroAcao)
+    } catch {
+      if (abertura === aberturaRef.current) setErro(TEXTOS.revisao.erroAcao)
     }
   }
 

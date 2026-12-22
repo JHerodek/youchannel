@@ -28,6 +28,8 @@ import {
   type RevisaoDoVideo,
   validaAcaoNaFila,
   validaAprovacao,
+  validaImpressoes,
+  type ImpressoesDoTexto,
   validaCaminhos,
   validaChaveLlm,
   validaDownloadDeModelo,
@@ -204,7 +206,11 @@ export interface ReviewHandlers {
     rede: string,
     edicao: ReturnType<typeof validaEdicaoDeMetadados>['edicao'],
   ) => Promise<RevisaoDoVideo>
-  aprovar: (videoId: number, agendadoPara: string) => Promise<RevisaoDoVideo>
+  aprovar: (
+    videoId: number,
+    agendadoPara: string,
+    impressoes?: ImpressoesDoTexto,
+  ) => Promise<RevisaoDoVideo>
   agendarRedesFaltantes: (videoId: number, agendadoPara: string) => Promise<RevisaoDoVideo>
   descartar: (videoId: number) => Promise<RevisaoDoVideo>
   listarMiniaturas: (videoId: number) => Promise<ListaDeMiniaturas>
@@ -225,8 +231,9 @@ export function registerReviewHandlers(ipc: IpcMainLike, handlers: ReviewHandler
     return handlers.editarMetadados(videoId, rede, edicao)
   })
   ipc.handle(IPC_CHANNELS.aprovarRevisao, (_event, ...args) => {
-    const { videoId, agendadoPara } = validaAprovacao(args)
-    return handlers.aprovar(videoId, agendadoPara)
+    const { videoId, agendadoPara } = validaAprovacao(args.slice(0, 2))
+    if (args.length <= 2) return handlers.aprovar(videoId, agendadoPara)
+    return handlers.aprovar(videoId, agendadoPara, validaImpressoes(args[2]))
   })
   ipc.handle(IPC_CHANNELS.agendarRedesFaltantes, (_event, ...args) => {
     const { videoId, agendadoPara } = validaAprovacao(args)

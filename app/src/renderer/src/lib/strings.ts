@@ -144,6 +144,8 @@ export const TEXTOS = {
     aguardandoFuso: 'Aguardando o motor informar o fuso horário para liberar o agendamento…',
     edicaoNaoSalvavel: (redes: string[]): string =>
       `Não foi aprovado: corrija o texto de ${redes.join(', ')} (título vazio ou acima do limite).`,
+    textoMudou: (redes: string[]): string =>
+      `O texto de ${redes.join(', ')} mudou. Revise antes de aprovar de novo: nada foi agendado.`,
     faltaTexto: (redes: string[]): string =>
       `Para aprovar, escreva e salve o texto de: ${redes.join(', ')}.`,
     semConta: (redes: string[]): string =>

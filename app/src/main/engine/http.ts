@@ -5,6 +5,7 @@ import type {
   ConfiguracoesDoUsuario,
   ContaDaRede,
   EdicaoDeMetadados,
+  ImpressoesDoTexto,
   MudancasDeConfiguracao,
   ImportacaoAceita,
   DetalheDaPublicacao,
@@ -518,9 +519,14 @@ export class EngineHttp {
     return paraRevisao(dados as RevisaoJson)
   }
 
-  async aprovarRevisao(videoId: number, agendadoPara: string): Promise<RevisaoDoVideo> {
+  async aprovarRevisao(
+    videoId: number,
+    agendadoPara: string,
+    impressoes?: ImpressoesDoTexto,
+  ): Promise<RevisaoDoVideo> {
     const dados = await this.pedir('POST', `/api/v1/videos/${videoId}/aprovar`, {
       scheduled_for: agendadoPara,
+      text_fingerprints: impressoes,
     })
     return paraRevisao(dados as RevisaoJson)
   }
@@ -801,6 +807,7 @@ interface RevisaoJson {
     tags: string[]
     adjusted: boolean
     limits: LimitesJson | null
+    fingerprint?: string
   }>
 }
 
@@ -840,6 +847,7 @@ function paraRevisao(dados: RevisaoJson): RevisaoDoVideo {
       tags: linha.tags,
       adjusted: linha.adjusted,
       limits: paraLimites(linha.limits),
+      fingerprint: linha.fingerprint,
     })),
   }
 }

@@ -1,6 +1,11 @@
 // Regras puras da tela Revisão (RF-05, RN-03, RN-04): contadores contra os limites da rede,
 // conversão de listas digitadas e de horário local para UTC.
-import type { EdicaoDeMetadados, LimitesDaRede, MetadadosDaRede } from '../../../../shared/ipc'
+import type {
+  EdicaoDeMetadados,
+  ImpressoesDoTexto,
+  LimitesDaRede,
+  MetadadosDaRede,
+} from '../../../../shared/ipc'
 import { TEXTOS } from '../../lib/strings'
 import { instanteNoFuso } from '../calendar/calendarioLogica'
 
@@ -80,6 +85,18 @@ export function motivoDoMotor(erro: unknown): string | null {
   if (!(erro instanceof Error)) return null
   const achado = /HTTP 422: (.+)$/s.exec(erro.message)
   return achado ? achado[1].trim() : null
+}
+
+/** O motor recusou pelo estado atual (HTTP 409), como o texto que mudou (R12-48). */
+export function foiRecusaPorConflito(erro: unknown): boolean {
+  return erro instanceof Error && /HTTP 409\b/.test(erro.message)
+}
+
+/** Impressões do texto exibido, por rede; vazio se o motor não as mandou. */
+export function impressoesDe(metadados: readonly MetadadosDaRede[]): ImpressoesDoTexto {
+  return Object.fromEntries(
+    metadados.flatMap((m) => (m.fingerprint ? [[m.network, m.fingerprint]] : [])),
+  )
 }
 
 /** Texto digitado com itens separados por vírgula; remove vazios e espaços das pontas. */

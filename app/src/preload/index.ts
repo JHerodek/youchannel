@@ -10,6 +10,7 @@ import {
   IPC_CHANNELS,
   type JobResumo,
   type EdicaoDeMetadados,
+  type ImpressoesDoTexto,
   type ListaDeJobs,
   type ListaDeMetricas,
   type ListaDeSugestoesPico,
@@ -88,8 +89,17 @@ const api: YouChannelApi = {
     edicao: EdicaoDeMetadados,
   ): Promise<RevisaoDoVideo> =>
     ipcRenderer.invoke(IPC_CHANNELS.editarMetadados, videoId, rede, edicao),
-  aprovarRevisao: (videoId: number, agendadoPara: string): Promise<RevisaoDoVideo> =>
-    ipcRenderer.invoke(IPC_CHANNELS.aprovarRevisao, videoId, agendadoPara),
+  aprovarRevisao: (
+    videoId: number,
+    agendadoPara: string,
+    impressoes?: ImpressoesDoTexto,
+  ): Promise<RevisaoDoVideo> =>
+    ipcRenderer.invoke(
+      IPC_CHANNELS.aprovarRevisao,
+      videoId,
+      agendadoPara,
+      ...(impressoes ? [impressoes] : []),
+    ),
   agendarRedesFaltantes: (videoId: number, agendadoPara: string): Promise<RevisaoDoVideo> =>
     ipcRenderer.invoke(IPC_CHANNELS.agendarRedesFaltantes, videoId, agendadoPara),
   descartarRevisao: (videoId: number): Promise<RevisaoDoVideo> =>

@@ -91,6 +91,8 @@ export interface MetadadosDaRede {
   tags: string[]
   adjusted: boolean
   limits: LimitesDaRede | null
+  /** Impressão do texto, calculada pelo motor (R12-48). */
+  fingerprint?: string
 }
 
 export interface TranscricaoDoItem {
@@ -141,6 +143,9 @@ export interface RevisaoDoVideo {
   /** Só em item aprovado: redes com metadados e conta conectada ainda sem publicação (D4-2). */
   redesAAgendar?: string[]
 }
+
+/** Rede -> impressão do texto exibido, que o motor confere ao aprovar (R12-48). */
+export type ImpressoesDoTexto = Record<string, string>
 
 /** Edição de metadados de uma rede. Os campos seguem o que o motor aceita (`MetadadosIn`). */
 export interface EdicaoDeMetadados {
@@ -420,7 +425,11 @@ export interface YouChannelApi {
     rede: string,
     edicao: EdicaoDeMetadados,
   ) => Promise<RevisaoDoVideo>
-  aprovarRevisao: (videoId: number, agendadoPara: string) => Promise<RevisaoDoVideo>
+  aprovarRevisao: (
+    videoId: number,
+    agendadoPara: string,
+    impressoes?: ImpressoesDoTexto,
+  ) => Promise<RevisaoDoVideo>
   agendarRedesFaltantes: (videoId: number, agendadoPara: string) => Promise<RevisaoDoVideo>
   descartarRevisao: (videoId: number) => Promise<RevisaoDoVideo>
   listarMiniaturas: (videoId: number) => Promise<ListaDeMiniaturas>
@@ -673,6 +682,19 @@ export function validaAprovacao(args: readonly unknown[]): {
     throw new Error('horário de agendamento inválido')
   }
   return { videoId, agendadoPara }
+}
+
+/** Valida o terceiro argumento de `review:approve`: rede -> impressão do texto (R12-48). */
+export function validaImpressoes(valor: unknown): ImpressoesDoTexto {
+  if (
+    typeof valor !== 'object' ||
+    valor === null ||
+    Array.isArray(valor) ||
+    !Object.values(valor).every((impressao) => typeof impressao === 'string')
+  ) {
+    throw new Error('impressões do texto inválidas')
+  }
+  return valor as ImpressoesDoTexto
 }
 
 /** Valida `review:save-stages`: ID do vídeo e a escolha de cada etapa (true, false ou null). */
