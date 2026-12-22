@@ -622,6 +622,10 @@ def criar_handler_publicacao(
             sessao_anterior = publicacao.previous_upload_url
             tamanho_sessao = publicacao.upload_size
             video = publicacao.external_id
+            # R11-1: a sessão leva a visibilidade (e o `publishAt`) de quando foi aberta. Se ela
+            # mudou (ou não se sabe qual era), não se retoma: só se confere se já virou vídeo.
+            if rede == "youtube" and publicacao.upload_visibility != pedido.privacidade:
+                sessao, sessao_anterior = None, sessao or sessao_anterior
 
         adaptador = publicadores.get(rede)
         if adaptador is None:
@@ -641,6 +645,7 @@ def criar_handler_publicacao(
                         previous_upload_url=None,
                         upload_size=tamanho,
                         upload_public_at=agendada if publico else None,
+                        upload_visibility=pedido.privacidade if rede == "youtube" else None,
                     )
                 )
                 session.commit()
