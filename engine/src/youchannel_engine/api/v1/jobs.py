@@ -12,8 +12,13 @@ from sqlalchemy import func, select, update
 
 from youchannel_engine.api.v1.deps import QueueDep, SessionDep
 from youchannel_engine.api.v1.schemas import JobOut, ListaJobs
-from youchannel_engine.db.models import Job, Publication
-from youchannel_engine.jobs.cleanup import limpar_se_concluido
+from youchannel_engine.db.models import Item, Job, Publication
+from youchannel_engine.jobs.cleanup import (
+    ITEM_ENCERRADOS,
+    KINDS_DE_EDICAO,
+    limpar_apos_edicao,
+    limpar_se_concluido,
+)
 from youchannel_engine.jobs.errors import TransicaoInvalidaError
 from youchannel_engine.scheduler.dispatch import KIND_PUBLICAR
 
@@ -84,6 +89,12 @@ def cancelar(job_id: int, session: SessionDep, fila: QueueDep, request: Request)
     saida = _acao(job_id, session, fila.cancel)
     if job is not None and job.kind == KIND_PUBLICAR:
         _cancela_publicacao_do_job(session, request, job)
+    elif job is not None and job.kind in KINDS_DE_EDICAO and job.item_id is not None:
+        # Era o que segurava a limpeza do item (R17-02).
+        try:
+            limpar_apos_edicao(request.app.state.engine, job.item_id)
+        except Exception:
+            _log.exception("limpeza do item %s falhou depois do cancelamento", job.item_id)
     return saida
 
 
@@ -107,4 +118,11 @@ def _cancela_publicacao_do_job(session: SessionDep, request: Request, job: Job) 
 
 @router.post("/{job_id}/repetir", response_model=JobOut)
 def repetir(job_id: int, session: SessionDep, fila: QueueDep) -> JobOut:
+    job = session.get(Job, job_id)
+    if job is not None and job.kind in KINDS_DE_EDICAO and job.item_id is not None:
+        estado = session.scalar(select(Item.state).where(Item.id == job.item_id))
+        if estado in ITEM_ENCERRADOS:
+            raise HTTPException(
+                status_code=409, detail=f"item está em '{estado}'; a edição não é refeita"
+            )
     return _acao(job_id, session, fila.retry)

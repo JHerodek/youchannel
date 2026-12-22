@@ -33,7 +33,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
+from youchannel_engine.jobs.errors import (
+    QuotaExceededError,
+    TemporaryJobError,
+    TokenRecusadoError,
+)
 from youchannel_engine.publishers.base import (
     EstadoPublicacao,
     PedidoPublicacao,
@@ -119,8 +123,8 @@ def _erro(status: int, dados: bytes) -> Exception:
             "a conta do TikTok não tem a permissão de publicação: conecte de novo"
         )
     if codigo == CODIGO_TOKEN_INVALIDO or status == 401:
-        return TemporaryJobError(
-            f"token do TikTok recusado (HTTP {status}): o main renova e tenta de novo"
+        return TokenRecusadoError(
+            f"token do TikTok recusado (HTTP {status}): o app precisa renovar o acesso"
         )
     if codigo == CODIGO_LIMITE_MINUTO or status == 429:
         return TemporaryJobError("limite por minuto do TikTok: nova tentativa")

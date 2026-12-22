@@ -639,10 +639,16 @@ export class EngineHttp {
   }
 
   /** Empurra o access token da conta para a memória do motor (RN-08). */
-  async definirTokenDaConta(id: number, token: string, expiraEm: string): Promise<void> {
+  async definirTokenDaConta(
+    id: number,
+    token: string,
+    expiraEm: string,
+    renovado?: boolean,
+  ): Promise<void> {
     await this.pedir('PUT', `/api/v1/accounts/${id}/token`, {
       access_token: token,
       expira_em: expiraEm,
+      ...(renovado ? { renovado: true } : {}),
     })
   }
 
@@ -868,6 +874,7 @@ interface ContaJson {
   display_name: string
   external_id: string
   state: string
+  renovar_acesso?: boolean
 }
 
 function paraConta(conta: ContaJson): ContaDaRede {
@@ -877,5 +884,6 @@ function paraConta(conta: ContaJson): ContaDaRede {
     displayName: conta.display_name,
     externalId: conta.external_id,
     state: conta.state,
+    ...(conta.renovar_acesso ? { tokenRecusado: true } : {}),
   }
 }

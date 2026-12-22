@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from youchannel_engine import settings_store
 from youchannel_engine.db.models import Derivative, Item, Transcript
+from youchannel_engine.jobs.cleanup import item_encerrado
 from youchannel_engine.jobs.errors import TemporaryJobError
 from youchannel_engine.jobs.worker import Handler, JobContext
 from youchannel_engine.pipeline.edit.etapas import ETAPA_CORTE, etapa_ativa
@@ -64,6 +65,9 @@ def criar_handler_cortar_silencios(
     def cortar(ctx: JobContext) -> None:
         if ctx.item_id is None:
             raise ValueError("job cortar_silencios sem item")
+        if item_encerrado(engine, ctx.item_id):
+            ctx.set_result({"cortado": False, "motivo": "item encerrado"})
+            return
         config = _configuracao(engine)
         with Session(engine) as session:
             item = session.get(Item, ctx.item_id)

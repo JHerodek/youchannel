@@ -14,7 +14,7 @@ from pathlib import Path
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from youchannel_engine.db.models import Item
+from youchannel_engine.db.models import Item, Job
 from youchannel_engine.pipeline.importer.discovery import Ignorado, descobrir
 from youchannel_engine.pipeline.importer.messages import (
     MOTIVO_ERRO_DE_LEITURA,
@@ -23,6 +23,8 @@ from youchannel_engine.pipeline.importer.messages import (
 from youchannel_engine.pipeline.importer.probe import MediaInfo, ProbeError
 
 ITEM_IMPORTADO = "importado"
+# Chave do resultado do job com os itens já criados por ele (caminho → id do item).
+ITENS_POR_CAMINHO = "items_by_path"
 LIMITE_DURACAO_MS = 15 * 60 * 1000
 LIMITE_TAMANHO_BYTES = 2 * 1024**3
 AVISO_DURACAO_ACIMA = "duracao_acima_de_15_min"
@@ -37,6 +39,7 @@ Progresso = Callable[[int, int], None]
 class ResultadoImportacao:
     item_ids: list[int]
     ignorados: list[Ignorado]
+    itens_por_caminho: dict[str, int]
 
 
 def importar_caminhos(
@@ -44,26 +47,50 @@ def importar_caminhos(
     caminhos: Sequence[str],
     sonda: Sonda,
     progresso: Progresso | None = None,
+    job_id: int | None = None,
 ) -> ResultadoImportacao:
+    """Com `job_id`, anota no job cada item criado e, na reexecução, não o cria de novo."""
     arquivos, ignorados = descobrir(caminhos)
-    item_ids: list[int] = []
     total = len(arquivos)
     with Session(engine) as session:
+        criados = _ja_criados(session, job_id)
+        session.commit()
         for feitos, arquivo in enumerate(arquivos):
             if progresso is not None:
                 progresso(feitos, total)
+            if str(arquivo) in criados:
+                continue
             resultado = _importa_um(arquivo, sonda)
             if isinstance(resultado, Ignorado):
                 ignorados.append(resultado)
                 continue
             session.add(resultado)
+            session.flush()
+            criados[str(arquivo)] = resultado.id
+            _anota(session, job_id, criados)
             # Commit por item: o lock de escrita do SQLite dura só o INSERT. Com a transação
             # aberta durante o lote, o progresso do próprio job (outra conexão) travaria.
             session.commit()
-            item_ids.append(resultado.id)
     if progresso is not None:
         progresso(total, total)
-    return ResultadoImportacao(item_ids=item_ids, ignorados=ignorados)
+    # Inclui o item cujo arquivo sumiu antes da reexecução: ele também precisa seguir a fila.
+    return ResultadoImportacao(
+        item_ids=list(criados.values()), ignorados=ignorados, itens_por_caminho=criados
+    )
+
+
+def _ja_criados(session: Session, job_id: int | None) -> dict[str, int]:
+    job = None if job_id is None else session.get(Job, job_id)
+    if job is None or job.result is None:
+        return {}
+    return dict(job.result.get(ITENS_POR_CAMINHO, {}))
+
+
+def _anota(session: Session, job_id: int | None, criados: dict[str, int]) -> None:
+    """Na mesma transação do item: ou os dois ficam gravados, ou nenhum."""
+    job = None if job_id is None else session.get(Job, job_id)
+    if job is not None:
+        job.result = {**(job.result or {}), ITENS_POR_CAMINHO: dict(criados)}
 
 
 def _importa_um(arquivo: Path, sonda: Sonda) -> Item | Ignorado:

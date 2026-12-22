@@ -44,7 +44,11 @@ from youchannel_engine.jobs.chain import (
     KIND_REENQUADRAR,
 )
 from youchannel_engine.jobs.cleanup import limpar_se_concluido
-from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
+from youchannel_engine.jobs.errors import (
+    QuotaExceededError,
+    TemporaryJobError,
+    TokenRecusadoError,
+)
 from youchannel_engine.jobs.queue import CANCELAVEIS, KIND_PRIORITARIO, JobQueue, JobState
 from youchannel_engine.jobs.retry import MAX_RETRIES
 from youchannel_engine.jobs.worker import Handler, JobContext
@@ -555,6 +559,7 @@ def criar_handler_publicacao(
     publicadores: Mapping[str, Publisher],
     token_de: Callable[[int], str],
     privacidade: Privacidade = "private",
+    recusa_token: Callable[[int, str], None] | None = None,
 ) -> Handler:
     """Job `publicar`: envia a publicação pelo adaptador da rede (RF-08, RN-11).
 
@@ -562,6 +567,7 @@ def criar_handler_publicacao(
     `privacidade` é `private` por padrão: a publicação real só vai ao público por escolha do
     usuário (EF, RN do checklist de aprovações). No YouTube vale a visibilidade configurada
     (`youtube_visibility`), lida a cada envio e a mesma no envio imediato e no agendado (R2-A8).
+    `recusa_token` avisa que a rede recusou o token, para o main renová-lo (R17-03).
     """
 
     def publicar(ctx: JobContext) -> None:
@@ -750,8 +756,13 @@ def criar_handler_publicacao(
             conta_requer_acao(engine, conta_id)
             raise PublisherRejectedError(str(erro)) from erro
         except TemporaryJobError as erro:
+            codigo = "temporario"
+            if isinstance(erro, TokenRecusadoError):
+                codigo = "token_recusado"
+                if recusa_token is not None:
+                    recusa_token(conta_id, token)
             _registra_tentativa(
-                engine, publicacao_id, agora, TENTATIVA_TEMPORARIA, "temporario", str(erro)
+                engine, publicacao_id, agora, TENTATIVA_TEMPORARIA, codigo, str(erro)
             )
             # Última tentativa (o worker conta esta e falha o job): falha definitiva (RN-06, RF-16).
             esgotada = ctx.attempts + 1 > MAX_RETRIES

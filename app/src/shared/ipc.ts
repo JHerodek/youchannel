@@ -784,6 +784,8 @@ export const PROVEDORES_DE_LLM = ['anthropic', 'openai', 'gemini'] as const
 export const MODELOS_DE_TRANSCRICAO = ['tiny', 'base', 'small', 'medium', 'large-v3'] as const
 
 export interface ContaDaRede {
+  /** A rede recusou o token (401): o main força a renovação (R17-03). */
+  tokenRecusado?: boolean
   id: number
   network: string
   displayName: string
