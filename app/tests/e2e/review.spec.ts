@@ -67,6 +67,12 @@ test('rn03_sem_aprovacao_nao_agenda: sem horário e sem clique, o item continua 
   try {
     const revisao = await importarEEsperarRevisao(window, `aula-${nome}.mp4`)
     const aprovar = revisao.getByRole('button', { name: 'Aprovar e agendar' })
+    const horario = revisao.getByLabel('Agendar para')
+    // O horário sugerido (RF-11) chega depois da revisão e habilita o botão: espere-o assentar.
+    await expect(revisao.getByText(/^Próximo horário sugerido: /)).toBeVisible()
+    await expect(horario).not.toHaveValue('')
+    await expect(aprovar).toBeEnabled()
+    await horario.fill('')
     await expect(aprovar).toBeDisabled()
     await expect(revisao.getByText(/Agendado para/)).toHaveCount(0)
     await expect(revisao.getByText('Pronto para revisão')).toBeVisible()
