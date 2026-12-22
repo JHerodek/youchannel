@@ -165,6 +165,8 @@ class Publication(Base):
     previous_upload_url: Mapped[str | None] = mapped_column(Text)
     # Tamanho do arquivo com que a sessão guardada (uma das duas acima) foi aberta.
     upload_size: Mapped[int | None]
+    # Horário em que o vídeo dessa sessão fica público (R10-16); nulo se a sessão não é pública.
+    upload_public_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
 

@@ -39,6 +39,7 @@ AGUARDANDO_QUOTA = "aguardando_quota"
 FALHOU = "falhou"
 REQUER_ACAO = "requer_acao"
 CANCELADO = "cancelado"
+PUBLICADO = "publicado"
 ESTADOS_REAGENDAVEIS = frozenset({AGENDADO, ATRASADO, AGUARDANDO_QUOTA, FALHOU, REQUER_ACAO})
 ESTADOS_CANCELAVEIS = frozenset({AGENDADO, ATRASADO, AGUARDANDO_QUOTA, FALHOU, REQUER_ACAO})
 
@@ -56,6 +57,8 @@ class PublicacaoOut(BaseModel):
     scheduled_for: datetime | None
     external_id: str | None
     url: str | None
+    # R10-16: horário antigo com que o YouTube ficou; o usuário ajusta no Studio.
+    stale_publish_at: datetime | None
 
 
 class TentativaOut(BaseModel):
@@ -87,6 +90,17 @@ class ReagendarIn(BaseModel):
     scheduled_for: AwareDatetime
 
 
+def _horario_antigo(publicacao: Publication) -> datetime | None:
+    """R10-16: o vídeo enviado veio de uma sessão aberta para outro horário.
+
+    Uma sessão nova sempre grava o horário atual, e publicação enviada não se reagenda.
+    """
+    antigo = publicacao.upload_public_at
+    if publicacao.state != PUBLICADO or antigo == publicacao.scheduled_for:
+        return None
+    return antigo
+
+
 def _saida(session: Session, publicacao: Publication) -> PublicacaoOut:
     conta = session.get(Account, publicacao.account_id)
     item = session.get(Item, publicacao.item_id)
@@ -102,6 +116,7 @@ def _saida(session: Session, publicacao: Publication) -> PublicacaoOut:
         scheduled_for=publicacao.scheduled_for,
         external_id=publicacao.external_id,
         url=publicacao.url,
+        stale_publish_at=_horario_antigo(publicacao),
     )
 
 

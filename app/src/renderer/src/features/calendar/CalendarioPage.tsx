@@ -30,6 +30,25 @@ const FUSO_PADRAO = 'America/Sao_Paulo'
 const INTERVALO_DE_NOVA_TENTATIVA_MS = 1000
 const MODOS: ModoDoCalendario[] = ['semana', 'mes', 'lista']
 
+/** R10-16: o vídeo está no YouTube com o horário antigo; só o usuário pode ajustar. */
+function AvisoDeHorarioAntigo({
+  publicacao,
+  fuso,
+}: {
+  publicacao: PublicacaoResumo
+  fuso: string
+}) {
+  const antigo = publicacao.stalePublishAt
+  if (!antigo) return null
+  return (
+    <p className="w-full text-amber-700">
+      {TEXTOS.calendario.avisoHorarioAntigo(
+        `${chaveDoDia(new Date(antigo), fuso)} ${horarioLocal(antigo, fuso)}`,
+      )}
+    </p>
+  )
+}
+
 /** Calendário (semana e mês) e Lista de publicações, com reagendar e cancelar (RF-13). */
 export function CalendarioPage() {
   const [publicacoes, setPublicacoes] = useState<PublicacaoResumo[] | null>(null)
@@ -217,6 +236,7 @@ export function CalendarioPage() {
                     : `${chaveDoDia(new Date(p.scheduledFor), fuso)} ${horarioLocal(p.scheduledFor, fuso)}`}
                 </span>
                 <span>{rotuloDoEstadoDaPublicacao(p.state)}</span>
+                <AvisoDeHorarioAntigo publicacao={p} fuso={fuso} />
                 <div className="ml-auto flex gap-2">
                   <button
                     type="button"
@@ -360,6 +380,7 @@ export function CalendarioPage() {
                         {horarioLocal(p.scheduledFor ?? '', fuso)} · {rotuloDaRede(p.network)} ·{' '}
                         {rotuloDoEstadoDaPublicacao(p.state)}
                       </p>
+                      <AvisoDeHorarioAntigo publicacao={p} fuso={fuso} />
                       <label className="block">
                         <span className="sr-only">{TEXTOS.calendario.novaData}</span>
                         <input
