@@ -26,7 +26,8 @@ REGRA_PADRAO = Regra(nome="padrao", redes=("youtube",), intervalo_minutos=0)
 ESTADO_AGENDADO = "agendado"
 ESTADO_CONTA_CONECTADA = "conectada"
 # Publicação nestes estados ocupa o horário na conta (R11-8). `publicado` entra pelo envio
-# antecipado do YouTube, que já vale como publicado antes do horário (`publishAt`).
+# antecipado do YouTube, que já vale como publicado antes do horário (`publishAt`). `falhou`
+# mantém o horário reservado: "Repetir" a recoloca nele (R12-2).
 ESTADOS_QUE_OCUPAM_HORARIO = (
     ESTADO_AGENDADO,
     "enfileirada",
@@ -34,6 +35,7 @@ ESTADOS_QUE_OCUPAM_HORARIO = (
     "aguardando_quota",
     "atrasado",
     "publicado",
+    "falhou",
 )
 # Um lote roda em mais de um worker: escolher o horário e gravar é um passo só (R11-8).
 _trava_de_agendamento = Lock()
@@ -138,7 +140,10 @@ def alvos_de_publicacao(
 def _sessao_da_cancelada(
     session: Session, item_id: int, conta: Account
 ) -> tuple[str | None, int | None, datetime | None]:
-    """Sessão, contêiner ou publish_id da publicação cancelada do mesmo item e conta (R8-2).
+    """Sessão, contêiner ou publish_id da última cancelada do mesmo item e conta (R8-2).
+
+    Só a mais recente vale: sem marca (nunca enviada, ou marca recusada pela rede), não se
+    volta a uma anterior, que traria de novo o ID já recusado (R12-2).
 
     A rede pode ter aceitado aquele envio: o novo confere antes de enviar de novo. Vem com o
     tamanho com que a sessão foi aberta, o único total que ela aceita numa consulta (R9-1),
@@ -153,12 +158,13 @@ def _sessao_da_cancelada(
             Publication.item_id == item_id,
             Publication.account_id == conta.id,
             Publication.state == "cancelado",
-            sessao.is_not(None),
         )
         .order_by(Publication.id.desc())
         .limit(1)
     ).first()
-    return (None, None, None) if linha is None else (linha[0], linha[1], linha[2])
+    if linha is None or linha[0] is None:
+        return None, None, None
+    return linha[0], linha[1], linha[2]
 
 
 def cria_publicacoes(
