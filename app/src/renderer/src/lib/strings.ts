@@ -122,6 +122,9 @@ export const TEXTOS = {
     etapasSalvas: 'Etapas salvas. A edição deste vídeo roda de novo.',
     etapasNadaMudou: 'Nenhuma etapa mudou.',
     erroEtapas: 'Não foi possível salvar as etapas. Confira se o vídeo já foi transcrito.',
+    videoTitulo: 'Vídeo',
+    videoRotulo: 'Vídeo que será publicado',
+    erroVideo: 'Não foi possível reproduzir o vídeo aqui.',
     miniaturasTitulo: 'Quadro e capa',
     miniaturasVazias:
       'Os quadros e a capa aparecem aqui quando a etapa estiver ligada nas configurações.',

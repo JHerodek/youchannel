@@ -573,6 +573,17 @@ export class EngineHttp {
     return (dados as { etapas: EtapasDoVideo }).etapas
   }
 
+  /** Resposta crua do motor, com o corpo em fluxo, para o protocolo do player repassar. */
+  video(videoId: number, range: string | null, sinal?: AbortSignal): Promise<Response> {
+    return this.fetchImpl(`${this.opcoes.baseUrl}/api/v1/videos/${videoId}/video`, {
+      headers: {
+        Authorization: `Bearer ${this.opcoes.token}`,
+        ...(range ? { Range: range } : {}),
+      },
+      signal: sinal,
+    })
+  }
+
   async listarMiniaturas(videoId: number): Promise<ListaDeMiniaturas> {
     const dados = await this.pedir('GET', `/api/v1/videos/${videoId}/miniaturas`)
     return paraMiniaturas(dados as MiniaturasJson)

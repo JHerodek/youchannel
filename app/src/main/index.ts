@@ -7,13 +7,15 @@ import {
   Menu,
   Notification,
   type OpenDialogOptions,
+  protocol,
   safeStorage,
   shell,
   Tray,
 } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { join } from 'node:path'
-import { IPC_CHANNELS } from '../shared/ipc'
+import { IPC_CHANNELS, PROTOCOLO_DO_VIDEO } from '../shared/ipc'
+import { repassarVideo } from './video/protocolo'
 import { type EngineSupervisor, superviseEngine } from './engine/lifecycle'
 import { EngineStatusStore } from './engine/status'
 import { createSystemEngineDeps } from './engine/system'
@@ -23,6 +25,7 @@ import {
   registerImportHandlers,
   registerQueueHandlers,
   registerReviewHandlers,
+  registerVideoHandlers,
   registerSettingsHandlers,
   registerAccountHandlers,
   registerIpcHandlers,
@@ -83,6 +86,11 @@ import {
 
 // Uma instância só: a segunda abre a janela da primeira (o motor não pode rodar duas vezes).
 if (!app.requestSingleInstanceLock()) app.exit(0)
+
+// Precisa vir antes do `ready`. `stream` deixa o <video> pedir trechos (Range) e avançar.
+protocol.registerSchemesAsPrivileged([
+  { scheme: PROTOCOLO_DO_VIDEO, privileges: { standard: true, secure: true, stream: true } },
+])
 
 const ids = idsOAuth()
 const engineStatus = new EngineStatusStore()
@@ -423,6 +431,8 @@ void app.whenReady().then(() => {
   }
   registerIpcHandlers(ipcMain, () => app.getVersion())
   registerEngineHandlers(ipcMain, () => engineStatus.get())
+  protocol.handle(PROTOCOLO_DO_VIDEO, (pedido) => repassarVideo(pedido, motorPronto))
+  registerVideoHandlers(ipcMain)
   registerLogsHandlers(ipcMain, async () => {
     const erro = await shell.openPath(pastaDeLogs(app.getPath('appData')))
     if (erro) throw new Error(erro)

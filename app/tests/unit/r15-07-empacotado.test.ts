@@ -37,6 +37,7 @@ vi.mock('electron', () => {
     }
   }
   return {
+    protocol: { registerSchemesAsPrivileged: vi.fn(), handle: vi.fn() },
     app: {
       requestSingleInstanceLock: () => true,
       whenReady: () => Promise.resolve(),

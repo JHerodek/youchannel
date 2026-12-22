@@ -110,6 +110,8 @@ const api: YouChannelApi = {
     ipcRenderer.invoke(IPC_CHANNELS.listarMiniaturas, videoId),
   escolherMiniatura: (videoId: number, derivadoId: number): Promise<ListaDeMiniaturas> =>
     ipcRenderer.invoke(IPC_CHANNELS.escolherMiniatura, videoId, derivadoId),
+  urlDoVideo: (videoId: number): Promise<string> =>
+    ipcRenderer.invoke(IPC_CHANNELS.urlDoVideo, videoId),
   listarEtapas: (videoId: number): Promise<EtapasDoVideo> =>
     ipcRenderer.invoke(IPC_CHANNELS.listarEtapas, videoId),
   salvarEtapas: (videoId: number, mudancas: MudancasDeEtapas): Promise<EtapasDoVideo> =>
