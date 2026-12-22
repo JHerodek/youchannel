@@ -383,8 +383,33 @@ export class EngineHttp {
     return { jobId: dados.job_id }
   }
 
-  async listarJobs(limite = 200): Promise<ListaDeJobs> {
-    const dados = (await this.pedir('GET', `/api/v1/jobs?limit=${limite}`)) as ListaJobsJson
+  /**
+   * R12-38: as rotas do motor entregam em páginas, do mais antigo para o mais novo; parar na
+   * primeira esconderia os registros novos. Pede as páginas seguintes até alcançar `total`.
+   */
+  private async listarTodasAsPaginas<T>(
+    caminho: string,
+    porPagina: number,
+  ): Promise<{ items: T[]; total: number }> {
+    const items: T[] = []
+    for (;;) {
+      const deslocamento = items.length === 0 ? '' : `&offset=${items.length}`
+      const pagina = (await this.pedir('GET', `${caminho}?limit=${porPagina}${deslocamento}`)) as {
+        items: T[]
+        total: number
+      }
+      items.push(...pagina.items)
+      if (pagina.items.length === 0 || items.length >= pagina.total) {
+        return { items, total: pagina.total }
+      }
+    }
+  }
+
+  async listarJobs(porPagina = 200): Promise<ListaDeJobs> {
+    const dados = await this.listarTodasAsPaginas<ListaJobsJson['items'][number]>(
+      '/api/v1/jobs',
+      porPagina,
+    )
     return { items: dados.items.map(paraJob), total: dados.total }
   }
 
@@ -449,11 +474,8 @@ export class EngineHttp {
     return paraJob(job)
   }
 
-  async listarVideos(limite = 200): Promise<ListaDeVideos> {
-    const dados = (await this.pedir('GET', `/api/v1/videos?limit=${limite}`)) as {
-      items: ItemJson[]
-      total: number
-    }
+  async listarVideos(porPagina = 200): Promise<ListaDeVideos> {
+    const dados = await this.listarTodasAsPaginas<ItemJson>('/api/v1/videos', porPagina)
     return { items: dados.items.map(paraVideo), total: dados.total }
   }
 
