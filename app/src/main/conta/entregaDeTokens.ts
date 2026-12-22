@@ -7,6 +7,8 @@ import { renovacaoPerdida } from './renovacaoPerdida'
 /** Validade informada ao motor: curta, para ele esperar o próximo envio em vez de usar token velho. */
 export const VALIDADE_DO_TOKEN_MS = 50_000
 export const INTERVALO_DA_ENTREGA_MS = 20_000
+/** Teto por etapa de cada conta (renovar e entregar): uma travada não segura as outras. */
+export const LIMITE_POR_CONTA_MS = 10_000
 
 export interface FonteDeToken {
   /** Token da conta indicada (não o da rede): cada conta tem o seu (FC2-T10). */
@@ -34,9 +36,21 @@ export interface OpcoesDaEntrega {
   intervaloMs?: number
 }
 
+function comLimite<T>(promessa: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const limite = setTimeout(
+      () => reject(new Error(`sem resposta em ${LIMITE_POR_CONTA_MS} ms`)),
+      LIMITE_POR_CONTA_MS,
+    )
+    promessa.then(resolve, reject).finally(() => clearTimeout(limite))
+  })
+}
+
 export class EntregadorDeTokens {
   private timer: ReturnType<typeof setInterval> | null = null
   private emCurso = false
+  /** Renovações que ainda não terminaram, por conta. */
+  private readonly renovacoes = new Map<number, Promise<string>>()
 
   constructor(private readonly opcoes: OpcoesDaEntrega) {}
 
@@ -47,20 +61,18 @@ export class EntregadorDeTokens {
     let entregues = 0
     try {
       const motor = this.opcoes.motor()
-      const agora = (this.opcoes.agora ?? Date.now)()
+      const agora = this.opcoes.agora ?? Date.now
       const contas = await motor.listarContas()
       for (const conta of contas) {
         const fonte = this.opcoes.fontes[conta.network]
         if (!fonte || conta.state !== 'conectada') continue
         try {
-          const token = conta.tokenRecusado
-            ? await fonte.getAccessToken(conta, true)
-            : await fonte.getAccessToken(conta)
-          const expiraEm = new Date(agora + VALIDADE_DO_TOKEN_MS).toISOString()
+          const token = await comLimite(this.renovar(fonte, conta))
+          const expiraEm = new Date(agora() + VALIDADE_DO_TOKEN_MS).toISOString()
           if (conta.tokenRecusado) {
-            await motor.definirTokenDaConta(conta.id, token, expiraEm, true)
+            await comLimite(motor.definirTokenDaConta(conta.id, token, expiraEm, true))
           } else {
-            await motor.definirTokenDaConta(conta.id, token, expiraEm)
+            await comLimite(motor.definirTokenDaConta(conta.id, token, expiraEm))
           }
           entregues += 1
         } catch (erro) {
@@ -74,6 +86,21 @@ export class EntregadorDeTokens {
       this.emCurso = false
     }
     return entregues
+  }
+
+  /**
+   * Reaproveita a renovação ainda em curso: outra em paralelo gastaria o mesmo refresh token, e a
+   * recusa da segunda marcaria a conta como `requer_acao`.
+   */
+  private renovar(fonte: FonteDeToken, conta: ContaDaRede): Promise<string> {
+    let renovacao = this.renovacoes.get(conta.id)
+    if (!renovacao) {
+      renovacao = (
+        conta.tokenRecusado ? fonte.getAccessToken(conta, true) : fonte.getAccessToken(conta)
+      ).finally(() => this.renovacoes.delete(conta.id))
+      this.renovacoes.set(conta.id, renovacao)
+    }
+    return renovacao
   }
 
   private async marcarRequerAcao(motor: MotorDaEntrega, conta: ContaDaRede): Promise<void> {

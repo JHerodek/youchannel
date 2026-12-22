@@ -4,6 +4,8 @@
 export const ENGINE_START_TIMEOUT_MS = 15_000
 export const HEALTH_POLL_INTERVAL_MS = 250
 export const MAX_ENGINE_RESTARTS = 3
+/** Motor de pé por este tempo zera o contador: o limite é contra laço de queda, não vitalício. */
+export const ENGINE_STABILITY_WINDOW_MS = 60 * 60_000
 
 export interface EngineProcess {
   kill: () => void | Promise<void>
@@ -73,7 +75,8 @@ export interface EngineSupervisor {
   stop: () => Promise<void>
 }
 
-// Sobe o motor e, se ele cair depois de pronto, reinicia até `maxRestarts` vezes; depois disso
+// Sobe o motor e, se ele cair depois de pronto, reinicia até `maxRestarts` vezes (contadas até o
+// motor ficar estável por `ENGINE_STABILITY_WINDOW_MS`); depois disso
 // avisa `onFailed`. Falha na primeira subida é lançada (EngineStartError), como em `startEngine`.
 export async function superviseEngine(
   deps: EngineDeps,
@@ -85,8 +88,10 @@ export async function superviseEngine(
   let current: EngineHandle | undefined
 
   const watch = (handle: EngineHandle): void => {
+    const readyAt = deps.now()
     handle.onExit((code) => {
       if (stopped) return
+      if (deps.now() - readyAt >= ENGINE_STABILITY_WINDOW_MS) restarts = 0
       if (restarts >= maxRestarts) {
         hooks.onFailed(`engine exited unexpectedly (code ${code}); restart limit reached`)
         return
