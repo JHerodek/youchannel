@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 from youchannel_engine import settings_store
 from youchannel_engine.db.models import Appointment, CalendarLink, Item, Publication, Setting
 from youchannel_engine.publishers.google_calendar import ErroDaAgenda, ErroHttpDaAgenda
+from youchannel_engine.review import HORARIO_JA_PASSOU
 from youchannel_engine.scheduler.calendar_sync.api import SyncTokenExpirada
 from youchannel_engine.scheduler.dispatch import (
     JobEmExecucaoError,
@@ -319,6 +320,14 @@ def _remoto_da_publicacao(
         instante_remoto = _instante(evento.get("updated"))
         if instante_remoto is None or instante_remoto <= _utc(publicacao.updated_at):
             return  # a edição local é mais recente: o envio do ciclo vence (RN-19)
+        if inicio <= agora:
+            # R11-7: mesma recusa da rota; o envio do ciclo devolve o evento ao horário do app.
+            if link is not None:
+                link.synced_at = None
+            resultado.avisos.append(
+                f"O horário da publicação {ident} não mudou: {HORARIO_JA_PASSOU}."
+            )
+            return
         estado_lido = publicacao.state
         horario_lido = publicacao.scheduled_for
         atualizado_lido = publicacao.updated_at

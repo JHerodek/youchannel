@@ -8,6 +8,7 @@ import {
 import { TEXTOS } from '../../lib/strings'
 import { CompromissoForm } from '../appointments/CompromissoForm'
 import { compromissosDoDia } from '../appointments/compromissosLogica'
+import { motivoDoMotor } from '../review/revisaoLogica'
 import { HistoricoDaPublicacao } from './HistoricoDaPublicacao'
 import {
   agruparPorDia,
@@ -108,8 +109,12 @@ export function CalendarioPage() {
         (atual) => atual?.map((p) => (p.id === atualizada.id ? atualizada : p)) ?? null,
       )
       setErro(null)
-    } catch {
-      setErro(TEXTOS.calendario.erroAcao)
+    } catch (falha) {
+      // R11-7: o motor recusa horário passado com o motivo; a data antiga continua.
+      const motivo = motivoDoMotor(falha)
+      setErro(
+        motivo === null ? TEXTOS.calendario.erroAcao : TEXTOS.calendario.recusadoPeloMotor(motivo),
+      )
     }
   }
 

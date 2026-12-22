@@ -254,6 +254,7 @@ export const TEXTOS = {
     vazioFiltro: 'Nenhuma publicação com esses filtros.',
     erroLista: 'Não foi possível carregar as publicações.',
     erroAcao: 'Não foi possível concluir a ação. Confira o estado da publicação e tente de novo.',
+    recusadoPeloMotor: (motivo: string): string => `Não foi possível reagendar: ${motivo}`,
     filtroRede: 'Rede',
     filtroEstado: 'Estado',
     todas: 'Todas',

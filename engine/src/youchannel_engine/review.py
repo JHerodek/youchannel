@@ -21,6 +21,7 @@ from youchannel_engine.scheduler.dispatch import JobEmExecucaoError, cancela_job
 
 ITEM_PARA_REVISAR = "transcrito"
 ITEM_APROVADO = "aprovado"
+HORARIO_JA_PASSOU = "o horário escolhido já passou"
 ITEM_DESCARTADO = "descartado"
 
 _log = logging.getLogger(__name__)
@@ -95,7 +96,7 @@ def aprova(
     if tem_metadados is None:
         raise AcaoInvalidaError("item sem metadados gerados")
     if agendar_para <= momento:
-        raise DadosInvalidosError("o horário escolhido já passou")
+        raise DadosInvalidosError(HORARIO_JA_PASSOU)
     # UPDATE condicionado (R10-7): de duas aprovações simultâneas, só uma passa.
     resultado = session.execute(
         update(Item)
