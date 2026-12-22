@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from youchannel_engine.api.v1 import publicacoes
 from youchannel_engine.core.config import Settings
 from youchannel_engine.db.migrate import migrate_database
 from youchannel_engine.db.models import (
@@ -31,6 +32,12 @@ from youchannel_engine.scheduler.dispatch import criar_handler_publicacao
 TOKEN = "token-de-teste-da-sessao"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
 AMANHA = datetime(2026, 12, 17, 15, 0, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def _relogio_dos_cenarios(monkeypatch: pytest.MonkeyPatch) -> None:
+    """R11-7: as datas fixas daqui são futuras em relação a este relógio."""
+    monkeypatch.setattr(publicacoes, "_agora", lambda: datetime(2026, 12, 14, tzinfo=UTC))
 
 
 @pytest.fixture

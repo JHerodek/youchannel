@@ -116,7 +116,9 @@ def test_r10_16_video_nao_publico_nao_gera_aviso(app: FastAPI, tmp_path: Path) -
     adaptador = YouTubePublisher(YouTubeFalso())
     pid = _semeia(app, tmp_path, "youtube")
     _falha_no_primeiro_envio(app, adaptador, pid)
-    _reagendar(app, pid, datetime.now(UTC) - timedelta(seconds=1))
+    # R11-7: a rota de reagendar recusa horário passado; "Publicar agora" o torna devido já.
+    resposta = TestClient(app).post(f"/api/v1/publications/{pid}/publicar-agora", headers=AUTH)
+    assert resposta.status_code == 200
     _envia(app, pid, adaptador)
 
     assert _publicacao(app, pid)["state"] == "publicado"

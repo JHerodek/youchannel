@@ -21,6 +21,7 @@ from youchannel_engine import settings_store
 from youchannel_engine.api.v1.deps import SessionDep
 from youchannel_engine.db.models import Account, Item, Job, Publication, PublicationAttempt
 from youchannel_engine.jobs.cleanup import limpar_se_concluido
+from youchannel_engine.review import HORARIO_JA_PASSOU
 from youchannel_engine.scheduler import peaks
 from youchannel_engine.scheduler.dispatch import (
     KIND_PUBLICAR,
@@ -88,6 +89,11 @@ class ListaPublicacoesOut(BaseModel):
 
 class ReagendarIn(BaseModel):
     scheduled_for: AwareDatetime
+
+
+def _agora() -> datetime:
+    """Relógio da recusa de horário passado; os testes com datas fixas o substituem."""
+    return datetime.now(UTC)
 
 
 def _horario_antigo(publicacao: Publication) -> datetime | None:
@@ -211,7 +217,12 @@ def _reagenda(session: Session, publicacao: Publication, horario: datetime) -> P
 
 @router.post("/{publicacao_id}/reagendar", response_model=PublicacaoOut)
 def reagendar(publicacao_id: int, corpo: ReagendarIn, session: SessionDep) -> PublicacaoOut:
-    return _reagenda(session, _publicacao(session, publicacao_id), corpo.scheduled_for)
+    publicacao = _publicacao(session, publicacao_id)
+    # R11-7: horário passado sairia no ciclo seguinte; o caminho explícito é "Publicar agora".
+    # Estado que não se reagenda continua respondendo 409 (em `_reagenda`).
+    if publicacao.state in ESTADOS_REAGENDAVEIS and corpo.scheduled_for <= _agora():
+        raise HTTPException(status_code=422, detail=HORARIO_JA_PASSOU)
+    return _reagenda(session, publicacao, corpo.scheduled_for)
 
 
 @router.post("/{publicacao_id}/publicar-agora", response_model=PublicacaoOut)

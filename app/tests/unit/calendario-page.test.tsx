@@ -169,4 +169,28 @@ describe('Calendário (RF-13)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remarcar para o próximo pico' }))
     await waitFor(() => expect(api.remarcarParaProximoPico).toHaveBeenCalledWith(7))
   })
+
+  it('r11-7-calendario-mostra-o-motivo-quando-o-horario-ja-passou', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(AGORA)
+    instalar({
+      reagendarPublicacao: vi
+        .fn()
+        .mockRejectedValue(
+          new Error(
+            "Error invoking remote method 'publications:reschedule': EngineRequestError: o motor respondeu HTTP 422: o horário escolhido já passou",
+          ),
+        ),
+    })
+    render(<CalendarioPage />)
+
+    fireEvent.change(await screen.findByLabelText('Nova data'), {
+      target: { value: '2026-12-15' },
+    })
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'o horário escolhido já passou',
+    )
+    expect((screen.getByLabelText('Nova data') as HTMLInputElement).value).toBe('2026-12-17')
+  })
 })
