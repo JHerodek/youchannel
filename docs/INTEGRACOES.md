@@ -228,7 +228,7 @@ Fatos verificados na documentação do TikTok (Login Kit e Content Posting API):
 Rota do Worker (F3-1-T04, decisão registrada na seção 12 do plano):
 
 - `GET /callback/tiktok`: troca o código e devolve ao loopback, como no Meta.
-- `POST /refresh/tiktok`: formulário com `refresh_token`; responde o novo par em JSON com `Cache-Control: no-store`. Não grava nada. Falha de rede ou de troca vira 502 genérico, sem detalhe.
+- `POST /refresh/tiktok`: formulário com `refresh_token`; responde o novo par em JSON com `Cache-Control: no-store`. Não grava nada. Refresh token recusado (`invalid_grant`) vira 401; falha de rede ou outra falha de troca vira 502. Ambos sem detalhe. O app só marca a conexão como expirada no 401.
 
 Limite do cliente não auditado (EF-Q07, RN-12): até 5 usuários por 24 h e só visibilidade `SELF_ONLY`. Isso afeta a publicação (F3-2-T02), não a conexão.
 

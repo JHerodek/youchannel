@@ -178,7 +178,7 @@ describe('OAuth do TikTok pelo callback (RF-07, RN-15)', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('rf07_tiktok_falha_na_renovacao_vira_expirado_sem_detalhe_da_rede', async () => {
+  it('rf07_tiktok_falha_na_renovacao_vira_troca_falhou_sem_detalhe_da_rede', async () => {
     const cofre = cofreEmMemoria()
     cofre.set(VAULT_KEY_TIKTOK, JSON.stringify(tokens({ expiresAt: AGORA + 1000 })))
     const oauth = new TikTokOAuth({
@@ -193,7 +193,7 @@ describe('OAuth do TikTok pelo callback (RF-07, RN-15)', () => {
     const erro = await oauth.getAccessToken().catch((e: unknown) => e)
     expect(erro).toBeInstanceOf(TikTokOAuthError)
     expect(JSON.stringify(erro)).not.toContain('invalid_grant')
-    expect((erro as TikTokOAuthError).codigoTikTok).toBe('expirado')
+    expect((erro as TikTokOAuthError).codigoTikTok).toBe('troca_falhou')
   })
 
   it('rf07_tiktok_sem_conta_nao_entrega_token_nem_open_id', async () => {

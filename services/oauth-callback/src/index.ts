@@ -40,6 +40,9 @@ const CAMPOS_TOKEN = [
 
 export class FalhaDeTroca extends Error {}
 
+/** O TikTok recusou o refresh token (`invalid_grant`: revogado ou vencido); só reconectar resolve. */
+export class RefreshRecusado extends Error {}
+
 /** Renova o token do TikTok: o refresh token rotaciona, então o app guarda o novo par. */
 export async function renovaTikTok(
   refreshToken: string,
@@ -60,6 +63,15 @@ export async function renovaTikTok(
     },
     body: corpo.toString(),
   });
+  // O erro OAuth vem em `error` no corpo, qualquer que seja o status.
+  const erro = await r
+    .clone()
+    .json()
+    .then(
+      (json) => (json as { error?: unknown } | null)?.error,
+      () => undefined,
+    );
+  if (erro === "invalid_grant") throw new RefreshRecusado();
   return extraiTokens(r);
 }
 
@@ -220,9 +232,13 @@ async function tratarRenovacaoTikTok(
         "Cache-Control": "no-store",
       },
     });
-  } catch {
+  } catch (erro) {
     // Sem detalhe da rede: a resposta não vaza corpo, token nem segredo.
-    return resposta(502, "Renovação falhou");
+    // 401 só para refresh token recusado; o app trata o resto como falha temporária.
+    return resposta(
+      erro instanceof RefreshRecusado ? 401 : 502,
+      "Renovação falhou",
+    );
   }
 }
 
