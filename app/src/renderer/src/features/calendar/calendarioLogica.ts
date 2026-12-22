@@ -62,7 +62,10 @@ export function partesNoFuso(instante: Date, fuso: string): PartesLocais {
   }
 }
 
-/** Instante UTC de uma data e hora civis no fuso (corrige o deslocamento uma vez). */
+/**
+ * Instante UTC de uma data e hora civis no fuso (RN-09). Acerta o deslocamento duas vezes, para
+ * cobrir a virada de horário de verão.
+ */
 export function instanteNoFuso(
   ano: number,
   mes: number,
@@ -71,10 +74,14 @@ export function instanteNoFuso(
   minuto: number,
   fuso: string,
 ): Date {
-  const chute = Date.UTC(ano, mes - 1, dia, hora, minuto)
-  const local = partesNoFuso(new Date(chute), fuso)
-  const lido = Date.UTC(local.ano, local.mes - 1, local.dia, local.hora, local.minuto)
-  return new Date(chute - (lido - chute))
+  const alvo = Date.UTC(ano, mes - 1, dia, hora, minuto)
+  let instante = alvo
+  for (let i = 0; i < 2; i += 1) {
+    const local = partesNoFuso(new Date(instante), fuso)
+    const lido = Date.UTC(local.ano, local.mes - 1, local.dia, local.hora, local.minuto)
+    instante = alvo - (lido - instante)
+  }
+  return new Date(instante)
 }
 
 export function chaveDoDia(instante: Date, fuso: string): DataCivil {
