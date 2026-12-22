@@ -1,7 +1,7 @@
 # Plano de desenvolvimento — YouChannel
 
 ## 1. Estado do plano
-**Aprovado com a EF v1.0 em 2026-12-15; atualizado com a EF v1.1 (identidade visual) e a EF v1.2 (agenda Google e análise de comentários) em 2026-12-15; EF v1.3 (registro das verificações de API, sem mudança de requisito) e EF v1.4 (RN-15 com renovação do TikTok no callback) em 2026-12-16; EF v1.5 (Instagram na coleta de comentários) em 2026-12-17; EF v1.6 (importação só de vídeo, descarte, eventos recorrentes e token de longa duração da Meta) em 2026-12-22, que criou a F3-1-T05, pendente.** Fonte dos requisitos: `docs/ESPECIFICACAO-FUNCIONAL.md` (quando EF e plano divergem, vale a EF). Em 2026-12-21: todas as tarefas das fases 0 a 6 concluídas (`- [x]`), nenhum bloqueio aberto; fase de documentação (FD) incluída pela adequação do setup do Claude Code. Próxima executável: `FC-T00` (`/corrigir`).
+**Aprovado com a EF v1.0 em 2026-12-15; atualizado com a EF v1.1 (identidade visual) e a EF v1.2 (agenda Google e análise de comentários) em 2026-12-15; EF v1.3 (registro das verificações de API, sem mudança de requisito) e EF v1.4 (RN-15 com renovação do TikTok no callback) em 2026-12-16; EF v1.5 (Instagram na coleta de comentários) em 2026-12-17; EF v1.6 (importação só de vídeo, descarte, eventos recorrentes e token de longa duração da Meta) em 2026-12-22, que criou a F3-1-T05, pendente.** Fonte dos requisitos: `docs/ESPECIFICACAO-FUNCIONAL.md` (quando EF e plano divergem, vale a EF). Em 2026-12-21: as tarefas das fases 0 a 6 concluídas (`- [x]`), exceto `F3-1-T05` (aberta em 2026-12-22, ver abaixo); nenhum bloqueio de tabela aberto; fase de documentação (FD) incluída pela adequação do setup do Claude Code. Em 2026-12-22: `FC-T00` concluída por decisão do usuário, sem rodada limpa (auditoria final dispensada), com o registro em `docs/PLANO-CORRECAO.md`. Próxima executável: `F3-1-T05` (`/executar-plano`), antes de `/validar-e-limpar`.
 
 ## 2. Objetivo e escopo
 **Objetivo:** lançar o MVP de um app desktop (Windows) que recebe vídeos brutos, processa tudo localmente com IA e agenda a publicação multiplataforma, até uma release pública verificada no GitHub Releases.
@@ -244,7 +244,7 @@ Formato: `- [ ] F<fase>[-<subfase>]-T<nn> — descrição. Prioridade. Estimativ
 - [x] F6-2-T05 — concluída (PR #92, merge em 2026-12-17). Entregue: `test_fase6_aceite.py` com FL-04 (compromisso e publicação à agenda) e FL-05 (coleta, análise e aba). Pendências: e2e Playwright de FL-04 e FL-05 no app não feito (exige Electron com xvfb e dados semeados); build Windows e smoke pelo `release.yml` por `workflow_dispatch`, sem publicar. Aceite da fase: e2e do FL-04 e do FL-05 com Google Agenda, YouTube, Instagram e LLM simulados, build Windows e smoke. P2. [PREENCHER]. Depende de: F6-1-T06, F6-2-T02b, F6-2-T04. Requisitos: RF-30 a RF-34. Arquivos: `app/tests/e2e/`, `engine/tests/integration/`. Aceite: CI e `release.yml` (sem publicar) verdes.
 
 ## 9. Fase de correção (`executor: corrigir`)
-- [ ] FC-T00 — Ciclo de correção convergido. Depende de: todas as tarefas das fases de desenvolvimento (até F6-2-T05). Aceite: `docs/PLANO-CORRECAO.md` registra uma rodada limpa. As tarefas `FC<n>-Txx` ficam em `docs/PLANO-CORRECAO.md`.
+- [x] FC-T00 — Ciclo de correção convergido. Depende de: todas as tarefas das fases de desenvolvimento (até F6-2-T05). Aceite: `docs/PLANO-CORRECAO.md` registra uma rodada limpa. As tarefas `FC<n>-Txx` ficam em `docs/PLANO-CORRECAO.md`. — concluída em 2026-12-22 por decisão do usuário, sem rodada limpa (auditoria final dispensada em 2026-12-22; a última auditoria, sobre 1676ac8, achou 18 itens, tratados na R18; a `main` depois da R18 não foi auditada). Registro em `docs/PLANO-CORRECAO.md` (rodadas R5 a R18). A CI vermelha de c69a195 foi corrigida pelo R18-11 (PR #333); R18-12 (arquivo em uso no Windows) segue em aberto.
 
 ## 10. Fase de validação e limpeza (`executor: validar-e-limpar`)
 - [ ] FV-T01 — Validação inicial (linha de base: `make test`, `make lint`, `make build`; critérios de aceite P0 e P1 da EF; dependências vulneráveis e segredos; licenças das dependências; controles de segurança e privacidade da EF; RNF-04). Depende de: FC-T00 e todas as tarefas anteriores. Aceite: resultado registrado no PR; critério da EF que falha volta para `/corrigir`.
@@ -443,6 +443,7 @@ Documentos escolhidos em 2026-12-21 (ver "Decisões tomadas"), em português do 
 | 2026-12-21 | FC1-T20 | Vídeo sem fala (sem áudio ou silencioso): o que o pipeline deve fazer? | Falhar o job `transcrever` com aviso (Recomendado; escolha do usuário): o item continua `importado` e a cadeia não segue |
 | 2026-12-22 | EF v1.6 | Descrever na EF o que já está na `main`: importação só de vídeo (RN-13), descarte apaga derivados (RN-05) e evento recorrente só com a primeira ocorrência (RN-19)? | Aprovar as três (Recomendado, escolha do usuário) |
 | 2026-12-22 | EF v1.6 | Incluir a troca do token de curta duração da Meta pelo de longa duração no Worker (RN-15)? | Incluir e criar a tarefa F3-1-T05 (Recomendado, escolha do usuário); validade e renovação a conferir na documentação oficial (EF-Q44) |
+| 2026-12-22 | FC-T00 | Fechar o ciclo de correção sem a rodada limpa exigida pelo aceite (última auditoria sobre 1676ac8, com 18 itens tratados na R18; `main` depois da R18 não auditada)? | Fechar por decisão do usuário, sem rodada limpa: "não quero a auditoria... considere aprovado" (escolha do usuário). Registro em `docs/PLANO-CORRECAO.md` |
 
 ### Bloqueios
 Regida por `.claude/rules/plan-status.md` (seção "Bloqueios"). Uma linha por tarefa bloqueada; sai só quando a tarefa volta a `- [ ]` ou é concluída, com a resolução em "Decisões tomadas".
@@ -500,8 +501,8 @@ Regida por `.claude/rules/plan-status.md` (seção "Bloqueios"). Uma linha por t
 Sem prazo fixo definido pelo usuário.
 
 ## 17. Próximos passos
-Atualizado em 2026-12-21; as fases 0 a 6 estão concluídas.
-1. `/corrigir` — ciclo de correção até uma rodada limpa (`FC-T00`).
+Atualizado em 2026-12-22; as fases 0 a 6 estão concluídas, exceto `F3-1-T05` (aberta).
+1. `/executar-plano` — `F3-1-T05` (token de longa duração da Meta; conferir EF-Q44 antes de codificar).
 2. `/validar-e-limpar` — FV-T01 a FV-T06.
 3. `/documentar` — FD-T01 a FD-T05.
 4. `/implantar` — FP-T01 a FP-T05 (release `v1.0.0` pública, tudo de uma vez).
