@@ -83,17 +83,18 @@ def alvos_de_publicacao(
 
 def _sessao_da_cancelada(
     session: Session, item_id: int, conta: Account
-) -> tuple[str | None, int | None]:
+) -> tuple[str | None, int | None, datetime | None]:
     """Sessão, contêiner ou publish_id da publicação cancelada do mesmo item e conta (R8-2).
 
     A rede pode ter aceitado aquele envio: o novo confere antes de enviar de novo. Vem com o
-    tamanho com que a sessão foi aberta, o único total que ela aceita numa consulta (R9-1).
+    tamanho com que a sessão foi aberta, o único total que ela aceita numa consulta (R9-1),
+    e com o horário público dela, para o aviso de horário antigo (R10-16).
     """
     if conta.network not in REDES_COM_SESSAO_ANTERIOR:
-        return None, None
+        return None, None, None
     sessao = func.coalesce(Publication.upload_url, Publication.previous_upload_url)
     linha = session.execute(
-        select(sessao, Publication.upload_size)
+        select(sessao, Publication.upload_size, Publication.upload_public_at)
         .where(
             Publication.item_id == item_id,
             Publication.account_id == conta.id,
@@ -103,7 +104,7 @@ def _sessao_da_cancelada(
         .order_by(Publication.id.desc())
         .limit(1)
     ).first()
-    return (None, None) if linha is None else (linha[0], linha[1])
+    return (None, None, None) if linha is None else (linha[0], linha[1], linha[2])
 
 
 def cria_publicacoes(
@@ -121,7 +122,7 @@ def cria_publicacoes(
     final = derivado_final(cast(Engine, session.get_bind()), item_id)
     derivado_id = final.id if final is not None else None
     for conta in contas:
-        sessao_anterior, tamanho_sessao = _sessao_da_cancelada(session, item_id, conta)
+        sessao_anterior, tamanho_sessao, publico_em = _sessao_da_cancelada(session, item_id, conta)
         session.add(
             Publication(
                 item_id=item_id,
@@ -132,6 +133,7 @@ def cria_publicacoes(
                 scheduled_for=horario_da_rede[conta.network],
                 previous_upload_url=sessao_anterior,
                 upload_size=tamanho_sessao,
+                upload_public_at=publico_em,
                 state=ESTADO_AGENDADO,
                 created_at=agora,
                 updated_at=agora,
