@@ -7,7 +7,7 @@ nas redes da regra. Sem conta, o item fica para revisão, sem agendamento.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import cast
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import Engine, func, select, update
@@ -183,7 +183,14 @@ def agenda_redes_faltantes(
     if horario <= agora:
         raise review.DadosInvalidosError("o horário escolhido já passou")
     # Trava de escrita antes de checar: dois cliques seguidos não leem "falta" ao mesmo tempo.
-    session.execute(update(Item).where(Item.id == item_id).values(state=Item.state))
+    travado = session.execute(
+        update(Item)
+        .where(Item.id == item_id, Item.state == review.ITEM_APROVADO)
+        .values(state=Item.state)
+    )
+    if int(cast(Any, travado).rowcount) == 0:
+        session.rollback()
+        raise review.AcaoInvalidaError("item mudou de estado; tente de novo em instantes")
     regra = regra_ativa(session)
     faltantes = set(redes_a_agendar(session, item_id))
     contas, metadados = alvos_de_publicacao(session, item_id, regra)
@@ -208,6 +215,9 @@ def aplica_modo_automatico(engine: Engine, item_id: int, agora: datetime) -> boo
         if not contas:
             return False
         horario = proximo_horario(engine, regra, agora, settings_store.valor(engine, "timezone"))
-        review.aprova(session, item_id, horario, agora=agora)
+        try:
+            review.aprova(session, item_id, horario, agora=agora)
+        except review.AcaoInvalidaError:
+            return False  # aprovado ou descartado pelo usuário no meio (R10-7)
         cria_publicacoes(session, item_id, regra, contas, metadados, horario, agora)
         return True

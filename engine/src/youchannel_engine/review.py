@@ -81,7 +81,10 @@ def rede_valida(rede: str) -> Network:
 def aprova(
     session: Session, item_id: int, agendar_para: datetime, agora: datetime | None = None
 ) -> Item:
-    """Aprova o item com o horário escolhido. Sem aprovação, nada é agendado (RN-03)."""
+    """Aprova o item com o horário escolhido. Sem aprovação, nada é agendado (RN-03).
+
+    Não confirma a transação: quem chama a confirma junto com as publicações (R10-7).
+    """
     momento = datetime.now(UTC) if agora is None else agora
     item = _item(session, item_id)
     if item.state != ITEM_PARA_REVISAR:
@@ -93,10 +96,17 @@ def aprova(
         raise AcaoInvalidaError("item sem metadados gerados")
     if agendar_para <= momento:
         raise DadosInvalidosError("o horário escolhido já passou")
-    item.state = ITEM_APROVADO
-    item.approved_at = momento
-    item.scheduled_for = agendar_para.astimezone(UTC)
-    session.commit()
+    # UPDATE condicionado (R10-7): de duas aprovações simultâneas, só uma passa.
+    resultado = session.execute(
+        update(Item)
+        .where(Item.id == item_id, Item.state == ITEM_PARA_REVISAR)
+        .values(
+            state=ITEM_APROVADO, approved_at=momento, scheduled_for=agendar_para.astimezone(UTC)
+        )
+    )
+    if int(cast(Any, resultado).rowcount) == 0:
+        session.rollback()
+        raise AcaoInvalidaError("item mudou de estado; só se aprova um item em revisão")
     return item
 
 
@@ -131,9 +141,18 @@ def descarta(session: Session, item_id: int) -> Item:
     except JobEmExecucaoError:
         session.rollback()
         raise AcaoInvalidaError("item com envio em andamento; tente de novo em instantes") from None
-    item.state = ITEM_DESCARTADO
-    item.approved_at = None
-    item.scheduled_for = None
+    # Só descarta do estado lido (R10-7); com a trava de escrita já tomada, confere se uma
+    # aprovação ou agendamento no meio não criou publicação que não foi cancelada.
+    resultado = session.execute(
+        update(Item)
+        .where(Item.id == item_id, Item.state == item.state)
+        .values(state=ITEM_DESCARTADO, approved_at=None, scheduled_for=None)
+    )
+    lidas = {p.id for p in publicacoes}
+    atuais = session.execute(select(Publication.id).where(Publication.item_id == item_id))
+    if int(cast(Any, resultado).rowcount) == 0 or not lidas.issuperset(atuais.scalars()):
+        session.rollback()
+        raise AcaoInvalidaError("item mudou de estado; tente de novo em instantes")
     session.commit()
     # RF-21: descartar pode deixar só redes já publicadas; a limpeza roda aqui também, e o
     # item continua `descartado` (a EF não define outro estado final para o descarte).
