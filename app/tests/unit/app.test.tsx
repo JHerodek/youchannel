@@ -74,6 +74,7 @@ function instalarApi(overrides: Partial<YouChannelApi> = {}): {
     decidirSugestaoPico: vi.fn(),
     listarCompromissos: vi.fn().mockResolvedValue({ items: [] }),
     criarCompromisso: vi.fn(),
+    atualizarCompromisso: vi.fn(),
     cancelarCompromisso: vi.fn(),
     lembretesVencidos: vi.fn().mockResolvedValue({ items: [] }),
     statusAgendaGoogle: vi.fn(async () => ({
@@ -229,6 +230,7 @@ describe('RNF-03: caminhos de falha e desmontagem da tela do motor', () => {
       decidirSugestaoPico: vi.fn(),
       listarCompromissos: vi.fn().mockResolvedValue({ items: [] }),
       criarCompromisso: vi.fn(),
+      atualizarCompromisso: vi.fn(),
       cancelarCompromisso: vi.fn(),
       lembretesVencidos: vi.fn().mockResolvedValue({ items: [] }),
       statusAgendaGoogle: vi.fn(async () => ({

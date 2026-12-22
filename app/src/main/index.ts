@@ -424,6 +424,7 @@ void app.whenReady().then(() => {
   registerAppointmentHandlers(ipcMain, {
     listar: () => motorPronto().listarCompromissos(),
     criar: (novo) => motorPronto().criarCompromisso(novo),
+    atualizar: (compromissoId, dados) => motorPronto().atualizarCompromisso(compromissoId, dados),
     cancelar: (compromissoId) => motorPronto().cancelarCompromisso(compromissoId),
     lembretes: () => motorPronto().lembretesVencidos(),
   })

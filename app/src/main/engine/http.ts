@@ -187,6 +187,20 @@ function paraAgenda(dado: AgendaJson): AgendaGoogle {
   }
 }
 
+function corpoDoCompromisso(dados: NovoCompromisso) {
+  return {
+    kind: dados.kind,
+    title: dados.title,
+    all_day: dados.allDay,
+    starts_at: dados.startsAt,
+    ends_at: dados.endsAt,
+    location: dados.location,
+    link: dados.link,
+    notes: dados.notes,
+    reminder_minutes: dados.reminderMinutes,
+  }
+}
+
 function paraCompromisso(dado: CompromissoJson): Compromisso {
   return {
     id: dado.id,
@@ -286,17 +300,20 @@ export class EngineHttp {
   }
 
   async criarCompromisso(novo: NovoCompromisso): Promise<Compromisso> {
-    const dado = (await this.pedir('POST', '/api/v1/appointments', {
-      kind: novo.kind,
-      title: novo.title,
-      all_day: novo.allDay,
-      starts_at: novo.startsAt,
-      ends_at: novo.endsAt,
-      location: novo.location,
-      link: novo.link,
-      notes: novo.notes,
-      reminder_minutes: novo.reminderMinutes,
-    })) as CompromissoJson
+    const dado = (await this.pedir(
+      'POST',
+      '/api/v1/appointments',
+      corpoDoCompromisso(novo),
+    )) as CompromissoJson
+    return paraCompromisso(dado)
+  }
+
+  async atualizarCompromisso(compromissoId: number, dados: NovoCompromisso): Promise<Compromisso> {
+    const dado = (await this.pedir(
+      'PUT',
+      `/api/v1/appointments/${compromissoId}`,
+      corpoDoCompromisso(dados),
+    )) as CompromissoJson
     return paraCompromisso(dado)
   }
 

@@ -384,6 +384,11 @@ export const TEXTOS = {
     erroSalvar: 'Não foi possível salvar o compromisso. Tente de novo.',
     erroLista: 'Não foi possível carregar os compromissos.',
     diaDoFormulario: (dia: string) => `Novo compromisso em ${dia}`,
+    tituloEdicao: 'Editar compromisso',
+    editarItem: (titulo: string) => `Editar compromisso: ${titulo}`,
+    data: 'Data',
+    dataFinal: 'Data final',
+    lembreteEmMinutos: (minutos: string) => `${minutos} min antes`,
     criarNoDia: (dia: string) => `Criar compromisso em ${dia}`,
   },
   metricas: {
