@@ -3,6 +3,7 @@
 // redirecionado (302) para `/concluido`, sem parâmetros: os tokens saem da barra de endereço.
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { TEXTOS_MAIN } from '../textos'
 
 export const ROTA_CALLBACK = '/callback'
 export const ROTA_CONCLUIDO = '/concluido'
@@ -55,7 +56,7 @@ export function esperarRetornoDoWorker(
           'Content-Type': 'text/plain; charset=utf-8',
           'Cache-Control': 'no-store',
         })
-        res.end('Pode fechar esta aba e voltar ao YouChannel.')
+        res.end(TEXTOS_MAIN.oauth.paginaRetorno)
         return
       }
       if (url.pathname !== ROTA_CALLBACK || recebido) {
