@@ -92,7 +92,7 @@ describe('Google OAuth (RF-07)', () => {
     expect(auth.searchParams.get('code_challenge_method')).toBe('S256')
     expect(auth.searchParams.get('redirect_uri')).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
     expect(auth.searchParams.get('scope')).toBe(
-      `${YOUTUBE_UPLOAD_SCOPE} https://www.googleapis.com/auth/youtube.force-ssl`,
+      `${YOUTUBE_UPLOAD_SCOPE} https://www.googleapis.com/auth/youtube.force-ssl https://www.googleapis.com/auth/yt-analytics.readonly`,
     )
     const troca = amb.chamadas[0]!.body
     expect(troca.get('code')).toBe('codigo-simulado')

@@ -23,10 +23,11 @@ async function escoposDaUrlDeAutorizacao(): Promise<string[]> {
 }
 
 describe('R12-21: escopos da conexão do YouTube', () => {
-  it('r12-21-url pede youtube.upload e youtube.force-ssl, sem escopo de métricas', async () => {
+  it('r12-21-url pede youtube.upload e youtube.force-ssl', async () => {
     expect(await escoposDaUrlDeAutorizacao()).toEqual([
       `${PREFIXO}youtube.upload`,
       `${PREFIXO}youtube.force-ssl`,
+      `${PREFIXO}yt-analytics.readonly`,
     ])
   })
 
