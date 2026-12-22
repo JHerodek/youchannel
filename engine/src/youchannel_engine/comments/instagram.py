@@ -25,6 +25,7 @@ from youchannel_engine.comments.youtube import (
     PaginaDeComentarios,
 )
 from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
+from youchannel_engine.publishers.instagram import TokenRevogadoError
 from youchannel_engine.publishers.youtube import transporte_urllib
 
 BASE_GRAFICA = "https://graph.facebook.com/v27.0"
@@ -33,9 +34,32 @@ TIMEOUT_SECONDS = 30.0
 CODIGO_DE_LIMITE_INSTAGRAM = 80002
 # Código 190: token inválido ou expirado (erro de OAuth da Graph API).
 CODIGO_DE_TOKEN = 190
+MENSAGEM_TOKEN_REVOGADO = "token do Instagram revogado ou expirado: conecte a conta de novo"
 
 Resposta = tuple[int, Mapping[str, str], bytes]
 Transporte = Callable[[str, str, dict[str, str], bytes, float], Resposta]
+
+
+class TokenDeComentariosRevogadoError(Exception):
+    """Código 190 na coleta: falha definitiva, repetir não resolve (RF-07, FL-01, R16-06).
+
+    Não é `TemporaryJobError` (sem retentativa) nem `ErroDeComentarios` (não é recusa de uma mídia).
+    """
+
+
+def avisando_revogacao(
+    resolver: Callable[[str], str], ao_revogar: Callable[[], None]
+) -> Callable[[str], str]:
+    """O mesmo tratamento do 190 para a consulta do IG User ID, que é do adaptador."""
+
+    def resolve(token: str) -> str:
+        try:
+            return resolver(token)
+        except TokenRevogadoError as erro:
+            ao_revogar()
+            raise TokenDeComentariosRevogadoError(MENSAGEM_TOKEN_REVOGADO) from erro
+
+    return resolve
 
 
 def _erro_da_leitura(status: int, dados: bytes) -> Exception:
@@ -46,7 +70,9 @@ def _erro_da_leitura(status: int, dados: bytes) -> Exception:
         codigo = None
     if status == 429 or codigo == CODIGO_DE_LIMITE_INSTAGRAM:
         return QuotaExceededError("limite de chamadas do Instagram atingido na coleta")
-    if status == 401 or codigo == CODIGO_DE_TOKEN or status >= 500:
+    if codigo == CODIGO_DE_TOKEN:
+        return TokenDeComentariosRevogadoError(MENSAGEM_TOKEN_REVOGADO)
+    if status == 401 or status >= 500:
         return TemporaryJobError(f"Instagram indisponível para comentários (HTTP {status})")
     return ErroDeComentarios(f"Instagram recusou a leitura de comentários (HTTP {status})")
 
@@ -96,13 +122,18 @@ def interpreta_comentarios(corpo: Mapping[str, Any], media_id: str) -> PaginaDeC
 class ColetorDeComentariosInstagram:
     def __init__(self, transporte: Transporte = transporte_urllib) -> None:
         self._transporte = transporte
+        # Chamado quando a rede recusa o token com o 190; a montagem do motor marca a conta.
+        self.ao_revogar: Callable[[], None] | None = None
 
     def _get(self, url: str, token: str) -> dict[str, Any]:
         status, _cabecalhos, dados = self._transporte(
             "GET", url, {"Authorization": f"Bearer {token}"}, b"", TIMEOUT_SECONDS
         )
         if status != 200:
-            raise _erro_da_leitura(status, dados)
+            erro = _erro_da_leitura(status, dados)
+            if isinstance(erro, TokenDeComentariosRevogadoError) and self.ao_revogar:
+                self.ao_revogar()
+            raise erro
         corpo: dict[str, Any] = json.loads(dados)
         return corpo
 

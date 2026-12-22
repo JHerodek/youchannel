@@ -383,7 +383,7 @@ def marca_requer_acao_da_conta(session: Session, conta_id: int) -> list[int]:
     return marcadas
 
 
-def _conta_requer_acao(engine: Engine, conta_id: int) -> None:
+def conta_requer_acao(engine: Engine, conta_id: int) -> None:
     """A rede recusou o token de vez: a conta e as publicações pendentes pedem ação (FL-01)."""
     with Session(engine) as session:
         session.execute(
@@ -747,7 +747,7 @@ def criar_handler_publicacao(
                 engine, publicacao_id, agora, TENTATIVA_REJEITADA, "token_revogado", str(erro)
             )
             _marca(engine, publicacao_id, (PUBLICANDO,), REQUER_ACAO)
-            _conta_requer_acao(engine, conta_id)
+            conta_requer_acao(engine, conta_id)
             raise PublisherRejectedError(str(erro)) from erro
         except TemporaryJobError as erro:
             _registra_tentativa(
