@@ -26,6 +26,7 @@ from youchannel_engine.pipeline.metadata.types import (
     InvalidLLMOutputError,
     LLMClient,
     Network,
+    NetworkMetadata,
 )
 from youchannel_engine.scheduler.dispatch import JobEmExecucaoError
 
@@ -60,6 +61,13 @@ def _espera_o_envio() -> QuotaExceededError:
     return QuotaExceededError(
         "publicação em andamento", retry_at=datetime.now(UTC) + ESPERA_DO_ENVIO
     )
+
+
+def _texto_mudou(linha: ItemMetadata | None, novo: NetworkMetadata) -> bool:
+    if linha is None:
+        return True
+    atual = (linha.title, linha.description, linha.hashtags, linha.tags)
+    return atual != (novo.title, novo.description, novo.hashtags, novo.tags)
 
 
 def criar_handler_metadados(engine: Engine, client_factory: Callable[[], LLMClient]) -> Handler:
@@ -112,18 +120,6 @@ def criar_handler_metadados(engine: Engine, client_factory: Callable[[], LLMClie
                 )
             )
             novos = {rede: bruto for rede, bruto in resultado.items() if rede not in manuais}
-            # Mesma transação da troca do texto: volta à Revisão e cancela o que não saiu.
-            # Sem texto a trocar, a aprovação continua valendo.
-            manter: set[str] = set()
-            if exige_revisao and novos:
-                try:
-                    manter = review.devolve_para_revisao(session, ctx.item_id)
-                except JobEmExecucaoError as erro:
-                    session.rollback()
-                    raise _espera_o_envio() from erro
-                # Depois do cancelamento: a conta cancelada volta a faltar (R12-42).
-                manter |= review.redes_ja_publicadas(session, ctx.item_id)
-            # Idempotente: uma retentativa substitui os metadados anteriores das mesmas redes.
             # Atualiza a linha em vez de recriá-la: as publicações apontam para o id dela (R12-26).
             linhas = {
                 linha.network: linha
@@ -131,10 +127,30 @@ def criar_handler_metadados(engine: Engine, client_factory: Callable[[], LLMClie
                     select(ItemMetadata).where(ItemMetadata.item_id == ctx.item_id)
                 )
             }
-            for rede, bruto in novos.items():
+            ajustes = {rede: adjust_to_limits(rede, bruto) for rede, bruto in novos.items()}
+            # Mesma transação da troca do texto: volta à Revisão e cancela o que não saiu.
+            manter: set[str] = set()
+            if exige_revisao and novos:
+                item = session.get_one(Item, ctx.item_id)
+                if item.state == review.ITEM_APROVADO:
+                    mudadas: set[str] = {
+                        rede
+                        for rede, ajuste in ajustes.items()
+                        if _texto_mudou(linhas.get(rede), ajuste.metadata)
+                    }
+                    manter = review.textos_aprovados_a_manter(session, ctx.item_id, mudadas)
+                if not manter:
+                    try:
+                        manter = review.devolve_para_revisao(session, ctx.item_id)
+                    except JobEmExecucaoError as erro:
+                        session.rollback()
+                        raise _espera_o_envio() from erro
+                    # Depois do cancelamento: a conta cancelada volta a faltar (R12-42).
+                    manter |= review.redes_ja_publicadas(session, ctx.item_id)
+            # Idempotente: uma retentativa substitui os metadados anteriores das mesmas redes.
+            for rede, ajuste in ajustes.items():
                 if rede in manter:
                     continue
-                ajuste = adjust_to_limits(rede, bruto)
                 meta = ajuste.metadata
                 linha = linhas.get(rede)
                 if linha is None:
