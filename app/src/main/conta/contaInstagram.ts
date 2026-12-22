@@ -2,7 +2,7 @@
 // no motor. O token fica no cofre do main; o motor recebe só a conta (RN-08).
 import type { FetchLike } from '../oauth/google'
 import type { MotorDaConta, OAuthDaConta } from './contaYoutube'
-import type { TokensPorConta } from './tokensPorConta'
+import { adotarAntesDeConectar, type TokensPorConta } from './tokensPorConta'
 
 /** Identidade do usuário que autorizou o app (`id` e `name`), pela Graph API v27.0. */
 export const URL_PERFIL_META = 'https://graph.facebook.com/v27.0/me'
@@ -45,6 +45,9 @@ export class ContaInstagram {
     await this.deps.oauth.connect()
     const token = await this.deps.oauth.getAccessToken()
     const perfil = await buscarPerfilMeta(this.deps.fetch, token)
+    if (this.deps.porConta) {
+      await adotarAntesDeConectar(this.deps.porConta, this.deps.motor(), 'instagram', perfil.id)
+    }
     const conta = await this.deps.motor().conectarConta({
       network: 'instagram',
       display_name: perfil.nome,
