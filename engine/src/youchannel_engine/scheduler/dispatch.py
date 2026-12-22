@@ -139,7 +139,7 @@ def enfileira_vencidas(engine: Engine, queue: JobQueue, agora: datetime) -> list
             ):
                 # RN-07 vale também para o nativo: o envio antecipado não aconteceu (FC3-T11).
                 # Com o ID da rede o envio aconteceu: enfileira para o handler concluir (R12-1).
-                _transita_se_igual(session, publicacao, horario, ATRASADO, agora)
+                _transita_se_igual(session, publicacao, horario, ATRASADO)
                 session.commit()
                 continue
             atraso_s = max(0, int((agora - horario).total_seconds()))
@@ -151,7 +151,7 @@ def enfileira_vencidas(engine: Engine, queue: JobQueue, agora: datetime) -> list
                 {"publication_id": publicacao.id, "atraso_s": atraso_s},
                 now=agora,
             )
-            gravou = _transita_se_igual(session, publicacao, horario, ENFILEIRADA, agora)
+            gravou = _transita_se_igual(session, publicacao, horario, ENFILEIRADA)
             session.commit()  # solta o bloqueio de escrita antes do próximo enqueue/cancel
             if gravou:
                 enfileiradas.append(publicacao.id)
@@ -162,11 +162,13 @@ def enfileira_vencidas(engine: Engine, queue: JobQueue, agora: datetime) -> list
 
 
 def _transita_se_igual(
-    session: Session, publicacao: Publication, horario: datetime, para: str, agora: datetime
+    session: Session, publicacao: Publication, horario: datetime, para: str
 ) -> bool:
     """UPDATE condicional (FC2-T08): só grava se estado e horário lidos continuam os mesmos.
 
     Devolve False quando o usuário reagendou ou cancelou no meio do tique.
+
+    Transição automática não grava `updated_at`, que marca a edição do usuário (RN-19, R15-01).
     """
     resultado = session.execute(
         update(Publication)
@@ -175,7 +177,7 @@ def _transita_se_igual(
             Publication.state == AGENDADO,
             Publication.scheduled_for == horario,
         )
-        .values(state=para, updated_at=agora)
+        .values(state=para)
     )
     return int(cast(Any, resultado).rowcount) == 1
 
@@ -348,6 +350,8 @@ def marca_requer_acao_da_conta(session: Session, conta_id: int) -> list[int]:
 
     Cancela os jobs pendentes de cada uma (job em execução fica: o handler confere a conta).
     Devolve os IDs marcados. Quem chama confirma a transação.
+
+    Não grava `updated_at`: a marcação é do sistema, não uma edição do usuário (RN-19, R15-01).
     """
     marcadas: list[int] = []
     publicacoes = session.scalars(
@@ -358,13 +362,12 @@ def marca_requer_acao_da_conta(session: Session, conta_id: int) -> list[int]:
     ).all()
     for publicacao in publicacoes:
         publicacao_id, estado_lido = publicacao.id, publicacao.state
-        atualizado_lido = publicacao.updated_at
         # UPDATE condicionado ao estado lido (R6-1), antes de cancelar os jobs: se o worker ou o
         # tique mudou a publicação no meio, nada muda nela nem na fila.
         gravou = session.execute(
             update(Publication)
             .where(Publication.id == publicacao_id, Publication.state == estado_lido)
-            .values(state=REQUER_ACAO, updated_at=datetime.now(UTC))
+            .values(state=REQUER_ACAO)
         )
         if int(cast(Any, gravou).rowcount) != 1:
             continue
@@ -372,9 +375,7 @@ def marca_requer_acao_da_conta(session: Session, conta_id: int) -> list[int]:
             cancela_jobs_pendentes(session, publicacao_id)
         except JobEmExecucaoError:
             session.execute(
-                update(Publication)
-                .where(Publication.id == publicacao_id)
-                .values(state=estado_lido, updated_at=atualizado_lido)
+                update(Publication).where(Publication.id == publicacao_id).values(state=estado_lido)
             )
             continue
         marcadas.append(publicacao_id)
