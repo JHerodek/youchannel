@@ -21,8 +21,9 @@ from youchannel_engine import settings_store
 from youchannel_engine.api.v1.deps import SessionDep
 from youchannel_engine.db.models import Account, Item, Job, Publication, PublicationAttempt
 from youchannel_engine.jobs.cleanup import limpar_se_concluido
+from youchannel_engine.pipeline.automatico import proximo_pico_livre, trava_de_agendamento
 from youchannel_engine.review import HORARIO_JA_PASSOU
-from youchannel_engine.scheduler import peaks
+from youchannel_engine.scheduler.crosspost import Regra
 from youchannel_engine.scheduler.dispatch import (
     KIND_PUBLICAR,
     JobEmExecucaoError,
@@ -235,14 +236,26 @@ def publicar_agora(publicacao_id: int, session: SessionDep) -> PublicacaoOut:
 def remarcar_proximo_pico(
     publicacao_id: int, session: SessionDep, request: Request
 ) -> PublicacaoOut:
-    """RN-07, "Remarcar para o próximo pico" da rede da publicação (RF-11)."""
+    """RN-07, "Remarcar para o próximo pico" da rede da publicação (RF-11), livre na conta."""
     publicacao = _publicacao(session, publicacao_id)
     engine = request.app.state.engine
     fuso = settings_store.valor(engine, "timezone")
-    pico = peaks.proximo_pico(engine, publicacao.network, datetime.now(UTC), fuso)
-    if pico is None:
-        raise HTTPException(status_code=409, detail="a rede não tem horário de pico cadastrado")
-    return _reagenda(session, publicacao, pico)
+    rede = publicacao.network
+    # Escolher o horário e gravar é um passo só, como no modo automático (R11-8).
+    with trava_de_agendamento:
+        pico = proximo_pico_livre(
+            engine,
+            session,
+            rede,
+            Regra(nome=rede, redes=(rede,)),
+            [session.get_one(Account, publicacao.account_id)],
+            datetime.now(UTC),
+            fuso,
+            ignorar_publicacao=publicacao.id,
+        )
+        if pico is None:
+            raise HTTPException(status_code=409, detail="a rede não tem horário de pico cadastrado")
+        return _reagenda(session, publicacao, pico)
 
 
 @router.post("/{publicacao_id}/cancelar", response_model=PublicacaoOut)

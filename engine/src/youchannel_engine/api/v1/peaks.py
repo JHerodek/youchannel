@@ -9,9 +9,18 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 
 from youchannel_engine import settings_store
+from youchannel_engine.api.v1.deps import SessionDep
+from youchannel_engine.db.models import Account
+from youchannel_engine.pipeline.automatico import (
+    ESTADO_CONTA_CONECTADA,
+    proximo_pico_livre,
+    regra_ativa,
+)
 from youchannel_engine.scheduler import peaks
+from youchannel_engine.scheduler.crosspost import Regra
 
 router = APIRouter(prefix="/peaks", tags=["horarios-de-pico"])
 
@@ -97,9 +106,21 @@ def restaurar(rede: str, request: Request) -> RedeOut:
 
 
 @router.get("/{rede}/proximo", response_model=ProximoOut)
-def proximo(rede: str, request: Request) -> ProximoOut:
+def proximo(rede: str, request: Request, session: SessionDep) -> ProximoOut:
+    """Próximo pico da rede livre nas contas em que a Revisão agendaria (R12-8)."""
     _rede_conhecida(rede)
     engine = request.app.state.engine
     fuso = settings_store.valor(engine, "timezone")
-    momento = peaks.proximo_pico(engine, rede, datetime.now(UTC), fuso)
+    regra = regra_ativa(session)
+    # A primeira rede da regra é a base da Revisão: as demais saem a partir do mesmo horário.
+    if rede != regra.redes[0]:
+        regra = Regra(nome=rede, redes=(rede,))
+    contas = session.scalars(
+        select(Account).where(
+            Account.network.in_(regra.redes), Account.state == ESTADO_CONTA_CONECTADA
+        )
+    ).all()
+    momento = proximo_pico_livre(
+        engine, session, rede, regra, list(contas), datetime.now(UTC), fuso
+    )
     return ProximoOut(rede=rede, fuso=fuso, momento_utc=momento)

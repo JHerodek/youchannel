@@ -11,15 +11,15 @@ from threading import Lock
 from typing import Any, cast
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Engine, func, select, update
+from sqlalchemy import Engine, func, select, true, update
 from sqlalchemy.orm import Session
 
 from youchannel_engine import review, settings_store
 from youchannel_engine.db.models import Account, CrosspostRule, Item, ItemMetadata, Publication
 from youchannel_engine.pipeline.edit.etapas import derivado_final
+from youchannel_engine.scheduler import peaks
 from youchannel_engine.scheduler.crosspost import Regra, de_linha, horarios
 from youchannel_engine.scheduler.dispatch import REDES_COM_SESSAO_ANTERIOR
-from youchannel_engine.scheduler.peaks import proximo_pico
 
 # Sem regra de cross-posting, o modo automático publica só no YouTube, no mesmo horário.
 REGRA_PADRAO = Regra(nome="padrao", redes=("youtube",), intervalo_minutos=0)
@@ -38,7 +38,7 @@ ESTADOS_QUE_OCUPAM_HORARIO = (
     "falhou",
 )
 # Um lote roda em mais de um worker: escolher o horário e gravar é um passo só (R11-8).
-_trava_de_agendamento = Lock()
+trava_de_agendamento = Lock()
 
 
 def proxima_hora_cheia(agora: datetime, fuso: ZoneInfo) -> datetime:
@@ -48,14 +48,19 @@ def proxima_hora_cheia(agora: datetime, fuso: ZoneInfo) -> datetime:
     return proxima.astimezone(UTC)
 
 
-def proximo_horario(engine: Engine, regra: Regra, agora: datetime, fuso: str) -> datetime:
+def proximo_horario(
+    engine: Engine, regra: Regra, agora: datetime, fuso: str, *, exige_pico: bool = False
+) -> datetime:
     """Média dos próximos picos das redes da regra (RF-11); sem pico, a próxima hora cheia.
 
     Só entram na média as redes com tabela de picos. O resultado é a base do cross-posting:
-    as redes saem nos horários da regra a partir dele.
+    as redes saem nos horários da regra a partir dele. Com `exige_pico`, a falta de pico
+    levanta `LookupError`.
     """
     picos = _proximos_picos(engine, regra, agora, fuso)
     if not picos:
+        if exige_pico:
+            raise LookupError("nenhuma rede com horário de pico cadastrado")
         return proxima_hora_cheia(agora, ZoneInfo(fuso))
     return _media(picos)
 
@@ -64,7 +69,7 @@ def _proximos_picos(engine: Engine, regra: Regra, agora: datetime, fuso: str) ->
     picos: list[datetime] = []
     for rede in regra.redes:
         try:
-            pico = proximo_pico(engine, rede, agora, fuso)
+            pico = peaks.proximo_pico(engine, rede, agora, fuso)
         except LookupError:
             continue
         if pico is not None:
@@ -85,11 +90,18 @@ def proximo_horario_livre(
     contas: list[Account],
     agora: datetime,
     fuso: str,
+    *,
+    base: Regra | None = None,
+    ignorar_publicacao: int | None = None,
+    exige_pico: bool = False,
 ) -> datetime:
     """Primeiro horário-base em que nenhuma das contas tem publicação no mesmo instante (R11-8).
 
     Avança pico a pico, sem limite: as publicações são finitas, então sempre há um livre.
+    `base` é a regra cujos picos formam o horário-base (sem ela, a própria `regra`), e
+    `ignorar_publicacao` é a que está sendo remarcada: ela não ocupa o horário contra si.
     """
+    base = base or regra
     ocupados = {
         (conta_id, horario)
         for conta_id, horario in session.execute(
@@ -97,17 +109,46 @@ def proximo_horario_livre(
                 Publication.account_id.in_([conta.id for conta in contas]),
                 Publication.state.in_(ESTADOS_QUE_OCUPAM_HORARIO),
                 Publication.scheduled_for > agora,
+                Publication.id != ignorar_publicacao if ignorar_publicacao is not None else true(),
             )
         ).all()
     }
     desde = agora
     while True:
-        horario = proximo_horario(engine, regra, desde, fuso)
+        horario = proximo_horario(engine, base, desde, fuso, exige_pico=exige_pico)
         da_rede = dict(horarios(regra, horario))
         if not any((conta.id, da_rede[conta.network]) in ocupados for conta in contas):
             return horario
         # A partir do pico mais cedo da média: assim o próximo horário é sempre posterior.
-        desde = min(_proximos_picos(engine, regra, desde, fuso), default=horario)
+        desde = min(_proximos_picos(engine, base, desde, fuso), default=horario)
+
+
+def proximo_pico_livre(
+    engine: Engine,
+    session: Session,
+    rede: str,
+    regra: Regra,
+    contas: list[Account],
+    agora: datetime,
+    fuso: str,
+    *,
+    ignorar_publicacao: int | None = None,
+) -> datetime | None:
+    """Próximo pico da `rede` livre nas `contas` (R12-8); `None` se a rede não tem pico."""
+    try:
+        return proximo_horario_livre(
+            engine,
+            session,
+            regra,
+            contas,
+            agora,
+            fuso,
+            base=Regra(nome=rede, redes=(rede,)),
+            ignorar_publicacao=ignorar_publicacao,
+            exige_pico=True,
+        )
+    except LookupError:
+        return None
 
 
 def regra_ativa(session: Session) -> Regra:
@@ -271,7 +312,7 @@ def agenda_redes_faltantes(
 
 def aplica_modo_automatico(engine: Engine, item_id: int, agora: datetime) -> bool:
     """Aprova e agenda o item nas redes da regra (RF-06, RF-12). Devolve se agendou."""
-    with _trava_de_agendamento, Session(engine) as session:
+    with trava_de_agendamento, Session(engine) as session:
         if settings_store.valor(engine, "review_mode") != "automatico":
             return False
         item = session.get(Item, item_id)
