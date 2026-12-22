@@ -93,7 +93,7 @@ def _motivo(dados: bytes) -> str:
 
 def _erro_da_leitura(status: int, dados: bytes) -> Exception:
     motivo = _motivo(dados)
-    if status == 429 or (status == 403 and motivo in MOTIVOS_QUOTA):
+    if status == 429 or (status in (400, 403) and motivo in MOTIVOS_QUOTA):
         return QuotaExceededError("quota do YouTube esgotada na coleta de comentários")
     if status == 401 or status >= 500 or status == 408:
         return TemporaryJobError(f"YouTube indisponível para comentários (HTTP {status})")
