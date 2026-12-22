@@ -111,6 +111,11 @@ export async function superviseEngine(
       await restart()
       return
     }
+    // stop() chamado enquanto o motor subia só alcançou o processo antigo.
+    if (stopped) {
+      await current.stop()
+      return
+    }
     watch(current)
     await hooks.onReady(current)
   }
