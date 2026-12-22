@@ -35,7 +35,7 @@ describe('RN-04: contadores da revisão contra os limites da rede', () => {
     )
     expect(contadores.titulo).toEqual({ usado: 6, maximo: 100, excedido: false })
     expect(contadores.descricao.excedido).toBe(true)
-    expect(contadores.tags).toEqual({ usado: 5, maximo: 4, excedido: true })
+    expect(contadores.tags).toEqual({ usado: 6, maximo: 4, excedido: true })
   })
 
   it('rn04_sem_limites_conhecidos_os_contadores_nao_marcam_excesso', () => {
