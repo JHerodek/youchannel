@@ -11,7 +11,7 @@ import random
 import threading
 from collections.abc import Collection
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any, cast
 
@@ -203,6 +203,20 @@ class JobQueue:
             error=message,
             next_run_at=None,
         )
+
+    def release(self, job_id: int, delay: timedelta, now: datetime | None = None) -> None:
+        """Devolve à fila, após `delay`, um job cujo estado final não pôde ser gravado (R16-07).
+
+        Só age se o job ainda estiver em execução. Não conta tentativa, como na recuperação.
+        """
+        moment = _agora(now)
+        with Session(self._engine) as session:
+            session.execute(
+                update(Job)
+                .where(Job.id == job_id, Job.state == JobState.EM_EXECUCAO)
+                .values(state=JobState.NA_FILA, next_run_at=moment + delay, updated_at=moment)
+            )
+            session.commit()
 
     def recover_interrupted(self, now: datetime | None = None) -> int:
         """Devolve à fila os jobs que estavam em execução quando o motor caiu (RNF-09).
