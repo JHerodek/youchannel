@@ -313,7 +313,7 @@ def _remoto_da_publicacao(
         return  # cópia do evento: só o vinculado reagenda a publicação (R10-13)
     if link is not None and evento.get("etag") == link.remote_etag:
         return  # eco da nossa própria escrita
-    inicio, _fim, _dia = _intervalo(evento)
+    inicio, _fim, _dia = _intervalo(evento, _fuso_do_usuario(session))
     if publicacao.scheduled_for is None or _utc(publicacao.scheduled_for) == inicio:
         return
     if publicacao.state in ESTADOS_REAGENDAVEIS:
