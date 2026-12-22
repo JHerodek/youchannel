@@ -74,7 +74,10 @@ class Reenquadramento:
 class Cabecalho:
     """O que o FFmpeg informa sobre o arquivo, lido do cabeçalho (sem decodificar)."""
 
-    def __init__(self, duracao: float, largura: int, altura: int, tem_audio: bool) -> None:
+    def __init__(
+        self, duracao: float, largura: int, altura: int, tem_audio: bool, sar: float = 1.0
+    ) -> None:
+        self.sar = sar  # proporção de pixel; largura e altura são em pixels gravados
         self.duracao = duracao
         self.largura = largura
         self.altura = altura
@@ -148,6 +151,36 @@ def le_dimensoes(imagem_ou_video: Path, ffmpeg: str = "ffmpeg") -> tuple[int, in
     return dimensoes_giradas(largura, altura, _le_rotacao(imagem_ou_video, ffmpeg))
 
 
+def _le_proporcao_de_pixel(video: Path, ffmpeg: str) -> float:
+    """SAR da faixa de vídeo como os filtros a recebem; sem informação, pixel quadrado."""
+    with limite_de_tempo("ler a proporção de pixel do vídeo"):
+        resultado = subprocess.run(
+            [
+                _ffprobe_ao_lado(ffmpeg), "-v", "error", "-select_streams", "v:0",
+                "-show_entries",
+                "stream=sample_aspect_ratio:stream_tags=rotate:stream_side_data=rotation",
+                "-print_format", "json", str(video),
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=DETECCAO_TIMEOUT_S,
+            check=False,
+            stdin=subprocess.DEVNULL,
+        )  # fmt: skip
+    if resultado.returncode != 0:
+        raise SilenceError(f"ffprobe falhou ao ler a proporção de pixel: {resultado.stderr[-300:]}")
+    for faixa in json.loads(resultado.stdout).get("streams", []):
+        num, _, den = str(faixa.get("sample_aspect_ratio", "")).partition(":")
+        if not (num.isdigit() and den.isdigit() and int(num) and int(den)):
+            return 1.0
+        sar = int(num) / int(den)
+        # Em ±90° o FFmpeg gira o quadro antes dos filtros e a proporção se inverte.
+        return 1 / sar if round(rotacao_da_faixa(faixa)) % 180 == 90 else sar
+    return 1.0
+
+
 def le_cabecalho(video: Path, ffmpeg: str = "ffmpeg") -> Cabecalho:
     saida = _saida_de_informacao(video, ffmpeg)
     largura, altura = le_dimensoes(video, ffmpeg)
@@ -156,7 +189,15 @@ def le_cabecalho(video: Path, ffmpeg: str = "ffmpeg") -> Cabecalho:
         largura=largura,
         altura=altura,
         tem_audio=_AUDIO.search(saida) is not None,
+        sar=_le_proporcao_de_pixel(video, ffmpeg),
     )
+
+
+def largura_de_exibicao(largura: int, sar: float) -> int:
+    """Largura com pixels quadrados (par); com SAR 1:1 é a própria largura gravada."""
+    if sar == 1.0:
+        return largura
+    return round(largura * sar / 2) * 2
 
 
 def largura_do_recorte(largura: int, altura: int) -> int:
@@ -242,7 +283,8 @@ def _amostra_rostos(
     from mediapipe.tasks import python as mp_tasks
     from mediapipe.tasks.python import vision
 
-    altura_amostra = round(AMOSTRA_LARGURA * cabecalho.altura / cabecalho.largura)
+    largura = largura_de_exibicao(cabecalho.largura, cabecalho.sar)
+    altura_amostra = round(AMOSTRA_LARGURA * cabecalho.altura / largura)
     tamanho_quadro = AMOSTRA_LARGURA * altura_amostra * 3
     processo = subprocess.Popen(
         [
@@ -313,7 +355,8 @@ def reenquadrar(video: Path, destino: Path, ffmpeg: str = "ffmpeg") -> Reenquadr
     # Vídeo curto demais para render um quadro: recorte central, como quando não há rosto.
     quadros = amostras or [(0.0, None)]
     centros = preenche_e_suaviza([centro for _, centro in quadros])
-    largura, altura = cabecalho.largura, cabecalho.altura
+    altura = cabecalho.altura
+    largura = largura_de_exibicao(cabecalho.largura, cabecalho.sar)
     cw = largura_do_recorte(largura, altura)
     ch = altura_do_recorte(largura, altura)
     # Só o centro horizontal do rosto é rastreado; na vertical o recorte fica no meio do quadro.
@@ -323,8 +366,10 @@ def reenquadrar(video: Path, destino: Path, ffmpeg: str = "ffmpeg") -> Reenquadr
         (tempo, min(max(centro * largura - cw / 2, 0.0), limite))
         for (tempo, _), centro in zip(quadros, centros, strict=True)
     ]
+    # Pixel não quadrado: estica para a proporção de exibição antes de recortar.
+    quadrado = f"scale={largura}:{altura}," if largura != cabecalho.largura else ""
     filtro = (
-        f"crop=w={cw}:h={ch}:x='{expressao_de_x(chaves)}':y={y},"
+        f"{quadrado}crop=w={cw}:h={ch}:x='{expressao_de_x(chaves)}':y={y},"
         f"scale={ALVO_LARGURA}:{ALVO_ALTURA},setsar=1"
     )
     mapas = ["-map", "0:a:0", "-c:a", "aac"] if cabecalho.tem_audio else ["-an"]
@@ -334,6 +379,7 @@ def reenquadrar(video: Path, destino: Path, ffmpeg: str = "ffmpeg") -> Reenquadr
                 ffmpeg, "-y", "-v", "error", "-i", str(video),
                 "-vf", filtro,
                 "-map", "0:v:0", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                "-pix_fmt", "yuv420p",
                 *mapas,
                 "-movflags", "+faststart", str(parcial),
             ]  # fmt: skip

@@ -197,7 +197,8 @@ def queima_legendas(
                     ffmpeg, "-y", "-v", "error", "-i", str(video.resolve()),
                     "-vf", filtro,
                     "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast",
-                    "-crf", "23", *audio, "-movflags", "+faststart", parcial.name,
+                    "-crf", "23", "-pix_fmt", "yuv420p", *audio,
+                    "-movflags", "+faststart", parcial.name,
                 ]  # fmt: skip
                 subprocess.run(
                     comando,
