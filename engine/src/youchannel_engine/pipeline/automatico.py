@@ -84,7 +84,7 @@ def alvos_de_publicacao(
 def _sessao_da_cancelada(
     session: Session, item_id: int, conta: Account
 ) -> tuple[str | None, int | None]:
-    """Sessão ou contêiner deixado pela publicação cancelada do mesmo item e conta (R8-2).
+    """Sessão, contêiner ou publish_id da publicação cancelada do mesmo item e conta (R8-2).
 
     A rede pode ter aceitado aquele envio: o novo confere antes de enviar de novo. Vem com o
     tamanho com que a sessão foi aberta, o único total que ela aceita numa consulta (R9-1).

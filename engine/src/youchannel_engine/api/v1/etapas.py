@@ -100,9 +100,9 @@ def gravar(
 def _descarta_sessoes_de_envio(session: Session, video_id: int) -> None:
     """A refeitura troca o derivado: a sessão de envio do que ainda não foi enviado não vale mais.
 
-    No YouTube e no Instagram a rede pode já ter aceitado o envio antigo (resposta perdida): a
-    sessão ou o contêiner fica em `previous_upload_url`, para o envio conferir antes de criar
-    outro (R8-2). `external_id` não é tocado (RN-11).
+    No YouTube, no Instagram e no TikTok a rede pode já ter aceitado o envio antigo (resposta
+    perdida): a sessão, o contêiner ou o publish_id fica em `previous_upload_url`, para o envio
+    conferir antes de criar outro (R8-2, R9-2). `external_id` não é tocado (RN-11).
     """
     pendentes = (
         Publication.item_id == video_id,
