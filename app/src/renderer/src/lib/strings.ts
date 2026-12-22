@@ -392,6 +392,11 @@ export const TEXTOS = {
     dataFinal: 'Data final',
     lembreteEmMinutos: (minutos: string) => `${minutos} min antes`,
     criarNoDia: (dia: string) => `Criar compromisso em ${dia}`,
+    cancelar: 'Cancelar',
+    cancelarItem: (titulo: string) => `Cancelar compromisso: ${titulo}`,
+    confirmarCancelamento: 'Confirmar cancelamento',
+    voltar: 'Voltar',
+    erroCancelar: 'Não foi possível cancelar o compromisso. Tente de novo.',
   },
   metricas: {
     titulo: 'Métricas',

@@ -87,6 +87,7 @@ export function CalendarioPage() {
   const [tipoCompromisso, setTipoCompromisso] = useState<TipoDeCompromisso | ''>('')
   const [formDia, setFormDia] = useState<DataCivil | null>(null)
   const [emEdicao, setEmEdicao] = useState<Compromisso | null>(null)
+  const [cancelando, setCancelando] = useState<number | null>(null)
 
   useEffect(() => {
     // Consulta periódica, como a tela Fila: o que muda fora daqui (aprovar, cancelar, publicar)
@@ -166,6 +167,19 @@ export function CalendarioPage() {
       setErro(null)
     } catch {
       setErro(TEXTOS.calendario.erroAcao)
+    }
+  }
+
+  /** R12-45: cancelar em dois passos, no próprio item (RF-30). */
+  async function cancelarCompromisso(id: number): Promise<void> {
+    setCancelando(null)
+    try {
+      await window.youchannel.cancelarCompromisso(id)
+      setCompromissos((atual) => atual.filter((c) => c.id !== id))
+      setEmEdicao((aberto) => (aberto?.id === id ? null : aberto))
+      setErro(null)
+    } catch {
+      setErro(TEXTOS.compromissos.erroCancelar)
     }
   }
 
@@ -411,18 +425,49 @@ export function CalendarioPage() {
                       data-compromisso={c.id}
                       className="rounded border border-sky-300 bg-sky-50 p-1 text-xs"
                     >
-                      <button
-                        type="button"
-                        aria-label={TEXTOS.compromissos.editarItem(c.title)}
-                        onClick={() => {
-                          setFormDia(null)
-                          setEmEdicao(c)
-                        }}
-                        className="w-full text-left hover:underline"
-                      >
-                        {c.allDay ? TEXTOS.compromissos.diaInteiro : horarioLocal(c.startsAt, fuso)}{' '}
-                        · {TEXTOS.compromissos.tipos[c.kind]} · {c.title}
-                      </button>
+                      <div className="flex flex-wrap items-start gap-1">
+                        <button
+                          type="button"
+                          aria-label={TEXTOS.compromissos.editarItem(c.title)}
+                          onClick={() => {
+                            setFormDia(null)
+                            setEmEdicao(c)
+                          }}
+                          className="min-w-0 flex-1 text-left hover:underline"
+                        >
+                          {c.allDay
+                            ? TEXTOS.compromissos.diaInteiro
+                            : horarioLocal(c.startsAt, fuso)}{' '}
+                          · {TEXTOS.compromissos.tipos[c.kind]} · {c.title}
+                        </button>
+                        {cancelando === c.id ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => void cancelarCompromisso(c.id)}
+                              className="rounded border border-neutral-300 px-1"
+                            >
+                              {TEXTOS.compromissos.confirmarCancelamento}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setCancelando(null)}
+                              className="rounded border border-neutral-300 px-1"
+                            >
+                              {TEXTOS.compromissos.voltar}
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            aria-label={TEXTOS.compromissos.cancelarItem(c.title)}
+                            onClick={() => setCancelando(c.id)}
+                            className="rounded border border-neutral-300 px-1"
+                          >
+                            {TEXTOS.compromissos.cancelar}
+                          </button>
+                        )}
+                      </div>
                     </li>
                   ))}
                 </ul>
