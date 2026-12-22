@@ -49,6 +49,7 @@ export function esperarRetornoDoWorker(
       servidor.close()
       reject(criarErro('Tempo esgotado esperando o consentimento.', 'tempo_esgotado'))
     }, timeoutMs)
+    servidor.once('close', () => clearTimeout(timer))
     servidor.on('request', (req, res) => {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1')
       if (url.pathname === ROTA_CONCLUIDO) {
