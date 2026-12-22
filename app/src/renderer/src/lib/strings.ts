@@ -2,6 +2,7 @@
 const DIAS_DA_SEMANA = ['segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo']
 
 export const TEXTOS = {
+  tentarDeNovo: 'Tentar de novo',
   comentarios: {
     titulo: 'Comentários',
     inicio: 'Início',

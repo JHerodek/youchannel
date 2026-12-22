@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { AnaliseDeComentarios } from '../../../../shared/ipc'
 import { TEXTOS } from '../../lib/strings'
+import { useLeituraPeriodica } from '../../hooks/useLeituraPeriodica'
+import { ErroDeLeitura } from '../shared/ErroDeLeitura'
 import { useFusoDasConfiguracoes } from '../../hooks/useFusoDasConfiguracoes'
 import { chaveDoDia, horarioLocal } from '../calendar/calendarioLogica'
 
@@ -16,32 +18,28 @@ function dataNoFuso(iso: string, fuso: string): string {
 export function ComentariosPage() {
   const [inicio, setInicio] = useState('')
   const [fim, setFim] = useState('')
-  const [analise, setAnalise] = useState<AnaliseDeComentarios | null>(null)
+  // Objeto novo a cada "Aplicar período": relê na hora e descarta a resposta do anterior.
+  const [periodo, setPeriodo] = useState<{ i: string | null; f: string | null }>({
+    i: null,
+    f: null,
+  })
+  const ler = useCallback(
+    () => window.youchannel.lerAnaliseComentarios(periodo.i, periodo.f),
+    [periodo],
+  )
+  const { dados: analise, falhou, tentarDeNovo } = useLeituraPeriodica<AnaliseDeComentarios>(ler)
   const [erro, setErro] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [analisando, setAnalisando] = useState(false)
   const fuso = useFusoDasConfiguracoes()
-
-  useEffect(() => {
-    void carregar(null, null)
-    // Carga inicial: sem período, a análise cobre todos os comentários.
-  }, [])
-
-  async function carregar(i: string | null, f: string | null): Promise<void> {
-    try {
-      setAnalise(await window.youchannel.lerAnaliseComentarios(i, f))
-      setErro(null)
-    } catch {
-      setErro(TEXTOS.comentarios.erroLista)
-    }
-  }
 
   function aplicarPeriodo(): void {
     if (inicio && fim && inicio > fim) {
       setErro(TEXTOS.comentarios.erroPeriodo)
       return
     }
-    void carregar(inicio || null, fim || null)
+    setErro(null)
+    setPeriodo({ i: inicio || null, f: fim || null })
   }
 
   async function analisar(): Promise<void> {
@@ -104,6 +102,9 @@ export function ComentariosPage() {
 
       {aviso && <p role="status">{aviso}</p>}
       {erro && <p role="alert">{erro}</p>}
+      {falhou && (
+        <ErroDeLeitura mensagem={TEXTOS.comentarios.erroLista} aoTentarDeNovo={tentarDeNovo} />
+      )}
 
       {analise !== null && (
         <>
