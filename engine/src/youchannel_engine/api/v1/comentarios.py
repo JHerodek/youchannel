@@ -25,6 +25,7 @@ from youchannel_engine.comments.analysis.job import (
 from youchannel_engine.comments.coleta import KIND_COLETAR_COMENTARIOS, coleta_com_conta
 from youchannel_engine.db.models import ClassificacaoDoComentario, Comentario, Job, TemaSugerido
 from youchannel_engine.jobs.queue import JobState
+from youchannel_engine.jobs.rotinas import KIND_ANALISAR_COMENTARIOS_SEMANAL
 
 router = APIRouter(prefix="/comentarios", tags=["comentários"])
 EXEMPLOS_POR_CATEGORIA = 3
@@ -153,7 +154,12 @@ def ler_analise(
 
 
 @router.post("/analisar", response_model=AnaliseAceitaOut, status_code=202)
-def analisar_agora(request: Request) -> AnaliseAceitaOut:
-    """ "Analisar agora": enfileira. O LLM só é chamado com comentário novo ou tema pendente."""
-    job_id = request.app.state.queue.enqueue(None, KIND_ANALISAR_COMENTARIOS, None)
+def analisar_agora(request: Request, session: SessionDep) -> AnaliseAceitaOut:
+    """ "Analisar agora": enfileira. O LLM só é chamado com comentário novo ou tema pendente.
+
+    Com uma análise já na fila ou em execução, devolve o job dela. A semanal desligada não vale:
+    ela terminaria sem analisar.
+    """
+    semanal = (KIND_ANALISAR_COMENTARIOS_SEMANAL,) if analise_semanal_ligada(session) else ()
+    job_id = request.app.state.queue.enqueue_unless_active(KIND_ANALISAR_COMENTARIOS, semanal)
     return AnaliseAceitaOut(job_id=job_id)

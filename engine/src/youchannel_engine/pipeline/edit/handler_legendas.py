@@ -8,6 +8,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from youchannel_engine.db.models import Derivative, Item
+from youchannel_engine.jobs.cleanup import item_encerrado
 from youchannel_engine.jobs.errors import TemporaryJobError
 from youchannel_engine.jobs.worker import Handler, JobContext
 from youchannel_engine.pipeline.edit.captions import (
@@ -34,6 +35,9 @@ def criar_handler_legendar(
     def legendar(ctx: JobContext) -> None:
         if ctx.item_id is None:
             raise ValueError("job legendar sem item")
+        if item_encerrado(engine, ctx.item_id):
+            ctx.set_result({"legendado": False, "motivo": "item encerrado"})
+            return
         if not etapa_ativa(engine, ctx.item_id, ETAPA_LEGENDAS):
             _remove_derivados(engine, ctx.item_id, pasta_derivados)
             ctx.set_result({"legendado": False, "motivo": "etapa desligada"})

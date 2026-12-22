@@ -94,6 +94,27 @@ class JobQueue:
             session.commit()
             return job.id
 
+    def enqueue_unless_active(
+        self, kind: str, equivalentes: Collection[str] = (), now: datetime | None = None
+    ) -> int:
+        """Devolve o job pendente ou em execução de `kind` (ou equivalente); sem ele, cria um.
+
+        Sem item. A consulta e a gravação são atômicas entre threads do motor. Pausado não conta:
+        só roda se o usuário retomar.
+        """
+        with self._reserva:
+            with Session(self._engine) as session:
+                ativo = session.scalar(
+                    select(Job.id)
+                    .where(
+                        Job.kind.in_((kind, *equivalentes)),
+                        Job.state.in_((*PRONTOS, JobState.EM_EXECUCAO)),
+                    )
+                    .order_by(Job.id)
+                    .limit(1)
+                )
+            return ativo if ativo is not None else self.enqueue(None, kind, None, now=now)
+
     def claim_next(
         self, now: datetime | None = None, kinds: Collection[str] | None = None
     ) -> ClaimedJob | None:

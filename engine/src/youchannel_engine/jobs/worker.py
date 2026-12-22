@@ -61,9 +61,11 @@ class Worker:
         handlers: Mapping[str, Handler],
         rng: random.Random | None = None,
         kinds: Collection[str] | None = None,
+        ao_terminar: Callable[[ClaimedJob], None] | None = None,
     ) -> None:
         self._queue = queue
         self._kinds = kinds
+        self._ao_terminar = ao_terminar
         self._handlers = handlers
         self._rng = rng if rng is not None else random.Random()
         # Jobs que não puderam nem voltar à fila; nova tentativa a cada ciclo.
@@ -115,6 +117,12 @@ class Worker:
         else:
             gravacao = partial(self._queue.complete, reservado.id, now)
         self._grava(reservado.id, gravacao, now)
+        # Depois de gravado o estado: quem ouve já não vê o job como em execução.
+        if self._ao_terminar is not None:
+            try:
+                self._ao_terminar(reservado)
+            except Exception:
+                logger.exception("job %s: falha depois de terminar", reservado.id)
 
     def _grava(self, job_id: int, gravacao: Callable[[], object], now: datetime | None) -> None:
         """Grava o estado final, repetindo; se não der, devolve o job à fila (R16-07)."""
@@ -151,7 +159,9 @@ class WorkerPool:
         handlers: Mapping[str, Handler],
         workers: int = 2,
         poll_interval: float = 1.0,
+        ao_terminar: Callable[[ClaimedJob], None] | None = None,
     ) -> None:
+        self._ao_terminar = ao_terminar
         self._queue = queue
         self._handlers = handlers
         self._quantidade = workers
@@ -166,7 +176,7 @@ class WorkerPool:
         ]
         papeis.append((KIND_PRIORITARIO, (KIND_PRIORITARIO,)))
         for nome, kinds in papeis:
-            worker = Worker(self._queue, self._handlers, kinds=kinds)
+            worker = Worker(self._queue, self._handlers, kinds=kinds, ao_terminar=self._ao_terminar)
             thread = threading.Thread(
                 target=self._laco,
                 args=(worker,),
