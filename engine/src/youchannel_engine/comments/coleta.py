@@ -1,7 +1,8 @@
 """Job `coletar_comentarios`: coleta incremental dos comentários do canal (RF-32, RN-18, RN-20).
 
 - Incremental: a API lista do mais novo para o mais antigo; a coleta para na primeira conversa já
-  guardada. Sem novidades, não grava nada.
+  guardada. Sem novidades, não grava nada. Das conversas já guardadas que vierem na página lida,
+  só as respostas novas são gravadas (R16-03).
 - Prioridade (RN-20): se há publicação pronta na fila, a coleta não gasta quota agora e volta
   depois (`aguardando_quota`, sem contar como falha).
 - Quota: ao primeiro erro de quota a coleta para; as páginas já lidas ficam gravadas e o
@@ -27,7 +28,7 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import Protocol
 
-from sqlalchemy import Engine, func, select
+from sqlalchemy import ColumnElement, Engine, func, or_, select
 from sqlalchemy.orm import Session
 
 from youchannel_engine.comments.instagram import ColetorDeComentariosInstagram, sem_token
@@ -39,7 +40,7 @@ from youchannel_engine.comments.youtube import (
 )
 from youchannel_engine.db.models import Account, Comentario, Job, Setting
 from youchannel_engine.jobs.errors import QuotaExceededError
-from youchannel_engine.jobs.queue import PRONTOS, JobQueue
+from youchannel_engine.jobs.queue import PRONTOS, JobQueue, JobState
 from youchannel_engine.jobs.worker import Handler, JobContext
 from youchannel_engine.scheduler.dispatch import KIND_PUBLICAR
 
@@ -51,6 +52,8 @@ ADIAMENTO_POR_PUBLICACAO = timedelta(hours=1)
 CHAVE_PENDENTES_YOUTUBE = "coleta_comentarios_youtube_pendentes"  # + ":<id do canal>"
 CHAVE_PENDENTES_INSTAGRAM = "coleta_comentarios_instagram_pendentes"  # + ":<id do vídeo>"
 MENSAGEM_INSTAGRAM_RECUSADO = "A coleta do Instagram foi recusada pela API"
+# Marca no resultado do job que rodou sem conta conectada: não coletou nada (R16-03).
+RESULTADO_SEM_CONTA = "sem_conta"
 
 
 logger = logging.getLogger(__name__)
@@ -102,6 +105,22 @@ def ig_user_id_conectado(
 
 def canal_do_youtube(engine: Engine) -> str | None:
     return conta_conectada(engine, REDE_DOS_COMENTARIOS)
+
+
+def ha_conta_conectada(engine: Engine) -> bool:
+    """Se há de onde coletar: canal do YouTube ou conta do Instagram conectados."""
+    return (
+        canal_do_youtube(engine) is not None
+        or _id_da_conta_conectada(engine, REDE_INSTAGRAM) is not None
+    )
+
+
+def coleta_com_conta() -> ColumnElement[bool]:
+    """Filtro dos jobs de coleta, tirando os que terminaram sem conta conectada."""
+    return or_(
+        Job.state != JobState.CONCLUIDO,
+        Job.result[RESULTADO_SEM_CONTA].as_boolean().is_not(True),
+    )
 
 
 def _publicacao_pronta(session: Session, momento: datetime) -> bool:
@@ -181,17 +200,25 @@ def _linha(rede: str, comentario: ComentarioColetado, momento: datetime) -> Come
     )
 
 
-def _novas(
+def _novos(
     conversas: tuple[ConversaColetada, ...], conhecidos: set[str]
-) -> tuple[list[ConversaColetada], bool]:
-    """Conversas ainda não guardadas (com as respostas novas) e se a coleta deve parar aqui."""
-    novas: list[ConversaColetada] = []
+) -> tuple[list[ComentarioColetado], bool]:
+    """Comentários ainda não guardados de uma página e se a coleta deve parar aqui.
+
+    A partir da primeira conversa já guardada (EF-Q35), a página ainda dá as respostas novas das
+    conversas conhecidas; as desconhecidas ficam de fora e nenhuma outra página é pedida.
+    """
+    novos: list[ComentarioColetado] = []
+    parar = False
     for conversa in conversas:
-        if conversa.comentario.id_externo in conhecidos:
-            return novas, True
-        respostas = tuple(r for r in conversa.respostas if r.id_externo not in conhecidos)
-        novas.append(ConversaColetada(conversa.comentario, respostas))
-    return novas, False
+        conhecida = conversa.comentario.id_externo in conhecidos
+        parar = parar or conhecida
+        if parar and not conhecida:
+            continue
+        if not conhecida:
+            novos.append(conversa.comentario)
+        novos.extend(r for r in conversa.respostas if r.id_externo not in conhecidos)
+    return novos, parar
 
 
 def _anotando(
@@ -233,15 +260,14 @@ def criar_handler_coletar_comentarios(
         Na mesma transação ficam pendentes a próxima página e os trechos de `adiante`, para a
         coleta retomar dali se o app fechar.
         """
-        a_gravar, parar = _novas(pagina.conversas, conhecidos)
+        a_gravar, parar = _novos(pagina.conversas, conhecidos)
         parar = parar or not pagina.proxima
         gravados = 0
         with Session(engine) as session:
-            for conversa in a_gravar:
-                for comentario in (conversa.comentario, *conversa.respostas):
-                    session.add(_linha(rede, comentario, momento))
-                    conhecidos.add(comentario.id_externo)
-                    gravados += 1
+            for comentario in a_gravar:
+                session.add(_linha(rede, comentario, momento))
+                conhecidos.add(comentario.id_externo)
+                gravados += 1
             proxima = None if parar else pagina.proxima
             _anotar_pendentes(session, chave, _a_retomar([proxima, *adiante]))
             session.commit()
@@ -302,27 +328,32 @@ def criar_handler_coletar_comentarios(
         novos = {REDE_DOS_COMENTARIOS: 0, REDE_INSTAGRAM: 0}
         # A falha do YouTube só é propagada depois da coleta do Instagram (R7-4).
         falha_youtube: Exception | None = None
+        tem_youtube = tem_instagram = False
         try:
-            coletar_youtube(ctx, novos, conhecidos_youtube, momento)
+            tem_youtube = coletar_youtube(ctx, novos, conhecidos_youtube, momento)
         except Exception as exc:
             falha_youtube = exc
         try:
-            coletar_instagram(novos, conhecidos_instagram, momento)
+            tem_instagram = coletar_instagram(novos, conhecidos_instagram, momento)
         except Exception:
             if falha_youtube is None:
                 raise
             logger.exception("Instagram comment collection also failed")
         if falha_youtube is not None:
             raise falha_youtube
-        ctx.set_result({"novos": novos})
+        resultado: dict[str, object] = {"novos": novos}
+        if not tem_youtube and not tem_instagram:
+            resultado[RESULTADO_SEM_CONTA] = True
+        ctx.set_result(resultado)
 
     def coletar_youtube(
         ctx: JobContext, novos: dict[str, int], conhecidos: set[str], momento: datetime
-    ) -> None:
+    ) -> bool:
+        """Devolve se havia canal conectado."""
         canal = canal_de()
         if canal is None:
             ctx.set_result({"novos": novos, "motivo": "sem canal do YouTube conectado"})
-            return
+            return False
         conta_yt = _id_da_conta_conectada(engine, REDE_DOS_COMENTARIOS)
         token = token_de(conta_yt if conta_yt is not None else 0)
         chave = f"{CHAVE_PENDENTES_YOUTUBE}:{canal}"
@@ -335,8 +366,11 @@ def criar_handler_coletar_comentarios(
             momento,
             descartar_recusada=True,
         )
+        return True
 
-    def coletar_instagram(novos: dict[str, int], conhecidos: set[str], momento: datetime) -> None:
+    def coletar_instagram(novos: dict[str, int], conhecidos: set[str], momento: datetime) -> bool:
+        """Devolve se havia conta conectada."""
+        conta = None
         if instagram is not None:
             conta = instagram.conta_de()
             if conta is not None:
@@ -367,5 +401,6 @@ def criar_handler_coletar_comentarios(
                     raise ErroDeComentarios(
                         f"{MENSAGEM_INSTAGRAM_RECUSADO}: {recusas[-1]}"
                     ) from recusas[-1]
+        return conta is not None
 
     return coletar

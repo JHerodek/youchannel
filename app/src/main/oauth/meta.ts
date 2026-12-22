@@ -20,6 +20,8 @@ export const META_SCOPES = [
   'instagram_content_publish',
   'instagram_manage_comments',
   'pages_read_engagement',
+  // Sem este, /me/accounts não lista as páginas e a conta do Instagram não é achada.
+  'pages_show_list',
 ]
 const TEMPO_MAXIMO_CONSENTIMENTO_MS = 5 * 60_000
 const PAUSA_FINAL_MS = 2_000

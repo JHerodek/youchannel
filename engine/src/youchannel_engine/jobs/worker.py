@@ -5,6 +5,9 @@ Handlers são funções `handler(ctx)`. O que dizer à fila:
 - `TemporaryJobError`: tentativa falhou, entra na política de retentativas;
 - `QuotaExceededError`: `aguardando_quota`, sem contar tentativa;
 - qualquer outra exceção: falha definitiva, registrada no log (não há retentativa cega).
+
+Se a gravação desse estado falhar (SQLite travado, disco cheio), ela é repetida e, por fim, o
+job volta à fila, para não ficar preso em `em_execucao` até o motor reiniciar.
 """
 
 from __future__ import annotations
@@ -12,15 +15,22 @@ from __future__ import annotations
 import logging
 import random
 import threading
+import time
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
+from functools import partial
 from typing import Any
 
 from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
 from youchannel_engine.jobs.queue import KIND_PRIORITARIO, ClaimedJob, JobQueue
 
 logger = logging.getLogger(__name__)
+
+# Esperas entre as tentativas de gravar o estado final de um job (3 tentativas no total).
+ESPERAS_DA_GRAVACAO = (0.1, 0.5)
+# Quanto espera para rodar de novo o job devolvido à fila, para não repetir em laço.
+ESPERA_DO_REPROCESSO = timedelta(minutes=1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,9 +66,13 @@ class Worker:
         self._kinds = kinds
         self._handlers = handlers
         self._rng = rng if rng is not None else random.Random()
+        # Jobs que não puderam nem voltar à fila; nova tentativa a cada ciclo.
+        self._presos: set[int] = set()
 
     def process_next(self, now: datetime | None = None) -> bool:
         """Executa um job pronto. Devolve False se a fila não tinha nada no momento."""
+        for job_id in tuple(self._presos):
+            self._libera(job_id, now)
         if self._kinds is None:
             # Publicação vencida sai antes de um lote mais antigo na fila (RN-07).
             reservado = self._queue.claim_next(now, (KIND_PRIORITARIO,))
@@ -73,8 +87,9 @@ class Worker:
     def _executa(self, reservado: ClaimedJob, now: datetime | None) -> None:
         handler = self._handlers.get(reservado.kind)
         if handler is None:
-            self._queue.fail_definitive(
-                reservado.id, f"sem handler para o tipo {reservado.kind!r}", now
+            motivo = f"sem handler para o tipo {reservado.kind!r}"
+            self._grava(
+                reservado.id, partial(self._queue.fail_definitive, reservado.id, motivo, now), now
             )
             return
         contexto = JobContext(
@@ -85,17 +100,42 @@ class Worker:
             payload=reservado.payload,
             _queue=self._queue,
         )
+        gravacao: Callable[[], object]
         try:
             handler(contexto)
         except QuotaExceededError as exc:
-            self._queue.wait_quota(reservado.id, str(exc), exc.retry_at, now)
+            gravacao = partial(self._queue.wait_quota, reservado.id, str(exc), exc.retry_at, now)
         except TemporaryJobError as exc:
-            self._queue.fail_temporary(reservado.id, str(exc), now, self._rng)
+            gravacao = partial(self._queue.fail_temporary, reservado.id, str(exc), now, self._rng)
         except Exception as exc:
             logger.exception("job %s (%s) falhou de forma definitiva", reservado.id, reservado.kind)
-            self._queue.fail_definitive(reservado.id, f"{type(exc).__name__}: {exc}", now)
+            gravacao = partial(
+                self._queue.fail_definitive, reservado.id, f"{type(exc).__name__}: {exc}", now
+            )
         else:
-            self._queue.complete(reservado.id, now)
+            gravacao = partial(self._queue.complete, reservado.id, now)
+        self._grava(reservado.id, gravacao, now)
+
+    def _grava(self, job_id: int, gravacao: Callable[[], object], now: datetime | None) -> None:
+        """Grava o estado final, repetindo; se não der, devolve o job à fila (R16-07)."""
+        for espera in (*ESPERAS_DA_GRAVACAO, None):
+            try:
+                gravacao()
+                return
+            except Exception:
+                logger.exception("job %s: falha ao gravar o estado final", job_id)
+            if espera is not None:
+                time.sleep(espera)
+        self._libera(job_id, now)
+
+    def _libera(self, job_id: int, now: datetime | None) -> None:
+        try:
+            self._queue.release(job_id, ESPERA_DO_REPROCESSO, now)
+        except Exception:
+            logger.exception("job %s: não voltou à fila; nova tentativa depois", job_id)
+            self._presos.add(job_id)
+        else:
+            self._presos.discard(job_id)
 
 
 class WorkerPool:
