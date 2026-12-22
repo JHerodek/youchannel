@@ -361,6 +361,8 @@ def cortar_silencios(
             "veryfast",
             "-crf",
             "23",
+            "-pix_fmt",
+            "yuv420p",
         ]
     else:
         partes.append(f"{rotulos}concat=n={len(fala)}:v=0:a=1[outa]")
