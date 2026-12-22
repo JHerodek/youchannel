@@ -19,7 +19,9 @@ import {
   foiRecusaPorConflito,
   horarioParaUtc,
   impressoesDe,
+  itemEncerrado,
   podeAprovar,
+  podeDescartar,
   rotuloDaRede,
   textoDaLista,
   utcParaHorarioLocal,
@@ -74,6 +76,10 @@ export function ReviewPage() {
   const [etapas, setEtapas] = useState<EtapasDoVideo | null>(null)
   const [escolhasDeEtapa, setEscolhasDeEtapa] = useState<Record<string, EscolhaDeEtapa>>({})
   const [mensagemEtapas, setMensagemEtapas] = useState<string | null>(null)
+  // Etapas como o motor as mandou por último, para a releitura saber o que não foi salvo.
+  const etapasRef = useRef<EtapasDoVideo | null>(null)
+  // Cada leitura ou gravação de etapas tem um número: resposta ultrapassada é descartada.
+  const pedidoDeEtapasRef = useRef(0)
   const [decidindo, setDecidindo] = useState(false)
   const [picoUtc, setPicoUtc] = useState<string | null>(null)
   // Cada abertura de vídeo tem um número: resposta de outra abertura é descartada.
@@ -161,7 +167,10 @@ export function ReviewPage() {
       // O pico guardado é do fuso antigo: pede outro. O horário digitado não muda (RF-11).
       setPicoUtc(null)
       const aberta = revisaoAbertaRef.current
-      if (aberta) void sugerirPico(aberta, aberturaRef.current)
+      if (!aberta) return
+      void sugerirPico(aberta, aberturaRef.current)
+      // O padrão das etapas vem das Configurações.
+      void recarregarEtapas(aberta.item.id, aberturaRef.current)
     }
     void ler(leitura)
     window.addEventListener(EVENTO_CONFIGURACOES_SALVAS, reler)
@@ -188,6 +197,7 @@ export function ReviewPage() {
       const novaRevisao = await window.youchannel.lerRevisao(videoId)
       if (abertura !== aberturaRef.current) return
       mostrar(novaRevisao)
+      etapasRef.current = null
       acompanhadoRef.current = { abertura, estado: novaRevisao.item.state, concluidos: '' }
       setVersao((v) => v + 1)
       setHorarioDigitado(null)
@@ -206,19 +216,45 @@ export function ReviewPage() {
     await carregarEtapas(videoId, abertura)
   }
 
+  function mostrarEtapas(estados: EtapasDoVideo, anteriores: EtapasDoVideo | null): void {
+    etapasRef.current = estados
+    setEtapas(estados)
+    setEscolhasDeEtapa((escolhas) =>
+      Object.fromEntries(
+        Object.entries(estados).map(([etapa, estado]) => {
+          const antes = anteriores?.[etapa as keyof EtapasDoVideo]
+          // A escolha mudada na tela e ainda não salva fica.
+          const pendente = antes !== undefined && escolhas[etapa] !== escolhaDaEtapa(antes)
+          return [etapa, pendente ? escolhas[etapa] : escolhaDaEtapa(estado)]
+        }),
+      ),
+    )
+  }
+
   async function carregarEtapas(videoId: number, abertura: number): Promise<void> {
+    const pedido = ++pedidoDeEtapasRef.current
     try {
       const estados = await window.youchannel.listarEtapas(videoId)
-      if (abertura !== aberturaRef.current) return
-      setEtapas(estados)
-      setEscolhasDeEtapa(
-        Object.fromEntries(
-          Object.entries(estados).map(([etapa, estado]) => [etapa, escolhaDaEtapa(estado)]),
-        ),
-      )
+      if (abertura !== aberturaRef.current || pedido !== pedidoDeEtapasRef.current) return
+      mostrarEtapas(estados, null)
       setMensagemEtapas(null)
     } catch {
       if (abertura === aberturaRef.current) setEtapas(null)
+    }
+  }
+
+  /** Relê as etapas do vídeo já aberto, sem perder o que não foi salvo nem a mensagem. */
+  async function recarregarEtapas(videoId: number, abertura: number): Promise<void> {
+    const anteriores = etapasRef.current
+    // Sem a primeira leitura, quem mostra as etapas é a abertura.
+    if (!anteriores) return
+    const pedido = ++pedidoDeEtapasRef.current
+    try {
+      const estados = await window.youchannel.listarEtapas(videoId)
+      if (abertura !== aberturaRef.current || pedido !== pedidoDeEtapasRef.current) return
+      mostrarEtapas(estados, anteriores)
+    } catch {
+      // fica o que está na tela
     }
   }
 
@@ -239,12 +275,9 @@ export function ReviewPage() {
     try {
       const novas = await window.youchannel.salvarEtapas(revisao.item.id, mudancas)
       if (abertura !== aberturaRef.current) return
-      setEtapas(novas)
-      setEscolhasDeEtapa(
-        Object.fromEntries(
-          Object.entries(novas).map(([etapa, estado]) => [etapa, escolhaDaEtapa(estado)]),
-        ),
-      )
+      // Releitura pedida antes da gravação não pode passar por cima dela.
+      pedidoDeEtapasRef.current += 1
+      mostrarEtapas(novas, null)
       setMensagemEtapas(TEXTOS.revisao.etapasSalvas)
       // A edição roda de novo: os quadros e a capa podem ter mudado.
       await carregarMiniaturas(revisao.item.id, abertura)
@@ -298,6 +331,7 @@ export function ReviewPage() {
     }
     acompanhadoRef.current = { abertura: visto.abertura, estado, concluidos }
     await carregarMiniaturas(videoId, visto.abertura)
+    await recarregarEtapas(videoId, visto.abertura)
   }
 
   useEffect(() => {
@@ -417,8 +451,12 @@ export function ReviewPage() {
       if (abertura !== aberturaRef.current) return
       mostrar(descartada)
       setErro(null)
-    } catch {
-      if (abertura === aberturaRef.current) setErro(TEXTOS.revisao.erroAcao)
+    } catch (falha) {
+      if (abertura === aberturaRef.current) {
+        setErro(
+          foiRecusaPorConflito(falha) ? TEXTOS.revisao.descarteRecusado : TEXTOS.revisao.erroAcao,
+        )
+      }
     } finally {
       setDecidindo(false)
     }
@@ -453,7 +491,12 @@ export function ReviewPage() {
   // RF-05: o motor só aceita edição antes da aprovação.
   const somenteLeitura = revisao !== null && revisao.item.state !== 'transcrito'
 
+  const encerrado = revisao !== null && itemEncerrado(revisao.item.state)
+
   const textos = TEXTOS.revisao
+  const motivoSemDescarte = revisao
+    ? textos.descarteIndisponivel[revisao.item.state as keyof typeof textos.descarteIndisponivel]
+    : undefined
   return (
     <section aria-labelledby="titulo-revisao" className="w-full max-w-2xl space-y-4">
       <h2 id="titulo-revisao" className="text-xl font-semibold">
@@ -511,6 +554,7 @@ export function ReviewPage() {
                     aria-label={textos.etapaRotulos[etapa]}
                     className="rounded border border-neutral-400 p-1"
                     value={escolhasDeEtapa[etapa] ?? 'padrao'}
+                    disabled={encerrado}
                     onChange={(evento) =>
                       setEscolhasDeEtapa((atual) => ({
                         ...atual,
@@ -528,11 +572,13 @@ export function ReviewPage() {
               ))}
               <button
                 type="button"
-                className="rounded border border-neutral-400 px-3 py-1"
+                className="rounded border border-neutral-400 px-3 py-1 disabled:opacity-50"
+                disabled={encerrado}
                 onClick={() => void salvarEtapas()}
               >
                 {textos.salvarEtapas}
               </button>
+              {encerrado && <p className="text-sm">{textos.etapasEncerradas}</p>}
               {mensagemEtapas && (
                 <p role="status" className="text-sm">
                   {mensagemEtapas}
@@ -670,12 +716,13 @@ export function ReviewPage() {
               <button
                 type="button"
                 className="rounded border border-neutral-400 px-3 py-1 disabled:opacity-50"
-                disabled={decidindo || revisao.item.state === 'descartado'}
+                disabled={decidindo || !podeDescartar(revisao.item.state)}
                 onClick={() => void descartar()}
               >
                 {textos.descartar}
               </button>
             </div>
+            {motivoSemDescarte && <p className="text-sm">{motivoSemDescarte}</p>}
           </div>
         </div>
       )}

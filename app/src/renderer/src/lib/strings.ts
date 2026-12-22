@@ -109,6 +109,14 @@ export const TEXTOS = {
       desligada: 'Desligada',
     },
     salvarEtapas: 'Salvar etapas',
+    etapasEncerradas: 'Este vídeo está encerrado: as etapas não mudam mais.',
+    descarteIndisponivel: {
+      importado: 'Só dá para descartar depois que o vídeo for transcrito.',
+      concluido: 'Este vídeo já foi concluído: não há o que descartar.',
+      descartado: 'Este vídeo já foi descartado.',
+    },
+    descarteRecusado:
+      'O vídeo não pode ser descartado agora: há um envio em andamento ou ele mudou de estado. Aguarde um instante e tente de novo.',
     etapasSalvas: 'Etapas salvas. A edição deste vídeo roda de novo.',
     etapasNadaMudou: 'Nenhuma etapa mudou.',
     erroEtapas: 'Não foi possível salvar as etapas. Confira se o vídeo já foi transcrito.',

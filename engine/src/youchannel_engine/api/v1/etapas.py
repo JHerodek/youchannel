@@ -22,8 +22,10 @@ from youchannel_engine.jobs.chain import (
     KIND_QUADROS,
     KIND_REENQUADRAR,
 )
+from youchannel_engine.jobs.cleanup import ITEM_CONCLUIDO
 from youchannel_engine.jobs.queue import JobState
 from youchannel_engine.pipeline.edit.etapas import etapas_do_item, salva_etapas_do_item
+from youchannel_engine.review import ITEM_DESCARTADO
 from youchannel_engine.scheduler.dispatch import (
     ENFILEIRADA,
     PUBLICANDO,
@@ -44,6 +46,8 @@ _PUBLICACAO_EM_ENVIO = (
     "o vídeo tem publicação enfileirada ou em andamento; aguarde o envio terminar"
 )
 _EDICAO_EM_ANDAMENTO = "já há uma edição em andamento para este vídeo"
+# Item encerrado não é limpo de novo (RF-21): refazer a edição deixaria derivados para trás.
+_ESTADOS_ENCERRADOS = (ITEM_CONCLUIDO, ITEM_DESCARTADO)
 
 
 class EstadoDaEtapaOut(BaseModel):
@@ -93,6 +97,12 @@ def gravar(
     # primeira leitura (R12-15).
     if _edicao_pendente(session, video_id):
         raise HTTPException(status_code=409, detail=_EDICAO_EM_ANDAMENTO)
+    # Também com a trava: o descarte ou a limpeza pode ter encerrado o item (RN-05).
+    estado = session.scalar(select(Item.state).where(Item.id == video_id))
+    if estado in _ESTADOS_ENCERRADOS:
+        raise HTTPException(
+            status_code=409, detail=f"item está em '{estado}'; as etapas não mudam mais"
+        )
     try:
         # Na conexão da sessão: grava na mesma transação que segura a trava de escrita.
         salva_etapas_do_item(session.connection(), video_id, corpo.etapas)

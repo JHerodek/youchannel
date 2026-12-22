@@ -180,3 +180,13 @@ export function rotuloDaRede(rede: string): string {
 export function podeAprovar(estado: string, horarioLocal: string, fuso: string): boolean {
   return horarioParaUtc(horarioLocal, fuso) !== null && estado === 'transcrito'
 }
+
+/** Item concluído ou descartado não troca mais etapas, como o motor (RF-21). */
+export function itemEncerrado(estado: string): boolean {
+  return estado === 'concluido' || estado === 'descartado'
+}
+
+/** Só se descarta item em revisão (`transcrito`) ou aprovado, como o motor. */
+export function podeDescartar(estado: string): boolean {
+  return estado === 'transcrito' || estado === 'aprovado'
+}
