@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from youchannel_engine.pipeline.metadata.json_text import decodifica_json
 from youchannel_engine.pipeline.metadata.types import InvalidLLMOutputError
 
 CATEGORIAS: tuple[str, ...] = (
@@ -50,7 +51,7 @@ def prompt_de_temas(textos: list[str]) -> tuple[str, str]:
 
 def _objeto(bruta: str) -> dict[str, Any]:
     try:
-        dados = json.loads(bruta)
+        dados = decodifica_json(bruta)
     except json.JSONDecodeError as exc:
         raise InvalidLLMOutputError("resposta do LLM não é JSON") from exc
     if not isinstance(dados, dict):

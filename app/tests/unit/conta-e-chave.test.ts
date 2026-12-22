@@ -96,7 +96,7 @@ describe('RN-08: chave do LLM só no cofre, depois de testada', () => {
     const motor = { testarChaveLlm: vi.fn().mockResolvedValue(undefined), definirChaveLlm: vi.fn() }
     await salvarChaveLlm({ cofre, motor }, 'openai', 'gpt-x', 'boa')
     expect(cofre.get(chaveNoCofre('openai'))).toBe('boa')
-    expect(motor.definirChaveLlm).toHaveBeenCalledWith('boa')
+    expect(motor.definirChaveLlm).toHaveBeenCalledWith('boa', 'openai')
   })
 
   it('rn08_ao_subir_o_motor_entrega_a_chave_salva_do_provedor', async () => {

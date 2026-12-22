@@ -14,7 +14,11 @@ from sqlalchemy import Engine
 
 from youchannel_engine import settings_store
 from youchannel_engine.api.v1.deps import QueueDep
-from youchannel_engine.pipeline.metadata.factory import criar_cliente
+from youchannel_engine.pipeline.metadata.factory import (
+    PROVEDORES,
+    configuracao_llm,
+    criar_cliente,
+)
 from youchannel_engine.pipeline.transcribe.modelo import KIND_BAIXAR_MODELO
 
 router = APIRouter(prefix="/settings", tags=["configuracoes"])
@@ -48,6 +52,11 @@ class ConfiguracoesOut(BaseModel):
 
 class ChaveLLMIn(BaseModel):
     api_key: str = Field(min_length=1, max_length=512)
+
+
+class DefinirChaveLLMIn(ChaveLLMIn):
+    # Sem provedor, a chave é a do provedor escolhido nas Configurações.
+    provider: str | None = None
 
 
 class TesteLLMIn(ChaveLLMIn):
@@ -86,8 +95,11 @@ def gravar(corpo: ConfiguracoesIn, request: Request) -> ConfiguracoesOut:
 
 
 @router.put("/llm-key", status_code=status.HTTP_204_NO_CONTENT)
-def definir_chave_llm(corpo: ChaveLLMIn, request: Request) -> Response:
-    request.app.state.segredos.definir_llm(corpo.api_key)
+def definir_chave_llm(corpo: DefinirChaveLLMIn, request: Request) -> Response:
+    provedor = corpo.provider or configuracao_llm(request.app.state.engine)[0]
+    if provedor not in PROVEDORES:
+        raise HTTPException(status_code=422, detail="provedor de LLM desconhecido")
+    request.app.state.segredos.definir_llm(corpo.api_key, provedor)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -98,7 +110,8 @@ def testar_chave_llm(corpo: TesteLLMIn, request: Request) -> dict[str, Any]:
         cliente = criar_cliente(
             corpo.provider, corpo.api_key, corpo.model, post=request.app.state.llm_post
         )
-        cliente.complete("Responda apenas com a palavra ok.", "teste de conexão")
+        # A OpenAI só aceita `response_format` json_object se uma mensagem citar "json".
+        cliente.complete("Responda apenas com a palavra ok, em JSON.", "teste de conexão")
     except ValueError as erro:
         raise HTTPException(status_code=422, detail=str(erro)) from erro
     except Exception as erro:

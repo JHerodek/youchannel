@@ -600,8 +600,8 @@ export class EngineHttp {
     return (await this.pedir('PUT', '/api/v1/settings', corpo)) as ConfiguracoesDoUsuario
   }
 
-  async definirChaveLlm(chave: string): Promise<void> {
-    await this.pedir('PUT', '/api/v1/settings/llm-key', { api_key: chave })
+  async definirChaveLlm(chave: string, provedor: string): Promise<void> {
+    await this.pedir('PUT', '/api/v1/settings/llm-key', { api_key: chave, provider: provedor })
   }
 
   /** Uma chamada de teste ao provedor. Falha com `EngineRequestError` se a chave não passar. */
