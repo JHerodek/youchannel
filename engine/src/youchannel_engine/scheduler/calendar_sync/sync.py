@@ -57,6 +57,8 @@ ESTADO_CANCELADO_COMPROMISSO = "cancelado"
 ESTADO_CANCELADO_PUBLICACAO = "cancelado"
 # Cada evento apagado no Google deixa o ID ocupado; a recriação usa a versão seguinte (R12-22).
 MAX_VERSOES_DO_EVENTO = 1000
+# Eventos recorrentes do Google já vistos (ID -> título): só a primeira ocorrência entra (R18-06).
+CHAVE_RECORRENTES = "google_calendar_recurring"
 
 
 class ClienteRemoto(Protocol):
@@ -121,6 +123,7 @@ def sincronizar(
     session.commit()
     _resgatar_vinculos(session, mudancas, escopo)
     marcar: set[int] = set()
+    _registrar_recorrentes(session, mudancas, escopo, resultado)
     for evento in mudancas:
         _aplicar_remoto(session, evento, agora, resultado, escopo, marcar)
     # Modo trocado durante o ciclo: sem gravar o token, o próximo ciclo lista tudo (R10-3).
@@ -169,6 +172,8 @@ def _aplicar_remoto(
 ) -> None:
     chave = _chave_do_app(evento) or _chave_do_vinculo(session, evento)
     if chave is None:
+        if evento.get("recurringEventId"):
+            return  # ocorrência seguinte de um evento recorrente: não entra (R18-06)
         if "compromisso" in escopo and evento.get("status") != "cancelled":
             try:
                 _criar_compromisso_do_remoto(session, evento, agora, resultado, marcar)
@@ -185,6 +190,48 @@ def _aplicar_remoto(
             _remoto_da_publicacao(session, evento, ident, agora, resultado)
     except EventoSemIntervalo:
         _avisar_evento_invalido(evento, resultado)
+
+
+def eventos_recorrentes(session: Session) -> dict[str, str]:
+    registro = session.get(Setting, CHAVE_RECORRENTES)
+    return cast("dict[str, str]", json.loads(registro.value)) if registro is not None else {}
+
+
+def _registrar_recorrentes(
+    session: Session,
+    mudancas: list[dict[str, Any]],
+    escopo: frozenset[str],
+    resultado: Resultado,
+) -> None:
+    """Guarda os eventos recorrentes para o aviso da tela e avisa uma vez cada um (R18-06).
+
+    A listagem não pede `singleEvents`: o evento principal traz `recurrence` e representa a
+    primeira ocorrência. Apagado ou sem a repetição, ele sai da lista.
+    """
+    recorrentes = eventos_recorrentes(session)
+    antes = dict(recorrentes)
+    for evento in mudancas:
+        evento_id = str(evento.get("id"))
+        if evento.get("status") == "cancelled" or not evento.get("recurrence"):
+            recorrentes.pop(evento_id, None)
+            continue
+        chave = _chave_do_app(evento) or _chave_do_vinculo(session, evento)
+        if (chave[0] if chave else "compromisso") not in escopo:
+            continue
+        titulo = str(evento.get("summary") or "(sem título)")[:200]
+        if evento_id not in recorrentes:
+            resultado.avisos.append(
+                f'O evento "{titulo}" do Google é recorrente: só a primeira ocorrência entra '
+                "no app; as seguintes não."
+            )
+        recorrentes[evento_id] = titulo
+    if recorrentes == antes:
+        return
+    registro = session.get(Setting, CHAVE_RECORRENTES)
+    if registro is None:
+        session.add(Setting(key=CHAVE_RECORRENTES, value=json.dumps(recorrentes)))
+    else:
+        registro.value = json.dumps(recorrentes)
 
 
 def _avisar_evento_invalido(evento: dict[str, Any], resultado: Resultado) -> None:

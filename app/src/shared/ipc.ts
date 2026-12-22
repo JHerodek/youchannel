@@ -257,6 +257,10 @@ export interface AgendaGoogle {
   sync: ModoDeSincronizacao
   /** Token revogado ou expirado: o usuário precisa reconectar (FL-04). */
   requiresAction?: boolean
+  /** Último ciclo sem falha, em UTC; ausente se nunca houve. */
+  lastSyncAt?: string
+  /** Eventos recorrentes do Google, dos quais só a primeira ocorrência entra. */
+  recurring?: string[]
 }
 
 export const TIPOS_DE_COMPROMISSO = ['gravacao', 'reuniao', 'parceria', 'prazo', 'outro'] as const
