@@ -88,7 +88,8 @@ describe('Calendário: consulta periódica (RF-13, R12-46)', () => {
   it('test_r12_46_falha_de_uma_consulta_mantem_o_que_ja_estava_na_tela', async () => {
     const compromisso = {
       id: 3,
-      title: 'Reunião',
+      title: 'Gravar piloto',
+      state: 'ativo',
       kind: 'gravacao',
       startsAt: '2026-12-17T12:00:00Z',
       allDay: false,
@@ -100,7 +101,7 @@ describe('Calendário: consulta periódica (RF-13, R12-46)', () => {
     await avancar(0)
     api.listarCompromissos!.mockRejectedValue(new Error('motor'))
     await avancar(INTERVALO_FILA_MS)
-    expect(screen.getByText(/Reunião/)).toBeTruthy()
+    expect(screen.getByText(/Gravar piloto/)).toBeTruthy()
 
     api.listarPublicacoes.mockRejectedValueOnce(new Error('motor'))
     await avancar(INTERVALO_FILA_MS)
@@ -121,5 +122,76 @@ describe('Calendário: consulta periódica (RF-13, R12-46)', () => {
     await avancar(INTERVALO_FILA_MS * 3)
 
     expect(api.listarPublicacoes.mock.calls.length).toBe(chamadas)
+  })
+
+  it('test_r12_46_consulta_em_andamento_nao_traz_de_volta_o_compromisso_cancelado', async () => {
+    const compromisso = {
+      id: 3,
+      title: 'Gravar piloto',
+      state: 'ativo',
+      kind: 'gravacao',
+      startsAt: '2026-12-17T12:00:00Z',
+      allDay: false,
+    }
+    const api = instalar({
+      listarCompromissos: vi.fn().mockResolvedValue({ items: [compromisso] }),
+      cancelarCompromisso: vi.fn().mockResolvedValue({ ...compromisso, state: 'cancelado' }),
+    })
+    render(<CalendarioPage />)
+    await avancar(0)
+    let responder: (valor: unknown) => void = () => {}
+    api.listarCompromissos!.mockReturnValueOnce(new Promise((resolve) => (responder = resolve)))
+    api.listarCompromissos!.mockResolvedValue({ items: [] })
+    await avancar(INTERVALO_FILA_MS)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar compromisso: Gravar piloto' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cancelamento' }))
+    await avancar(0)
+    await act(async () => responder({ items: [compromisso] }))
+
+    expect(screen.queryByText(/Gravar piloto/)).toBeNull()
+  })
+
+  it('test_r12_46_consulta_em_andamento_nao_desfaz_o_cancelamento_da_publicacao', async () => {
+    const api = instalar({
+      cancelarPublicacao: vi.fn().mockResolvedValue({ ...agendada, state: 'cancelado' }),
+    })
+    render(<CalendarioPage />)
+    await avancar(0)
+    let responder: (valor: unknown) => void = () => {}
+    api.listarPublicacoes!.mockReturnValueOnce(new Promise((resolve) => (responder = resolve)))
+    api.listarPublicacoes!.mockResolvedValue(lista({ ...agendada, state: 'cancelado' }))
+    await avancar(INTERVALO_FILA_MS)
+
+    fireEvent.click(screen.getByRole('button', { name: TEXTOS.calendario.lista }))
+    fireEvent.click(screen.getByRole('button', { name: TEXTOS.calendario.cancelar }))
+    await avancar(0)
+    await act(async () => responder(lista(agendada)))
+
+    expect(screen.queryByRole('button', { name: TEXTOS.calendario.cancelar })).toBeNull()
+  })
+
+  it('test_r12_46_consulta_nao_apaga_a_falha_ao_cancelar_compromisso', async () => {
+    const compromisso = {
+      id: 3,
+      title: 'Gravar piloto',
+      state: 'ativo',
+      kind: 'gravacao',
+      startsAt: '2026-12-17T12:00:00Z',
+      allDay: false,
+    }
+    instalar({
+      listarCompromissos: vi.fn().mockResolvedValue({ items: [compromisso] }),
+      cancelarCompromisso: vi.fn().mockRejectedValue(new Error('500')),
+    })
+    render(<CalendarioPage />)
+    await avancar(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar compromisso: Gravar piloto' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cancelamento' }))
+    await avancar(0)
+
+    await avancar(INTERVALO_FILA_MS * 2)
+
+    expect(screen.getByRole('alert').textContent).toBe(TEXTOS.compromissos.erroCancelar)
   })
 })

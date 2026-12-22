@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   type Compromisso,
   type PublicacaoResumo,
@@ -88,6 +88,8 @@ export function CalendarioPage() {
   const [formDia, setFormDia] = useState<DataCivil | null>(null)
   const [emEdicao, setEmEdicao] = useState<Compromisso | null>(null)
   const [cancelando, setCancelando] = useState<number | null>(null)
+  // Muda a cada alteração feita aqui: a resposta de uma consulta iniciada antes é descartada.
+  const versaoLocal = useRef(0)
 
   useEffect(() => {
     // Consulta periódica, como a tela Fila: o que muda fora daqui (aprovar, cancelar, publicar)
@@ -96,6 +98,7 @@ export function CalendarioPage() {
     let timer: ReturnType<typeof setTimeout> | undefined
     const carregar = async (): Promise<void> => {
       try {
+        const versaoDaLista = versaoLocal.current
         const [configuracoes, lista] = await Promise.all([
           window.youchannel.lerConfiguracoes(),
           window.youchannel.listarPublicacoes(),
@@ -104,12 +107,15 @@ export function CalendarioPage() {
         const fusoLido = configuracoes.values.timezone || FUSO_PADRAO
         setFuso(fusoLido)
         setAncora((atual) => atual ?? chaveDoDia(new Date(), fusoLido))
-        setPublicacoes(lista.items)
+        if (versaoDaLista === versaoLocal.current) setPublicacoes(lista.items)
         setErroDaLista(null)
         // Compromissos são secundários: falha aqui não esconde o calendário de publicações (RF-30).
         try {
+          const versaoDosCompromissos = versaoLocal.current
           const compromissosLidos = await window.youchannel.listarCompromissos()
-          if (ativo) setCompromissos(compromissosLidos.items)
+          if (ativo && versaoDosCompromissos === versaoLocal.current) {
+            setCompromissos(compromissosLidos.items)
+          }
         } catch {
           // Mantém os últimos lidos; a próxima consulta tenta de novo.
         }
@@ -130,6 +136,7 @@ export function CalendarioPage() {
     try {
       const nova = reagendaParaDia(publicacao, dia, fuso)
       const atualizada = await window.youchannel.reagendarPublicacao(publicacao.id, nova)
+      versaoLocal.current += 1
       setPublicacoes(
         (atual) => atual?.map((p) => (p.id === atualizada.id ? atualizada : p)) ?? null,
       )
@@ -149,6 +156,7 @@ export function CalendarioPage() {
   ): Promise<void> {
     try {
       const atualizada = await acao(publicacao.id)
+      versaoLocal.current += 1
       setPublicacoes(
         (atual) => atual?.map((p) => (p.id === atualizada.id ? atualizada : p)) ?? null,
       )
@@ -161,6 +169,7 @@ export function CalendarioPage() {
   async function cancelar(publicacao: PublicacaoResumo): Promise<void> {
     try {
       const atualizada = await window.youchannel.cancelarPublicacao(publicacao.id)
+      versaoLocal.current += 1
       setPublicacoes(
         (atual) => atual?.map((p) => (p.id === atualizada.id ? atualizada : p)) ?? null,
       )
@@ -175,6 +184,7 @@ export function CalendarioPage() {
     setCancelando(null)
     try {
       await window.youchannel.cancelarCompromisso(id)
+      versaoLocal.current += 1
       setCompromissos((atual) => atual.filter((c) => c.id !== id))
       setEmEdicao((aberto) => (aberto?.id === id ? null : aberto))
       setErro(null)
@@ -376,6 +386,7 @@ export function CalendarioPage() {
               dia={formDia}
               fuso={fuso}
               onSalvo={(criado) => {
+                versaoLocal.current += 1
                 setCompromissos((atual) => [...atual, criado])
                 setFormDia(null)
               }}
@@ -389,6 +400,7 @@ export function CalendarioPage() {
               fuso={fuso}
               compromisso={emEdicao}
               onSalvo={(salvo) => {
+                versaoLocal.current += 1
                 setCompromissos((atual) => atual.map((c) => (c.id === salvo.id ? salvo : c)))
                 setEmEdicao(null)
               }}
