@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import sys
 import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -30,7 +31,20 @@ from youchannel_engine.pipeline.edit.silence import (
     _ffprobe_ao_lado as _ffprobe_ao_lado,  # usado aqui, nas legendas e na capa
 )
 
-MODELO_ROSTO = Path(__file__).parent / "modelos" / "blaze_face_short_range.tflite"
+
+def caminho_do_modelo() -> Path:
+    """Modelo de rosto: ao lado deste módulo no código-fonte; em `_MEIPASS` no empacotado.
+
+    O destino no pacote é o declarado em `datas` no `youchannel_engine.spec`.
+    """
+    if getattr(sys, "frozen", False):
+        pasta = Path(sys._MEIPASS) / "youchannel_engine" / "pipeline" / "edit"  # type: ignore[attr-defined]
+    else:
+        pasta = Path(__file__).parent
+    return pasta / "modelos" / "blaze_face_short_range.tflite"
+
+
+MODELO_ROSTO = caminho_do_modelo()
 ALVO_LARGURA = 1080
 ALVO_ALTURA = 1920
 AMOSTRA_LARGURA = 480
