@@ -2,7 +2,7 @@
 import type { JobResumo } from '../../../../shared/ipc'
 
 /** Estados em que o job da importação para de ser consultado. */
-export const ESTADOS_FINAIS_DA_IMPORTACAO: readonly string[] = ['concluido', 'falhou']
+export const ESTADOS_FINAIS_DA_IMPORTACAO: readonly string[] = ['concluido', 'falhou', 'cancelado']
 
 export function jobEstaConcluido(job: Pick<JobResumo, 'state'>): boolean {
   return ESTADOS_FINAIS_DA_IMPORTACAO.includes(job.state)

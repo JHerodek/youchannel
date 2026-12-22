@@ -55,6 +55,7 @@ export const TEXTOS = {
     ignorados: 'Arquivos ignorados',
     nenhumIgnorado: 'Nenhum arquivo foi ignorado.',
     falhou: 'A importação falhou.',
+    cancelado: 'A importação foi cancelada.',
     erroEnvio: 'Não foi possível iniciar a importação. Confira se o motor está pronto.',
   },
   fila: {

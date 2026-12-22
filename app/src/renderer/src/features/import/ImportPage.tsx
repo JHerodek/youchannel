@@ -105,6 +105,7 @@ function Resultado({ fase }: { fase: Fase }) {
     )
   }
   if (job.state === 'falhou') return <p role="alert">{job.error ?? TEXTOS.importar.falhou}</p>
+  if (job.state === 'cancelado') return <p role="status">{TEXTOS.importar.cancelado}</p>
   const ignorados = job.result?.ignored ?? []
   return (
     <div className="space-y-2">
