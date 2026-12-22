@@ -14,6 +14,14 @@ export const GOOGLE_ENDPOINTS = {
 } as const
 
 export const YOUTUBE_UPLOAD_SCOPE = 'https://www.googleapis.com/auth/youtube.upload'
+/**
+ * Escopos da conta do YouTube: envio (RF-08), leitura do canal (RF-07) e comentários (EF-Q35).
+ * Quem conectou só com o envio precisa reconectar para conceder o segundo.
+ */
+export const YOUTUBE_SCOPES: readonly string[] = [
+  YOUTUBE_UPLOAD_SCOPE,
+  'https://www.googleapis.com/auth/youtube.force-ssl',
+]
 /** Agenda própria do app no Google Agenda (RF-31): só eventos criados pelo YouChannel. */
 export const CALENDAR_APP_CREATED_SCOPE = 'https://www.googleapis.com/auth/calendar.app.created'
 export const VAULT_KEY_GOOGLE = 'oauth.google'
@@ -129,7 +137,7 @@ export class GoogleOAuth {
         client_id: this.deps.clientId,
         redirect_uri: redirectUri,
         response_type: 'code',
-        scope: (escopos ?? this.deps.scopes ?? [YOUTUBE_UPLOAD_SCOPE]).join(' '),
+        scope: (escopos ?? this.deps.scopes ?? YOUTUBE_SCOPES).join(' '),
         include_granted_scopes: 'true',
         code_challenge: challenge,
         code_challenge_method: 'S256',
