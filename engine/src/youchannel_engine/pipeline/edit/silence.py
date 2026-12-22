@@ -18,9 +18,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-DETECT_TIMEOUT_S = 300.0
-# Corte, reenquadramento, amostragem e legendas: piso fixo mais uma margem por minuto de mídia,
-# para vídeo longo não estourar o limite.
+DETECT_TIMEOUT_S = 300.0  # só a leitura do cabeçalho
+# Detecção, corte, reenquadramento, amostragem e legendas: piso fixo mais uma margem por minuto de
+# mídia, para vídeo longo não estourar o limite.
 CUT_TIMEOUT_BASE_S = 1800.0
 CUT_TIMEOUT_S_POR_MINUTO = 300.0
 MENSAGEM_TEMPO_ESGOTADO = "o processamento do vídeo passou do tempo limite ao {acao}"
@@ -160,7 +160,7 @@ def detectar_silencios(
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=DETECT_TIMEOUT_S,
+            timeout=limite_do_corte(duracao),
             check=False,
         )
     if resultado.returncode != 0:
