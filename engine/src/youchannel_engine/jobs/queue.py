@@ -9,12 +9,13 @@ from __future__ import annotations
 import logging
 import random
 import threading
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, cast
 
-from sqlalchemy import CursorResult, Engine, Result, or_, select, update
+from sqlalchemy import CursorResult, Engine, Result, or_, select, true, update
 from sqlalchemy.orm import Session
 
 from youchannel_engine.db.models import Job
@@ -22,6 +23,9 @@ from youchannel_engine.jobs.errors import TransicaoInvalidaError
 from youchannel_engine.jobs.retry import MAX_RETRIES, QUOTA_DEFAULT_WAIT, retry_delay
 
 logger = logging.getLogger(__name__)
+
+# Tem horário marcado (RN-07): os workers o pegam antes do restante e há um reservado a ele.
+KIND_PRIORITARIO = "publicar"
 
 
 class JobState(StrEnum):
@@ -86,8 +90,13 @@ class JobQueue:
             session.commit()
             return job.id
 
-    def claim_next(self, now: datetime | None = None) -> ClaimedJob | None:
-        """Reserva o job pronto mais antigo cuja hora chegou. Devolve None se não houver."""
+    def claim_next(
+        self, now: datetime | None = None, kinds: Collection[str] | None = None
+    ) -> ClaimedJob | None:
+        """Reserva o job pronto mais antigo cuja hora chegou. Devolve None se não houver.
+
+        `kinds` restringe os tipos aceitos.
+        """
         moment = _agora(now)
         with self._reserva, Session(self._engine) as session:
             candidato = session.scalars(
@@ -95,6 +104,7 @@ class JobQueue:
                 .where(
                     Job.state.in_(PRONTOS),
                     or_(Job.next_run_at.is_(None), Job.next_run_at <= moment),
+                    Job.kind.in_(kinds) if kinds is not None else true(),
                 )
                 .order_by(Job.next_run_at, Job.id)
                 .limit(1)

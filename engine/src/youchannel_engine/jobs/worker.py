@@ -12,13 +12,13 @@ from __future__ import annotations
 import logging
 import random
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
 from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
-from youchannel_engine.jobs.queue import ClaimedJob, JobQueue
+from youchannel_engine.jobs.queue import KIND_PRIORITARIO, ClaimedJob, JobQueue
 
 logger = logging.getLogger(__name__)
 
@@ -50,14 +50,21 @@ class Worker:
         queue: JobQueue,
         handlers: Mapping[str, Handler],
         rng: random.Random | None = None,
+        kinds: Collection[str] | None = None,
     ) -> None:
         self._queue = queue
+        self._kinds = kinds
         self._handlers = handlers
         self._rng = rng if rng is not None else random.Random()
 
     def process_next(self, now: datetime | None = None) -> bool:
         """Executa um job pronto. Devolve False se a fila não tinha nada no momento."""
-        reservado = self._queue.claim_next(now)
+        if self._kinds is None:
+            # Publicação vencida sai antes de um lote mais antigo na fila (RN-07).
+            reservado = self._queue.claim_next(now, (KIND_PRIORITARIO,))
+            reservado = reservado or self._queue.claim_next(now)
+        else:
+            reservado = self._queue.claim_next(now, self._kinds)
         if reservado is None:
             return False
         self._executa(reservado, now)
@@ -92,7 +99,11 @@ class Worker:
 
 
 class WorkerPool:
-    """Threads de worker que consomem a fila até `stop()`."""
+    """Threads de worker que consomem a fila até `stop()`.
+
+    Além dos `workers` de uso geral, há um reservado a publicações: um lote de transcrição ou
+    edição ocupa todos os gerais por horas e não pode segurar o que tem horário (RN-07).
+    """
 
     def __init__(
         self,
@@ -110,12 +121,16 @@ class WorkerPool:
 
     def start(self) -> None:
         self._parar.clear()
-        for indice in range(self._quantidade):
-            worker = Worker(self._queue, self._handlers)
+        papeis: list[tuple[str, Collection[str] | None]] = [
+            (str(indice), None) for indice in range(self._quantidade)
+        ]
+        papeis.append((KIND_PRIORITARIO, (KIND_PRIORITARIO,)))
+        for nome, kinds in papeis:
+            worker = Worker(self._queue, self._handlers, kinds=kinds)
             thread = threading.Thread(
                 target=self._laco,
                 args=(worker,),
-                name=f"youchannel-worker-{indice}",
+                name=f"youchannel-worker-{nome}",
                 daemon=True,
             )
             thread.start()
