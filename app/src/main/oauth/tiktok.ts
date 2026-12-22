@@ -110,11 +110,13 @@ export class TikTokOAuth {
     }
   }
 
-  /** Access token válido; renova pelo Worker quando está perto de vencer. */
-  async getAccessToken(): Promise<string> {
+  /** Access token válido; renova pelo Worker perto de vencer, ou já se `forcarRenovacao`. */
+  async getAccessToken(forcarRenovacao = false): Promise<string> {
     const tokens = this.ler()
     if (!tokens) throw new TikTokOAuthError('Nenhuma conta do TikTok conectada.', 'sem_conta')
-    if (tokens.expiresAt - this.now() > MARGEM_RENOVACAO_MS) return tokens.accessToken
+    if (!forcarRenovacao && tokens.expiresAt - this.now() > MARGEM_RENOVACAO_MS) {
+      return tokens.accessToken
+    }
     return (await this.renovar(tokens)).accessToken
   }
 

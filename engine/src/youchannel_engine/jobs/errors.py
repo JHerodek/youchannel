@@ -9,6 +9,10 @@ class TemporaryJobError(Exception):
     """Falha temporária (rede, serviço fora do ar): entra na política de retentativas."""
 
 
+class TokenRecusadoError(TemporaryJobError):
+    """A rede recusou o access token (401): o main precisa renová-lo antes da nova tentativa."""
+
+
 class QuotaExceededError(Exception):
     """Quota da rede esgotada: o job vai a `aguardando_quota` e não conta como tentativa.
 

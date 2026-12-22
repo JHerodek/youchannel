@@ -29,6 +29,7 @@ class ContaIn(BaseModel):
 class TokenIn(BaseModel):
     access_token: str = Field(min_length=1)
     expira_em: datetime
+    renovado: bool = False  # o main forçou a renovação antes de enviar (R17-03)
 
 
 class ContaOut(BaseModel):
@@ -37,26 +38,30 @@ class ContaOut(BaseModel):
     display_name: str
     external_id: str
     state: str
+    # A rede recusou o token (401): o main deve forçar a renovação (R17-03).
+    renovar_acesso: bool = False
 
 
 class ListaContas(BaseModel):
     items: list[ContaOut]
 
 
-def _saida(conta: Account) -> ContaOut:
+def _saida(conta: Account, renovar_acesso: bool = False) -> ContaOut:
     return ContaOut(
         id=conta.id,
         network=conta.network,
         display_name=conta.display_name,
         external_id=conta.external_id,
         state=conta.state,
+        renovar_acesso=renovar_acesso,
     )
 
 
 @router.get("", response_model=ListaContas)
-def listar(session: SessionDep) -> ListaContas:
+def listar(session: SessionDep, request: Request) -> ListaContas:
     contas = session.scalars(select(Account).order_by(Account.id)).all()
-    return ListaContas(items=[_saida(c) for c in contas])
+    segredos = request.app.state.segredos
+    return ListaContas(items=[_saida(c, segredos.token_recusado(c.id)) for c in contas])
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=ContaOut)
@@ -89,7 +94,9 @@ def definir_token(conta_id: int, corpo: TokenIn, session: SessionDep, request: R
     conta = session.get(Account, conta_id)
     if conta is None:
         raise HTTPException(status_code=404, detail="Account not found")
-    request.app.state.segredos.definir_token(conta.id, corpo.access_token, corpo.expira_em)
+    request.app.state.segredos.definir_token(
+        conta.id, corpo.access_token, corpo.expira_em, corpo.renovado
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

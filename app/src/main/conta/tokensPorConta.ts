@@ -5,7 +5,7 @@ import type { ContaDaRede } from '../../shared/ipc'
 import type { VaultLike } from '../vault/vault'
 
 export interface OAuthDeToken {
-  getAccessToken(): Promise<string>
+  getAccessToken(forcarRenovacao?: boolean): Promise<string>
   disconnect(): Promise<void>
 }
 
@@ -72,8 +72,8 @@ export class TokensPorConta {
   }
 
   /** Access token da conta (renova se preciso), lido só do cofre dela. */
-  getAccessToken(conta: ContaDaRede): Promise<string> {
-    return this.sessao(conta).getAccessToken()
+  getAccessToken(conta: ContaDaRede, forcarRenovacao?: boolean): Promise<string> {
+    return this.sessao(conta).getAccessToken(forcarRenovacao)
   }
 
   /** Desconecta só esta conta: os tokens das outras contas da rede ficam como estão. */

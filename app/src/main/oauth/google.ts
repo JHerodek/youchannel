@@ -172,11 +172,13 @@ export class GoogleOAuth {
     }
   }
 
-  /** Access token válido para o motor; renova antes de expirar. */
-  async getAccessToken(): Promise<string> {
+  /** Access token válido para o motor; renova antes de expirar, ou já se `forcarRenovacao`. */
+  async getAccessToken(forcarRenovacao = false): Promise<string> {
     const tokens = this.ler()
     if (!tokens) throw new OAuthError('Nenhuma conta Google conectada.', 'sem_conta')
-    if (tokens.expiresAt - this.now() > MARGEM_RENOVACAO_MS) return tokens.accessToken
+    if (!forcarRenovacao && tokens.expiresAt - this.now() > MARGEM_RENOVACAO_MS) {
+      return tokens.accessToken
+    }
     const resposta = await this.pedirToken({
       grant_type: 'refresh_token',
       refresh_token: tokens.refreshToken,
