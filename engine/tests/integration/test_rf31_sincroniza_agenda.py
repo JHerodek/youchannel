@@ -571,7 +571,7 @@ def test_fc3_t10_tique_no_meio_do_sync_nao_deixa_enfileirada_sem_job(
     original = modulo_sync._intervalo
     tiques: list[list[int]] = []
 
-    def com_tique_no_meio(evento: dict[str, Any]) -> Any:
+    def com_tique_no_meio(evento: dict[str, Any], fuso: str) -> Any:
         if not tiques:
             tiques.append(
                 enfileira_vencidas(
@@ -580,7 +580,7 @@ def test_fc3_t10_tique_no_meio_do_sync_nao_deixa_enfileirada_sem_job(
                     datetime(2026, 12, 20, 10, 0, tzinfo=UTC),
                 )
             )
-        return original(evento)
+        return original(evento, fuso)
 
     monkeypatch.setattr(modulo_sync, "_intervalo", com_tique_no_meio)
 
