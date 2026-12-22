@@ -37,6 +37,23 @@ export function cofreDaConta(cofre: VaultLike, contaId: number): VaultLike {
   }
 }
 
+/**
+ * Reconexão: passa os tokens novos para a conta antes de o motor marcá-la `conectada`. Senão a
+ * entrega ainda lê o token antigo nesse intervalo, e a recusa dele derruba a conta (R12-35). Conta
+ * nova não tem token antigo, e a desconectada não recebe token antes de o motor aceitar.
+ */
+export async function adotarAntesDeConectar(
+  porConta: TokensPorConta,
+  motor: { listarContas(): Promise<ContaDaRede[]> },
+  network: ContaDaRede['network'],
+  externalId: string,
+): Promise<void> {
+  const existente = (await motor.listarContas()).find(
+    (c) => c.network === network && c.externalId === externalId && c.state !== 'desconectada',
+  )
+  if (existente) porConta.adotar(existente)
+}
+
 export class TokensPorConta {
   private readonly sessoes = new Map<number, OAuthDeToken>()
 

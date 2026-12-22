@@ -1,7 +1,7 @@
 // Conta do TikTok (RF-07): OAuth pelo callback, `open_id` como ID externo e registro no motor.
 // O token fica no cofre do main; o motor recebe só a conta (RN-08).
 import type { MotorDaConta } from './contaYoutube'
-import type { TokensPorConta } from './tokensPorConta'
+import { adotarAntesDeConectar, type TokensPorConta } from './tokensPorConta'
 
 /** Nome exibido: a identidade do TikTok não tem endpoint confirmado na doc lida (pendência em INTEGRACOES.md). */
 export const NOME_CONTA_TIKTOK = 'Conta TikTok'
@@ -27,6 +27,9 @@ export class ContaTikTok {
     // Garante um token válido antes de registrar a conta.
     await this.deps.oauth.getAccessToken()
     const openId = await this.deps.oauth.getOpenId()
+    if (this.deps.porConta) {
+      await adotarAntesDeConectar(this.deps.porConta, this.deps.motor(), 'tiktok', openId)
+    }
     const conta = await this.deps.motor().conectarConta({
       network: 'tiktok',
       display_name: NOME_CONTA_TIKTOK,

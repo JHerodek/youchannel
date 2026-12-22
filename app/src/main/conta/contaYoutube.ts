@@ -2,7 +2,7 @@
 // O token fica no cofre do main; o motor recebe só a conta (RN-08).
 import type { ContaDaRede } from '../../shared/ipc'
 import type { FetchLike } from '../oauth/google'
-import type { TokensPorConta } from './tokensPorConta'
+import { adotarAntesDeConectar, type TokensPorConta } from './tokensPorConta'
 
 export const URL_CANAL_YOUTUBE =
   'https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true'
@@ -69,6 +69,9 @@ export class ContaYoutube {
     await this.deps.oauth.connect()
     const token = await this.deps.oauth.getAccessToken()
     const canal = await buscarCanal(this.deps.fetch, token)
+    if (this.deps.porConta) {
+      await adotarAntesDeConectar(this.deps.porConta, this.deps.motor(), 'youtube', canal.id)
+    }
     const conta = await this.deps
       .motor()
       .conectarConta({ display_name: canal.titulo, external_id: canal.id })
