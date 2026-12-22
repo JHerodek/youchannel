@@ -146,4 +146,41 @@ describe('OAuth da Meta pelo callback (RF-07, RN-15)', () => {
     expect(oauth.status()).toEqual({ connected: false })
     expect(cofre.dados.has(VAULT_KEY_META)).toBe(false)
   })
+
+  it('rn15_meta_longa_duracao_guarda_token_longo_e_validade_no_cofre_e_pede_reconexao', async () => {
+    // Resposta gravada do Worker: token de longa duração (~60 dias) com expires_in.
+    const VALIDADE_S = 5184000
+    const cofre = cofreEmMemoria()
+    let agora = 1_000_000
+    const oauth = new MetaOAuth({
+      appId: 'app-teste',
+      callbackUrl: 'https://oauth.example.workers.dev',
+      vault: cofre as unknown as Vault,
+      pausaFinalMs: 0,
+      now: () => agora,
+      openExternal: async (url) => {
+        const state = new URL(url).searchParams.get('state') ?? ''
+        const porta = state.split('.').pop()
+        const destino = new URL(`http://127.0.0.1:${porta}/callback`)
+        destino.search = new URLSearchParams({
+          state,
+          provedor: 'meta',
+          access_token: 'EAAB-token-longo',
+          token_type: 'bearer',
+          expires_in: String(VALIDADE_S),
+        }).toString()
+        await fetch(destino, { redirect: 'manual' })
+      },
+    })
+
+    await oauth.connect()
+    const guardado = JSON.parse(cofre.dados.get(VAULT_KEY_META) ?? '{}')
+    expect(guardado.accessToken).toBe('EAAB-token-longo')
+    expect(guardado.expiresAt).toBe(agora + VALIDADE_S * 1000)
+    expect(await oauth.getAccessToken()).toBe('EAAB-token-longo')
+
+    // Vencido o prazo, o app não entrega token e pede reconexão (erro 'expirado').
+    agora = guardado.expiresAt
+    await expect(oauth.getAccessToken()).rejects.toMatchObject({ codigo: 'expirado' })
+  })
 })
