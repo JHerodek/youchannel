@@ -10,19 +10,21 @@ import threading
 from datetime import UTC, datetime
 
 from youchannel_engine.jobs.errors import TemporaryJobError
+from youchannel_engine.pipeline.metadata.factory import PROVEDOR_PADRAO
 
 
 class SegredosEmMemoria:
     def __init__(self) -> None:
-        self._llm: str | None = None
+        self._llm: dict[str, str] = {}
         self._tokens: dict[int, tuple[str, datetime]] = {}
         self._trava = threading.Lock()
 
-    def definir_llm(self, chave: str) -> None:
-        self._llm = chave
+    def definir_llm(self, chave: str, provedor: str = PROVEDOR_PADRAO) -> None:
+        """Guarda a chave do provedor: uma nunca é enviada no lugar da outra."""
+        self._llm[provedor] = chave
 
-    def llm(self) -> str | None:
-        return self._llm
+    def llm(self, provedor: str = PROVEDOR_PADRAO) -> str | None:
+        return self._llm.get(provedor)
 
     def definir_token(self, conta_id: int, token: str, expira_em: datetime) -> None:
         """Guarda o access token da conta e até quando ele vale (o main o renova e reenvia).

@@ -136,10 +136,10 @@ def _cliente_do_llm(engine: Engine, segredos: SegredosEmMemoria) -> Callable[[],
     """A chave vem da memória do motor, entregue pelo main; nunca do banco ou do payload."""
 
     def fabrica() -> LLMClient:
-        chave = segredos.llm()
+        provedor, modelo = configuracao_llm(engine)
+        chave = segredos.llm(provedor)
         if not chave:
             raise TemporaryJobError("chave do LLM não configurada: informe em Configurações")
-        provedor, modelo = configuracao_llm(engine)
         return criar_cliente(provedor, chave, modelo)
 
     return fabrica

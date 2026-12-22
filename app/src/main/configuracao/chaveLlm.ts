@@ -7,7 +7,7 @@ export interface CofreDaChave {
 
 export interface MotorDaChave {
   testarChaveLlm(provedor: string, modelo: string | null, chave: string): Promise<void>
-  definirChaveLlm(chave: string): Promise<void>
+  definirChaveLlm(chave: string, provedor: string): Promise<void>
 }
 
 export function chaveNoCofre(provedor: string): string {
@@ -23,7 +23,7 @@ export async function salvarChaveLlm(
 ): Promise<void> {
   await deps.motor.testarChaveLlm(provedor, modelo, chave)
   deps.cofre.set(chaveNoCofre(provedor), chave)
-  await deps.motor.definirChaveLlm(chave)
+  await deps.motor.definirChaveLlm(chave, provedor)
 }
 
 /** Ao subir o motor, entrega a chave guardada do provedor escolhido. Sem chave, não faz nada. */
@@ -33,6 +33,15 @@ export async function entregarChaveSalva(
 ): Promise<boolean> {
   const chave = deps.cofre.get(chaveNoCofre(provedor))
   if (!chave) return false
-  await deps.motor.definirChaveLlm(chave)
+  await deps.motor.definirChaveLlm(chave, provedor)
   return true
+}
+
+/** Depois de gravar as Configurações: se o provedor mudou, entrega a chave guardada dele. */
+export async function reentregarAoTrocarProvedor(
+  deps: { cofre: CofreDaChave; motor: MotorDaChave },
+  mudancas: Record<string, unknown>,
+): Promise<void> {
+  const provedor = mudancas['llm_provider']
+  if (typeof provedor === 'string') await entregarChaveSalva(deps, provedor)
 }

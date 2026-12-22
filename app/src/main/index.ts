@@ -48,7 +48,11 @@ import {
   oauthFalso,
   oauthTikTokFalso,
 } from './conta/fakes'
-import { entregarChaveSalva, salvarChaveLlm } from './configuracao/chaveLlm'
+import {
+  entregarChaveSalva,
+  reentregarAoTrocarProvedor,
+  salvarChaveLlm,
+} from './configuracao/chaveLlm'
 import { MetaOAuth, VAULT_KEY_META } from './oauth/meta'
 import { TikTokOAuth, VAULT_KEY_TIKTOK, type FetchLikeTikTok } from './oauth/tiktok'
 import {
@@ -456,6 +460,11 @@ void app.whenReady().then(() => {
       const atual = await motorPronto().gravarConfiguracoes(mudancas)
       if (typeof mudancas.start_with_windows === 'boolean' && app.isPackaged) {
         app.setLoginItemSettings(opcoesDeInicio(mudancas.start_with_windows))
+      }
+      try {
+        await reentregarAoTrocarProvedor({ cofre: cofreDoApp(), motor: motorPronto() }, mudancas)
+      } catch (erro) {
+        logs.escrever('erro', `chave do LLM não entregue ao motor: ${String(erro)}`)
       }
       return atual
     },

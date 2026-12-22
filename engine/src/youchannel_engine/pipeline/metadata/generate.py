@@ -6,6 +6,7 @@ import json
 from collections.abc import Iterable
 from typing import TypeGuard
 
+from youchannel_engine.pipeline.metadata.json_text import decodifica_json
 from youchannel_engine.pipeline.metadata.prompts import monta_prompt
 from youchannel_engine.pipeline.metadata.types import (
     InvalidLLMOutputError,
@@ -18,7 +19,7 @@ from youchannel_engine.pipeline.metadata.types import (
 def interpreta_resposta(bruta: str) -> NetworkMetadata:
     """Valida o JSON devolvido pelo LLM. Qualquer desvio do formato vira InvalidLLMOutputError."""
     try:
-        dados = json.loads(bruta)
+        dados = decodifica_json(bruta)
     except json.JSONDecodeError as exc:
         raise InvalidLLMOutputError("resposta do LLM não é JSON") from exc
     if not isinstance(dados, dict):
