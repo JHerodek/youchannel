@@ -284,12 +284,35 @@ def redes_a_agendar(session: Session, item_id: int, *, cancelada_ocupa: bool = F
     """
     regra = regra_ativa(session)
     contas, _ = alvos_de_publicacao(session, item_id, regra)
+    ocupadas = _contas_com_publicacao(session, item_id, cancelada_ocupa=cancelada_ocupa)
+    com_conta = {conta.network for conta in contas if conta.id not in ocupadas}
+    return [rede for rede in regra.redes if rede in com_conta]
+
+
+def _contas_com_publicacao(
+    session: Session, item_id: int, *, cancelada_ocupa: bool = False
+) -> set[int]:
     consulta = select(Publication.account_id).where(Publication.item_id == item_id)
     if not cancelada_ocupa:
         consulta = consulta.where(Publication.state != "cancelado")
-    contas_ocupadas = set(session.scalars(consulta).all())
-    com_conta = {conta.network for conta in contas if conta.id not in contas_ocupadas}
-    return [rede for rede in regra.redes if rede in com_conta]
+    return set(session.scalars(consulta).all())
+
+
+def contas_que_faltam(
+    session: Session, item_id: int, regra: Regra, contas: list[Account]
+) -> list[Account]:
+    """Das `contas`, as que receberiam publicação nova do item (R12-12).
+
+    Saem as que já têm publicação ativa dele e as de rede sem metadados. Item sem metadado
+    nenhum não permite separar por rede: ficam todas as sem publicação.
+    """
+    ocupadas = _contas_com_publicacao(session, item_id)
+    _, metadados = alvos_de_publicacao(session, item_id, regra)
+    return [
+        conta
+        for conta in contas
+        if conta.id not in ocupadas and (not metadados or conta.network in metadados)
+    ]
 
 
 def agenda_redes_faltantes(
@@ -319,9 +342,8 @@ def agenda_redes_faltantes(
         session.rollback()
         raise review.AcaoInvalidaError("item mudou de estado; tente de novo em instantes")
     regra = regra_ativa(session)
-    faltantes = set(redes_a_agendar(session, item_id))
     contas, metadados = alvos_de_publicacao(session, item_id, regra)
-    novas = [conta for conta in contas if conta.network in faltantes]
+    novas = contas_que_faltam(session, item_id, regra, contas)
     if novas:
         cria_publicacoes(session, item_id, regra, novas, metadados, horario, agora)
     com_conta = {conta.network for conta in contas}

@@ -11,11 +11,12 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from youchannel_engine import settings_store
+from youchannel_engine import review, settings_store
 from youchannel_engine.api.v1.deps import SessionDep
 from youchannel_engine.db.models import Account, Item
 from youchannel_engine.pipeline.automatico import (
     ESTADO_CONTA_CONECTADA,
+    contas_que_faltam,
     proximo_horario_livre,
     regra_ativa,
 )
@@ -112,12 +113,14 @@ def proximo(
     """Próximo pico livre nas contas em que a Revisão agendaria (R12-8).
 
     Para a primeira rede da regra, escolhe como o modo automático (média dos picos da regra);
-    com `item_id`, as publicações do próprio item não ocupam o horário (R12-11).
+    com `item_id`, as publicações do próprio item não ocupam o horário (R12-11). Em item
+    aprovado, só contam as contas que ainda vão receber publicação dele (R12-12).
     """
     _rede_conhecida(rede)
     engine = request.app.state.engine
     fuso = settings_store.valor(engine, "timezone")
-    if item_id is not None and session.get(Item, item_id) is None:
+    item = None if item_id is None else session.get(Item, item_id)
+    if item_id is not None and item is None:
         raise HTTPException(status_code=404, detail=f"item {item_id} não existe")
     regra = regra_ativa(session)
     base = None
@@ -129,12 +132,15 @@ def proximo(
             Account.network.in_(regra.redes), Account.state == ESTADO_CONTA_CONECTADA
         )
     ).all()
+    destino = list(contas)
+    if item is not None and item.state == review.ITEM_APROVADO:
+        destino = contas_que_faltam(session, item.id, regra, destino)
     try:
         momento: datetime | None = proximo_horario_livre(
             engine,
             session,
             regra,
-            list(contas),
+            destino,
             datetime.now(UTC),
             fuso,
             base=base,
