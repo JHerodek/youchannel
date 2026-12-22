@@ -433,8 +433,7 @@ def _remoto_do_compromisso(
         compromisso.reminder_fired_at = None  # remarcado: o lembrete vale para o novo horário
     compromisso.starts_at = inicio
     compromisso.ends_at = fim
-    compromisso.location = evento.get("location") or None
-    compromisso.notes = evento.get("description") or None
+    compromisso.location, compromisso.notes = _local_e_notas(evento, compromisso)
     compromisso.updated_at = instante_remoto
     if link is not None:
         link.remote_etag = evento.get("etag")
@@ -739,15 +738,48 @@ def _apagar(remoto: ClienteRemoto, evento_id: str) -> None:
 
 
 def _corpo_compromisso(compromisso: Appointment, fuso: str = FUSO_PADRAO) -> dict[str, Any]:
+    """Sem local, o link vai no local do evento; com local, na última linha da descrição
+    (RF-31). `_local_e_notas` desfaz isso na volta.
+    """
+    local = compromisso.location or ""
+    descricao = compromisso.notes or ""
+    if compromisso.link:
+        if not local:
+            local = compromisso.link
+        else:
+            descricao = f"{descricao}\n\n{compromisso.link}" if descricao else compromisso.link
     return {
         "summary": compromisso.title,
-        "location": compromisso.location or "",
-        "description": compromisso.notes or "",
+        "location": local,
+        "description": descricao,
         **_datas(compromisso.starts_at, compromisso.ends_at, compromisso.all_day, fuso),
         "extendedProperties": {
             "private": {"youchannel_id": f"compromisso:{compromisso.id}"},
         },
     }
+
+
+def _local_e_notas(
+    evento: dict[str, Any], compromisso: Appointment
+) -> tuple[str | None, str | None]:
+    """Local e notas vindos do Google, sem o link que o app pôs neles (R15-06).
+
+    O link do app continua no campo próprio. Nas notas, só sai a linha que exceder as que a
+    pessoa já tinha escrito com o mesmo link.
+    """
+    local = evento.get("location") or ""
+    descricao = evento.get("description") or ""
+    link = compromisso.link
+    if link:
+        if local == link and compromisso.location != link:
+            local = ""
+        linhas = descricao.split("\n")
+        if linhas.count(link) > (compromisso.notes or "").split("\n").count(link):
+            posicao = max(i for i, linha in enumerate(linhas) if linha == link)
+            inicio = posicao - 1 if posicao and not linhas[posicao - 1] else posicao
+            del linhas[inicio : posicao + 1]
+            descricao = "\n".join(linhas)
+    return local or None, descricao or None
 
 
 def _corpo_publicacao(session: Session, publicacao: Publication) -> dict[str, Any]:
