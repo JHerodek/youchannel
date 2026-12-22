@@ -20,7 +20,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
-from typing import Any, Protocol, cast
+from typing import Any, Protocol, TypeGuard, cast
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, update
@@ -37,6 +37,7 @@ from youchannel_engine.scheduler.dispatch import (
 )
 
 CHAVE_SYNC_TOKEN = "google_calendar_sync_token"
+CHAVE_DA_SINCRONIZACAO = "google_calendar_sync"
 # Mesma regra da rota de reagendar (api/v1/publicacoes.py): `falhou` também pode ser reagendada.
 ESTADOS_REAGENDAVEIS = frozenset(
     {"agendado", "atrasado", "aguardando_quota", "falhou", "requer_acao"}
@@ -104,7 +105,10 @@ def sincronizar(
     marcar: set[int] = set()
     for evento in mudancas:
         _aplicar_remoto(session, evento, agora, resultado, escopo, marcar)
-    _gravar_token(session, novo_token)
+    # Modo trocado durante o ciclo: sem gravar o token, o próximo ciclo lista tudo (R10-3).
+    escolha = session.get(Setting, CHAVE_DA_SINCRONIZACAO)
+    if escolha is None or escolha.value == modo:
+        _gravar_token(session, novo_token)
     # A escrita local do que veio do Google é uma transação só, sem nenhuma chamada de rede.
     session.commit()
     _enviar_locais(session, remoto, agora, resultado, escopo, marcar)
@@ -196,6 +200,12 @@ def _chave_do_vinculo(session: Session, evento: dict[str, Any]) -> tuple[str, in
     return None
 
 
+def _e_o_evento_vinculado(
+    link: CalendarLink | None, evento: dict[str, Any]
+) -> TypeGuard[CalendarLink]:
+    return link is not None and link.google_event_id == str(evento.get("id"))
+
+
 def _criar_compromisso_do_remoto(
     session: Session,
     evento: dict[str, Any],
@@ -245,12 +255,13 @@ def _remoto_do_compromisso(
         return
     link = _link_do_compromisso(session, ident)
     if evento.get("status") == "cancelled":
+        if not _e_o_evento_vinculado(link, evento):
+            return  # evento antigo, que a listagem completa devolve de novo
         if compromisso.state != ESTADO_CANCELADO_COMPROMISSO:
             compromisso.state = ESTADO_CANCELADO_COMPROMISSO
             compromisso.updated_at = agora
             resultado.recebidos += 1
-        if link is not None:
-            session.delete(link)
+        session.delete(link)
         return
     if link is not None and evento.get("etag") == link.remote_etag:
         return  # eco da nossa própria escrita: nada mudou no Google desde o último envio
