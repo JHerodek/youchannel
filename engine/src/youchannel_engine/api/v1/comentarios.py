@@ -22,7 +22,9 @@ from youchannel_engine.comments.analysis.job import (
     KIND_ANALISAR_COMENTARIOS,
     analise_semanal_ligada,
 )
-from youchannel_engine.db.models import ClassificacaoDoComentario, Comentario, TemaSugerido
+from youchannel_engine.comments.coleta import KIND_COLETAR_COMENTARIOS, coleta_com_conta
+from youchannel_engine.db.models import ClassificacaoDoComentario, Comentario, Job, TemaSugerido
+from youchannel_engine.jobs.queue import JobState
 
 router = APIRouter(prefix="/comentarios", tags=["comentários"])
 EXEMPLOS_POR_CATEGORIA = 3
@@ -70,6 +72,23 @@ def _no_periodo(consulta: Any, inicio: date | None, fim: date | None, fuso: Zone
 def _ultimo(session: Session, coluna: Any) -> datetime | None:
     valor = session.scalar(select(func.max(coluna)))
     return valor if valor is None else valor.replace(tzinfo=UTC) if valor.tzinfo is None else valor
+
+
+def _ultima_coleta(session: Session) -> datetime | None:
+    """Fim do último job de coleta concluído (R16-03).
+
+    Sem nenhum (só coleta interrompida, ex.: por quota), vale a do comentário mais recente.
+    """
+    valor = session.scalar(
+        select(func.max(Job.updated_at)).where(
+            Job.kind == KIND_COLETAR_COMENTARIOS,
+            Job.state == JobState.CONCLUIDO,
+            coleta_com_conta(),
+        )
+    )
+    if valor is None:
+        return _ultimo(session, Comentario.coletado_em)
+    return valor if valor.tzinfo is not None else valor.replace(tzinfo=UTC)
 
 
 @router.get("/analise", response_model=AnaliseOut)
@@ -127,7 +146,7 @@ def ler_analise(
             )
             for video_id, dados in por_video.items()
         ],
-        ultima_coleta=_ultimo(session, Comentario.coletado_em),
+        ultima_coleta=_ultima_coleta(session),
         ultima_analise=_ultimo(session, ClassificacaoDoComentario.analisado_em),
         analise_semanal=analise_semanal_ligada(session),
     )
