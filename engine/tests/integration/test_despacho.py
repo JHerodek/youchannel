@@ -952,3 +952,38 @@ def test_r10_15_publicando_com_outro_job_em_execucao_nao_muda(
 
     assert adaptador.chamadas == []
     assert _estado(banco, pid)[0] == "publicando"
+
+
+@pytest.mark.parametrize("estado", [ENFILEIRADA, FALHOU])
+def test_r11_2_envio_confirmado_alem_de_2h_nao_vai_a_atrasado(
+    banco: Engine, tmp_path: Path, estado: str
+) -> None:
+    """R11-2: "TikTok ainda processa" deixa a publicação fora de `publicando` com o ID gravado."""
+    pid = _publicacao(
+        banco, tmp_path, agendada=datetime.now(UTC) - timedelta(hours=3), estado=estado
+    )
+    with Session(banco) as session:
+        session.execute(update(Publication).where(Publication.id == pid).values(external_id="vid1"))
+        session.commit()
+    adaptador = PublisherFalso()
+
+    criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda _c: "t")(_ctx(banco, pid))
+
+    assert [chamada[0] for chamada in adaptador.chamadas] == ["upload"]  # consulta a rede
+    assert _estado(banco, pid)[0] == PUBLICADO
+
+
+@pytest.mark.parametrize("estado", [ENFILEIRADA, FALHOU])
+def test_r11_2_sem_envio_confirmado_alem_de_2h_continua_indo_a_atrasado(
+    banco: Engine, tmp_path: Path, estado: str
+) -> None:
+    """R11-2, RN-07: sem o ID da rede a tolerância de 2 h continua valendo."""
+    pid = _publicacao(
+        banco, tmp_path, agendada=datetime.now(UTC) - timedelta(hours=3), estado=estado
+    )
+    adaptador = PublisherFalso()
+
+    criar_handler_publicacao(banco, {"tiktok": adaptador}, lambda _c: "t")(_ctx(banco, pid))
+
+    assert adaptador.chamadas == []
+    assert _estado(banco, pid)[0] == ATRASADO
