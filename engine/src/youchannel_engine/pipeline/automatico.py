@@ -7,6 +7,7 @@ nas redes da regra. Sem conta, o item fica para revisão, sem agendamento.
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from threading import Lock
 from typing import Any, cast
 from zoneinfo import ZoneInfo
 
@@ -24,6 +25,18 @@ from youchannel_engine.scheduler.peaks import proximo_pico
 REGRA_PADRAO = Regra(nome="padrao", redes=("youtube",), intervalo_minutos=0)
 ESTADO_AGENDADO = "agendado"
 ESTADO_CONTA_CONECTADA = "conectada"
+# Publicação nestes estados ocupa o horário na conta (R11-8). `publicado` entra pelo envio
+# antecipado do YouTube, que já vale como publicado antes do horário (`publishAt`).
+ESTADOS_QUE_OCUPAM_HORARIO = (
+    ESTADO_AGENDADO,
+    "enfileirada",
+    "publicando",
+    "aguardando_quota",
+    "atrasado",
+    "publicado",
+)
+# Um lote roda em mais de um worker: escolher o horário e gravar é um passo só (R11-8).
+_trava_de_agendamento = Lock()
 
 
 def proxima_hora_cheia(agora: datetime, fuso: ZoneInfo) -> datetime:
@@ -39,6 +52,13 @@ def proximo_horario(engine: Engine, regra: Regra, agora: datetime, fuso: str) ->
     Só entram na média as redes com tabela de picos. O resultado é a base do cross-posting:
     as redes saem nos horários da regra a partir dele.
     """
+    picos = _proximos_picos(engine, regra, agora, fuso)
+    if not picos:
+        return proxima_hora_cheia(agora, ZoneInfo(fuso))
+    return _media(picos)
+
+
+def _proximos_picos(engine: Engine, regra: Regra, agora: datetime, fuso: str) -> list[datetime]:
     picos: list[datetime] = []
     for rede in regra.redes:
         try:
@@ -47,11 +67,45 @@ def proximo_horario(engine: Engine, regra: Regra, agora: datetime, fuso: str) ->
             continue
         if pico is not None:
             picos.append(pico)
-    if not picos:
-        return proxima_hora_cheia(agora, ZoneInfo(fuso))
+    return picos
+
+
+def _media(picos: list[datetime]) -> datetime:
     referencia = picos[0]
     media = sum(((pico - referencia) for pico in picos), timedelta()) // len(picos)
     return referencia + media
+
+
+def proximo_horario_livre(
+    engine: Engine,
+    session: Session,
+    regra: Regra,
+    contas: list[Account],
+    agora: datetime,
+    fuso: str,
+) -> datetime:
+    """Primeiro horário-base em que nenhuma das contas tem publicação no mesmo instante (R11-8).
+
+    Avança pico a pico, sem limite: as publicações são finitas, então sempre há um livre.
+    """
+    ocupados = {
+        (conta_id, horario)
+        for conta_id, horario in session.execute(
+            select(Publication.account_id, Publication.scheduled_for).where(
+                Publication.account_id.in_([conta.id for conta in contas]),
+                Publication.state.in_(ESTADOS_QUE_OCUPAM_HORARIO),
+                Publication.scheduled_for > agora,
+            )
+        ).all()
+    }
+    desde = agora
+    while True:
+        horario = proximo_horario(engine, regra, desde, fuso)
+        da_rede = dict(horarios(regra, horario))
+        if not any((conta.id, da_rede[conta.network]) in ocupados for conta in contas):
+            return horario
+        # A partir do pico mais cedo da média: assim o próximo horário é sempre posterior.
+        desde = min(_proximos_picos(engine, regra, desde, fuso), default=horario)
 
 
 def regra_ativa(session: Session) -> Regra:
@@ -211,7 +265,7 @@ def agenda_redes_faltantes(
 
 def aplica_modo_automatico(engine: Engine, item_id: int, agora: datetime) -> bool:
     """Aprova e agenda o item nas redes da regra (RF-06, RF-12). Devolve se agendou."""
-    with Session(engine) as session:
+    with _trava_de_agendamento, Session(engine) as session:
         if settings_store.valor(engine, "review_mode") != "automatico":
             return False
         item = session.get(Item, item_id)
@@ -222,7 +276,8 @@ def aplica_modo_automatico(engine: Engine, item_id: int, agora: datetime) -> boo
         contas, metadados = alvos_de_publicacao(session, item_id, regra)
         if not contas:
             return False
-        horario = proximo_horario(engine, regra, agora, settings_store.valor(engine, "timezone"))
+        fuso = settings_store.valor(engine, "timezone")
+        horario = proximo_horario_livre(engine, session, regra, contas, agora, fuso)
         try:
             review.aprova(session, item_id, horario, agora=agora)
         except review.AcaoInvalidaError:
