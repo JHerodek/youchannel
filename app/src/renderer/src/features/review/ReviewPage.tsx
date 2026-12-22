@@ -77,6 +77,10 @@ export function ReviewPage() {
   // Cada abertura de vídeo tem um número: resposta de outra abertura é descartada.
   const aberturaRef = useRef(0)
   const pendentesRef = useRef(new Map<string, EdicaoPendente>())
+  // Vídeo carregado na tela, para o que roda fora da renderização.
+  const revisaoAbertaRef = useRef<RevisaoDoVideo | null>(null)
+  // Cada pedido de pico tem um número: resposta de um pedido anterior é descartada.
+  const pedidoDePicoRef = useRef(0)
 
   useEffect(() => {
     let ativo = true
@@ -100,6 +104,23 @@ export function ReviewPage() {
     }
   }, [])
 
+  /** RF-11: sugere o próximo pico da primeira rede da regra e o usa como horário inicial. */
+  async function sugerirPico(carregada: RevisaoDoVideo, abertura: number): Promise<void> {
+    const pedido = ++pedidoDePicoRef.current
+    const rede = carregada.redesDaRegra[0]
+    if (!rede) return
+    try {
+      // As publicações do próprio item não ocupam o horário dele (R12-11). Item em revisão
+      // também pode tê-las, se voltou de aprovado (R12-30), então o id vai sempre (R12-32).
+      const pico = await window.youchannel.lerProximoPico(rede, carregada.item.id)
+      if (abertura === aberturaRef.current && pedido === pedidoDePicoRef.current) {
+        setPicoUtc(pico.momentoUtc)
+      }
+    } catch {
+      // sem sugestão: o horário continua em branco para o usuário escolher
+    }
+  }
+
   useEffect(() => {
     // O horário é sugerido e aprovado no fuso das Configurações (RN-09). O motor pode ainda não
     // estar pronto: tenta até ler, e relê quando as Configurações são salvas.
@@ -120,6 +141,10 @@ export function ReviewPage() {
       clearTimeout(timer)
       setFuso(null)
       void ler(++leitura)
+      // O pico guardado é do fuso antigo: pede outro. O horário digitado não muda (RF-11).
+      setPicoUtc(null)
+      const aberta = revisaoAbertaRef.current
+      if (aberta) void sugerirPico(aberta, aberturaRef.current)
     }
     void ler(leitura)
     window.addEventListener(EVENTO_CONFIGURACOES_SALVAS, reler)
@@ -142,6 +167,7 @@ export function ReviewPage() {
       const novaRevisao = await window.youchannel.lerRevisao(videoId)
       if (abertura !== aberturaRef.current) return
       setRevisao(novaRevisao)
+      revisaoAbertaRef.current = novaRevisao
       setVersao((v) => v + 1)
       setHorarioDigitado(null)
       setPicoUtc(null)
@@ -157,20 +183,6 @@ export function ReviewPage() {
     await carregarMiniaturas(videoId, abertura)
     if (abertura !== aberturaRef.current) return
     await carregarEtapas(videoId, abertura)
-  }
-
-  /** RF-11: sugere o próximo pico da primeira rede da regra e o usa como horário inicial. */
-  async function sugerirPico(carregada: RevisaoDoVideo, abertura: number): Promise<void> {
-    const rede = carregada.redesDaRegra[0]
-    if (!rede) return
-    try {
-      // As publicações do próprio item não ocupam o horário dele (R12-11). Item em revisão
-      // também pode tê-las, se voltou de aprovado (R12-30), então o id vai sempre (R12-32).
-      const pico = await window.youchannel.lerProximoPico(rede, carregada.item.id)
-      if (abertura === aberturaRef.current) setPicoUtc(pico.momentoUtc)
-    } catch {
-      // sem sugestão: o horário continua em branco para o usuário escolher
-    }
   }
 
   async function carregarEtapas(videoId: number, abertura: number): Promise<void> {
@@ -375,6 +387,9 @@ export function ReviewPage() {
       ? (revisao.redesSemMetadados ?? []).map((rede) => rede.network)
       : []
 
+  // RF-05: o motor só aceita edição antes da aprovação.
+  const somenteLeitura = revisao !== null && revisao.item.state !== 'transcrito'
+
   const textos = TEXTOS.revisao
   return (
     <section aria-labelledby="titulo-revisao" className="w-full max-w-2xl space-y-4">
@@ -517,15 +532,23 @@ export function ReviewPage() {
           <div className="space-y-4">
             <h3 className="font-semibold">{textos.metadados}</h3>
             {revisao.metadata.length === 0 && <p className="text-sm">{textos.semMetadados}</p>}
+            {somenteLeitura && (
+              <p className="text-sm">
+                {revisao.item.state === 'aprovado'
+                  ? textos.textoAprovadoBloqueado
+                  : textos.textoBloqueado}
+              </p>
+            )}
             {formularios.map((linha) => (
               <FormularioDaRede
                 // Texto que muda no motor (LLM que terminou depois) recria o formulário:
                 // ninguém aprova o que não está na tela (R12-43).
-                key={`${versao}-${linha.network}-${JSON.stringify([linha.title, linha.description, linha.hashtags, linha.tags])}`}
+                key={`${versao}-${linha.network}-${somenteLeitura}-${JSON.stringify([linha.title, linha.description, linha.hashtags, linha.tags])}`}
                 linha={linha}
                 onSalvar={(edicao) => salvar(linha.network, edicao)}
                 onPendente={registrarPendente}
                 bloqueado={decidindo}
+                somenteLeitura={somenteLeitura}
               />
             ))}
           </div>
@@ -604,12 +627,14 @@ function FormularioDaRede({
   onSalvar,
   onPendente,
   bloqueado,
+  somenteLeitura,
 }: {
   linha: MetadadosDaRede
   onSalvar: (edicao: EdicaoDeMetadados) => Promise<void>
   /** Registra a edição ainda não salva (ou null), para a aprovação gravá-la. */
   onPendente: (rede: string, pendente: EdicaoPendente | null) => void
   bloqueado: boolean
+  somenteLeitura: boolean
 }) {
   const textos = TEXTOS.revisao
   const [titulo, setTitulo] = useState(linha.title)
@@ -657,6 +682,7 @@ function FormularioDaRede({
         valor={titulo}
         onMudar={setTitulo}
         contador={contadores.titulo}
+        somenteLeitura={somenteLeitura}
         multilinha={false}
       />
       <ContadorDeCampo
@@ -665,6 +691,7 @@ function FormularioDaRede({
         valor={descricao}
         onMudar={setDescricao}
         contador={contadores.descricao}
+        somenteLeitura={somenteLeitura}
         multilinha
       />
       <label className="block space-y-1">
@@ -672,6 +699,7 @@ function FormularioDaRede({
         <input
           className="w-full rounded border border-neutral-400 p-2"
           value={hashtags}
+          readOnly={somenteLeitura}
           onChange={(evento) => setHashtags(evento.target.value)}
         />
         <span className={`block text-sm ${contadores.hashtags.excedido ? 'font-semibold' : ''}`}>
@@ -689,6 +717,7 @@ function FormularioDaRede({
         valor={tags}
         onMudar={setTags}
         contador={contadores.tags}
+        somenteLeitura={somenteLeitura}
         multilinha={false}
       />
       {excedido && (
@@ -699,7 +728,7 @@ function FormularioDaRede({
       <button
         type="button"
         className="rounded border border-neutral-400 px-3 py-1 disabled:opacity-50"
-        disabled={!salvavel || salvando}
+        disabled={somenteLeitura || !salvavel || salvando}
         onClick={() => void salvar()}
       >
         {salvando ? textos.salvando : textos.salvar}
@@ -715,6 +744,7 @@ function ContadorDeCampo({
   onMudar,
   contador,
   multilinha,
+  somenteLeitura,
 }: {
   id: string
   rotulo: string
@@ -722,6 +752,7 @@ function ContadorDeCampo({
   onMudar: (valor: string) => void
   contador: Contador
   multilinha: boolean
+  somenteLeitura: boolean
 }) {
   const classeCampo = 'w-full rounded border border-neutral-400 p-2'
   const campo = multilinha ? (
@@ -730,6 +761,7 @@ function ContadorDeCampo({
       className={classeCampo}
       rows={4}
       value={valor}
+      readOnly={somenteLeitura}
       onChange={(evento) => onMudar(evento.target.value)}
     />
   ) : (
@@ -737,6 +769,7 @@ function ContadorDeCampo({
       id={id}
       className={classeCampo}
       value={valor}
+      readOnly={somenteLeitura}
       onChange={(evento) => onMudar(evento.target.value)}
     />
   )
