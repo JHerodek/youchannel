@@ -271,6 +271,8 @@ export const TEXTOS = {
     idNaRede: 'ID na rede',
     avisoHorarioAntigo: (horario: string): string =>
       `Atenção: o YouTube já tinha recebido este vídeo com o horário anterior (${horario}) e o novo horário não foi aplicado. Ajuste no YouTube Studio.`,
+    avisoVisibilidadeAntiga: (visibilidade: string): string =>
+      `Atenção: o YouTube já tinha recebido este vídeo com a visibilidade anterior (${visibilidade}) e a nova não foi aplicada. Ajuste no YouTube Studio.`,
     job: (id: number): string => `Job ${id}`,
     tentativasDoJob: (quantidade: number): string =>
       quantidade === 1 ? '1 tentativa' : `${quantidade} tentativas`,

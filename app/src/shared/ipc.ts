@@ -306,6 +306,8 @@ export interface PublicacaoResumo {
   url: string | null
   /** R10-16: horário antigo com que o YouTube ficou (ajustar no Studio). */
   stalePublishAt?: string | null
+  /** R12-4: visibilidade antiga com que o YouTube ficou (ajustar no Studio). */
+  staleVisibility?: 'public' | 'unlisted' | 'private' | null
 }
 
 export interface ListaDePublicacoes {

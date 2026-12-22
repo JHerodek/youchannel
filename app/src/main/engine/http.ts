@@ -642,6 +642,7 @@ interface PublicacaoJson {
   external_id: string | null
   url: string | null
   stale_publish_at?: string | null
+  stale_visibility?: PublicacaoResumo['staleVisibility']
 }
 
 function paraPublicacao(publicacao: PublicacaoJson): PublicacaoResumo {
@@ -657,6 +658,7 @@ function paraPublicacao(publicacao: PublicacaoJson): PublicacaoResumo {
     externalId: publicacao.external_id,
     url: publicacao.url,
     stalePublishAt: publicacao.stale_publish_at ?? null,
+    staleVisibility: publicacao.stale_visibility ?? null,
   }
 }
 
