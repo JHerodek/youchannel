@@ -93,6 +93,7 @@ def proximo_horario_livre(
     *,
     base: Regra | None = None,
     ignorar_publicacao: int | None = None,
+    ignorar_item: int | None = None,
     exige_pico: bool = False,
 ) -> datetime:
     """Primeiro horário-base em que nenhuma das contas tem publicação no mesmo instante (R11-8).
@@ -105,6 +106,7 @@ def proximo_horario_livre(
 
     `base` é a regra cujos picos formam o horário-base (sem ela, a própria `regra`), e
     `ignorar_publicacao` é a que está sendo remarcada: ela não ocupa o horário contra si.
+    Com `ignorar_item`, nenhuma publicação desse item ocupa (sugestão feita para ele, R12-11).
     """
     base = base or regra
     ocupados = {
@@ -115,6 +117,7 @@ def proximo_horario_livre(
                 Publication.state.in_(ESTADOS_QUE_OCUPAM_HORARIO),
                 Publication.scheduled_for > agora,
                 Publication.id != ignorar_publicacao if ignorar_publicacao is not None else true(),
+                Publication.item_id != ignorar_item if ignorar_item is not None else true(),
             )
         ).all()
     }

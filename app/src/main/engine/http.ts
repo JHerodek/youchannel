@@ -493,8 +493,9 @@ export class EngineHttp {
     return paraRevisao(dados as RevisaoJson)
   }
 
-  async lerProximoPico(rede: string): Promise<ProximoPico> {
-    const dados = (await this.pedir('GET', `/api/v1/peaks/${rede}/proximo`)) as {
+  async lerProximoPico(rede: string, itemId?: number): Promise<ProximoPico> {
+    const consulta = itemId === undefined ? '' : `?item_id=${itemId}`
+    const dados = (await this.pedir('GET', `/api/v1/peaks/${rede}/proximo${consulta}`)) as {
       rede: string
       fuso: string
       momento_utc: string | null

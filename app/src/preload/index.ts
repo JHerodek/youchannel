@@ -100,8 +100,10 @@ const api: YouChannelApi = {
     ipcRenderer.invoke(IPC_CHANNELS.listarEtapas, videoId),
   salvarEtapas: (videoId: number, mudancas: MudancasDeEtapas): Promise<EtapasDoVideo> =>
     ipcRenderer.invoke(IPC_CHANNELS.salvarEtapas, videoId, mudancas),
-  lerProximoPico: (rede: string): Promise<ProximoPico> =>
-    ipcRenderer.invoke(IPC_CHANNELS.lerProximoPico, rede),
+  lerProximoPico: (rede: string, itemId?: number): Promise<ProximoPico> =>
+    itemId === undefined
+      ? ipcRenderer.invoke(IPC_CHANNELS.lerProximoPico, rede)
+      : ipcRenderer.invoke(IPC_CHANNELS.lerProximoPico, rede, itemId),
   lerConfiguracoes: (): Promise<ConfiguracoesDoUsuario> =>
     ipcRenderer.invoke(IPC_CHANNELS.lerConfiguracoes),
   gravarConfiguracoes: (mudancas: MudancasDeConfiguracao): Promise<ConfiguracoesDoUsuario> =>
