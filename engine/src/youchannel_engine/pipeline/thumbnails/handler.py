@@ -15,7 +15,12 @@ from youchannel_engine.db.models import Derivative, Item, ItemMetadata
 from youchannel_engine.jobs.cleanup import item_encerrado
 from youchannel_engine.jobs.errors import TemporaryJobError
 from youchannel_engine.jobs.worker import Handler, JobContext
-from youchannel_engine.pipeline.edit.etapas import ETAPA_QUADROS, etapa_ativa, video_final
+from youchannel_engine.pipeline.edit.etapas import (
+    ETAPA_QUADROS,
+    apaga_arquivos_derivados,
+    etapa_ativa,
+    video_final,
+)
 from youchannel_engine.pipeline.edit.reframe import le_cabecalho
 from youchannel_engine.pipeline.edit.silence import SilenceError
 from youchannel_engine.pipeline.thumbnails.capa import (
@@ -38,7 +43,9 @@ def criar_handler_thumbnails(engine: Engine, pasta: Path, ffmpeg: str = "ffmpeg"
         if item_encerrado(engine, ctx.item_id):
             ctx.set_result({"gerado": False, "motivo": "item encerrado"})
             return
+        pasta_item = pasta / f"{MARCA_DO_ITEM}-{ctx.item_id}"
         if not etapa_ativa(engine, ctx.item_id, ETAPA_QUADROS):
+            _remove_derivados(engine, ctx.item_id, pasta_item)
             ctx.set_result({"gerado": False, "motivo": "etapa desligada"})
             return
         with Session(engine) as session:
@@ -57,7 +64,6 @@ def criar_handler_thumbnails(engine: Engine, pasta: Path, ffmpeg: str = "ffmpeg"
             return
         origem = video_final(engine, ctx.item_id)
 
-        pasta_item = pasta / f"{MARCA_DO_ITEM}-{ctx.item_id}"
         pasta_item.mkdir(parents=True, exist_ok=True)
         ctx.report_progress(10)
         try:
@@ -77,13 +83,7 @@ def criar_handler_thumbnails(engine: Engine, pasta: Path, ffmpeg: str = "ffmpeg"
             raise TemporaryJobError(str(erro)) from erro
 
         with Session(engine) as session:
-            antigos = session.scalars(
-                select(Derivative).where(
-                    Derivative.item_id == ctx.item_id,
-                    Derivative.kind.in_([DERIVADO_QUADRO, DERIVADO_CAPA]),
-                )
-            ).all()
-            for antigo in antigos:
+            for antigo in _antigos(session, ctx.item_id):
                 session.delete(antigo)
             for posicao, instante, quadro in quadros:
                 session.add(
@@ -106,3 +106,25 @@ def criar_handler_thumbnails(engine: Engine, pasta: Path, ffmpeg: str = "ffmpeg"
         ctx.set_result({"gerado": True, "quadros": len(quadros), "capa": str(capa)})
 
     return gerar
+
+
+def _remove_derivados(engine: Engine, item_id: int, pasta_item: Path) -> None:
+    with Session(engine) as session:
+        antigos = _antigos(session, item_id)
+        caminhos = [Path(antigo.path) for antigo in antigos]
+        for antigo in antigos:
+            session.delete(antigo)
+        session.commit()
+    # Depois do commit: a linha nunca fica apontando para um arquivo apagado.
+    apaga_arquivos_derivados(caminhos, pasta_item)
+
+
+def _antigos(session: Session, item_id: int) -> list[Derivative]:
+    return list(
+        session.scalars(
+            select(Derivative).where(
+                Derivative.item_id == item_id,
+                Derivative.kind.in_([DERIVADO_QUADRO, DERIVADO_CAPA]),
+            )
+        ).all()
+    )

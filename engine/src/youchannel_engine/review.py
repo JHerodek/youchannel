@@ -327,7 +327,7 @@ def descarta(session: Session, item_id: int) -> Item:
         session.rollback()
         raise AcaoInvalidaError("item mudou de estado; tente de novo em instantes")
     session.commit()
-    # RF-21: descartar pode deixar só redes já publicadas; a limpeza roda aqui também, e o
+    # RF-21: item descartado não vai publicar mais; os derivados saem agora (R18-04), e o
     # item continua `descartado` (a EF não define outro estado final para o descarte).
     try:
         limpar_se_concluido(cast(Engine, session.get_bind()), item_id, manter_estado=True)

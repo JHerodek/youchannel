@@ -1,7 +1,8 @@
 """Limpeza após a confirmação de publicação em todas as redes agendadas (RF-21, RN-05).
 
 Regras:
-- Só age quando toda publicação não cancelada do item está `publicado`.
+- Só age quando toda publicação não cancelada do item está `publicado`. Item descartado não
+  espera publicação: os derivados saem ao descartar e o bruto fica (R18-04).
 - Com a cadeia de edição do item pendente, espera: roda quando ela terminar (R17-02). Quadros e
   capa só seguram a limpeza enquanto em execução: na fila, saem sem gerar nada depois dela.
 - O bruto não vai à Lixeira enquanto outro item não encerrado usar o mesmo arquivo (R17-02).
@@ -106,9 +107,10 @@ def limpar_se_concluido(
     *,
     manter_estado: bool = False,
 ) -> bool:
-    """Roda a limpeza do item se todas as redes agendadas confirmaram. Devolve se limpou.
+    """Roda a limpeza do item se ele foi descartado ou se todas as redes agendadas confirmaram.
 
-    Com `manter_estado`, o estado do item não vira `concluido` (item descartado, FC3-T02).
+    Devolve se limpou. Com `manter_estado`, o estado do item não vira `concluido`
+    (item descartado, FC3-T02).
     """
     with Session(engine) as session:
         if not _ligado(session, SETTING_CLEANUP_ENABLED, padrao=True):
@@ -123,7 +125,8 @@ def limpar_se_concluido(
             select(Publication).where(Publication.item_id == item_id)
         ).all()
         ativas = [p for p in publicacoes if p.state != PUBLICACAO_CANCELADA]
-        if not ativas or any(p.state != PUBLICACAO_PUBLICADA for p in ativas):
+        publicado = bool(ativas) and all(p.state == PUBLICACAO_PUBLICADA for p in ativas)
+        if not publicado and item.state != ITEM_DESCARTADO:
             return False
 
         if not manter_estado:
@@ -149,8 +152,11 @@ def limpar_se_concluido(
                 continue
             session.delete(derivado)
 
-        if _ligado(session, SETTING_RAW_TO_TRASH, padrao=False) and not _bruto_em_uso(
-            session, item
+        # O bruto só vai à Lixeira depois de publicado; o descarte sozinho o mantém (R18-04).
+        if (
+            publicado
+            and _ligado(session, SETTING_RAW_TO_TRASH, padrao=False)
+            and not _bruto_em_uso(session, item)
         ):
             try:
                 lixeira(Path(item.source_path))
