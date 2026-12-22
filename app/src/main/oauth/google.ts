@@ -178,11 +178,17 @@ export class GoogleOAuth {
       grant_type: 'refresh_token',
       refresh_token: tokens.refreshToken,
       client_id: this.deps.clientId,
+    }).catch((erro: unknown) => {
+      // Recusa do Google: só vale depois de reler o cofre (R12-29).
+      if (erro instanceof OAuthError) return erro
+      throw erro
     })
-    // O cofre pode ter mudado durante a espera (reconexão ou desconexão): vale o que está lá agora.
+    // O cofre pode ter mudado durante a espera (reconexão ou desconexão): vale o que está lá agora,
+    // tanto no sucesso quanto na falha da renovação antiga.
     const atuais = this.ler()
     if (!atuais) throw new OAuthError('Nenhuma conta Google conectada.', 'sem_conta')
     if (atuais.refreshToken !== tokens.refreshToken) return atuais.accessToken
+    if (resposta instanceof OAuthError) throw resposta
     this.gravar({
       ...tokens,
       accessToken: resposta.access_token,
