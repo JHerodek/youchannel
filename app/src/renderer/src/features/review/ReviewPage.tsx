@@ -57,6 +57,7 @@ export function ReviewPage() {
   const [etapas, setEtapas] = useState<EtapasDoVideo | null>(null)
   const [escolhasDeEtapa, setEscolhasDeEtapa] = useState<Record<string, EscolhaDeEtapa>>({})
   const [mensagemEtapas, setMensagemEtapas] = useState<string | null>(null)
+  const [decidindo, setDecidindo] = useState(false)
   const [sugestaoDePico, setSugestaoDePico] = useState<string | null>(null)
 
   useEffect(() => {
@@ -216,6 +217,7 @@ export function ReviewPage() {
   async function aprovar(): Promise<void> {
     const utc = horarioParaUtc(horarioLocal, fuso)
     if (!revisao || utc === null) return
+    setDecidindo(true)
     try {
       const aprovada = await window.youchannel.aprovarRevisao(revisao.item.id, utc)
       setRevisao(aprovada)
@@ -223,6 +225,8 @@ export function ReviewPage() {
       setErro(null)
     } catch (falha) {
       setErro(mensagemDaFalha(falha))
+    } finally {
+      setDecidindo(false)
     }
   }
 
@@ -244,11 +248,14 @@ export function ReviewPage() {
 
   async function descartar(): Promise<void> {
     if (!revisao) return
+    setDecidindo(true)
     try {
       setRevisao(await window.youchannel.descartarRevisao(revisao.item.id))
       setErro(null)
     } catch {
       setErro(TEXTOS.revisao.erroAcao)
+    } finally {
+      setDecidindo(false)
     }
   }
 
@@ -435,7 +442,7 @@ export function ReviewPage() {
               <button
                 type="button"
                 className="rounded border border-neutral-400 px-3 py-1 disabled:opacity-50"
-                disabled={!podeAprovar(revisao.item.state, horarioLocal, fuso)}
+                disabled={decidindo || !podeAprovar(revisao.item.state, horarioLocal, fuso)}
                 onClick={() => void aprovar()}
               >
                 {textos.aprovar}
@@ -443,7 +450,7 @@ export function ReviewPage() {
               <button
                 type="button"
                 className="rounded border border-neutral-400 px-3 py-1 disabled:opacity-50"
-                disabled={revisao.item.state === 'descartado'}
+                disabled={decidindo || revisao.item.state === 'descartado'}
                 onClick={() => void descartar()}
               >
                 {textos.descartar}

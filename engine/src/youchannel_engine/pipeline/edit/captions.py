@@ -16,7 +16,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from youchannel_engine.pipeline.edit.silence import SilenceError, saida_atomica
+from youchannel_engine.pipeline.edit.silence import (
+    SilenceError,
+    limite_de_tempo,
+    saida_atomica,
+)
 
 MAX_PALAVRAS = 6
 PAUSA_QUEBRA_S = 0.8
@@ -130,7 +134,7 @@ def queima_legendas(
     ass = pasta / f"{re.sub(r'[^A-Za-z0-9_-]', '_', destino.stem)}.ass"
     ass.write_text(gera_ass(blocos), encoding="utf-8")
     try:
-        with saida_atomica(destino) as parcial:
+        with limite_de_tempo("queimar as legendas"), saida_atomica(destino) as parcial:
             comando = [
                 ffmpeg, "-y", "-v", "error", "-i", str(video.resolve()),
                 "-vf", f"ass={ass.name}",

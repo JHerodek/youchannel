@@ -279,6 +279,22 @@ describe('tela Revisão (RF-05, RN-03)', () => {
     expect(screen.getByText('Passa do limite da rede. Encurte antes de salvar.')).toBeTruthy()
   })
 
+  it('r10_7_botoes_ficam_desabilitados_durante_a_aprovacao', async () => {
+    const api = instalar({ aprovarRevisao: vi.fn(() => new Promise<never>(() => {})) })
+    await abrirVideo()
+    fireEvent.change(screen.getByLabelText(/agendar/i, { selector: 'input' }), {
+      target: { value: '2027-12-19T22:30' },
+    })
+
+    const aprovar = screen.getByRole('button', { name: 'Aprovar e agendar' })
+    fireEvent.click(aprovar)
+    fireEvent.click(aprovar)
+
+    expect(aprovar.hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Descartar' }).hasAttribute('disabled')).toBe(true)
+    expect(api.aprovarRevisao).toHaveBeenCalledTimes(1)
+  })
+
   it('rf05_descartar_chama_o_motor_e_mostra_o_novo_estado', async () => {
     const api = instalar()
     await abrirVideo()

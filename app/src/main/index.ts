@@ -52,8 +52,10 @@ import { MetaOAuth, VAULT_KEY_META } from './oauth/meta'
 import { TikTokOAuth, VAULT_KEY_TIKTOK, type FetchLikeTikTok } from './oauth/tiktok'
 import {
   GoogleOAuth,
+  VAULT_KEY_AGENDA,
   VAULT_KEY_GOOGLE,
   agendaConectadaNoCofre,
+  migrarChaveDaAgenda,
   type FetchLike,
 } from './oauth/google'
 import { Vault } from './vault/vault'
@@ -86,12 +88,17 @@ let contaYoutubeServico: ContaYoutube | undefined
 let contaAgendaServico: ContaAgenda | undefined
 let oauthAgendaServico: ReturnType<typeof oauthFalso> | GoogleOAuth | undefined
 let contaInstagramServico: ContaInstagram | undefined
+let sincronizadorDaAgenda: SincronizadorDaAgenda | undefined
 let contaTikTokServico: ContaTikTok | undefined
 let tokensPorContaServico: TokensPorConta | undefined
 
 /** Cofre do sistema (RN-08): criado depois que o app está pronto, ao primeiro uso. */
 function cofreDoApp(): Vault {
-  cofre ??= new Vault(safeStorage, join(app.getPath('userData'), 'segredos.bin'))
+  if (!cofre) {
+    cofre = new Vault(safeStorage, join(app.getPath('userData'), 'segredos.bin'))
+    // Antes de qualquer conexão: leva o token da Agenda para a chave própria (R10-5).
+    migrarChaveDaAgenda(cofre)
+  }
   return cofre
 }
 
@@ -106,8 +113,6 @@ function tokensPorConta(): TokensPorConta {
       redes: {
         youtube: {
           chaveDoCofre: VAULT_KEY_GOOGLE,
-          // O Google da agenda lê a mesma chave da rede: ela fica após adotar.
-          manterChaveDaRede: true,
           criar: (vault) =>
             modoDeTeste || !vault
               ? oauthFalso()
@@ -116,7 +121,8 @@ function tokensPorConta(): TokensPorConta {
                   vault,
                   openExternal: (url) => shell.openExternal(url),
                   fetch: globalThis.fetch as unknown as FetchLike,
-                  // A Agenda usa o mesmo refresh token: revogar no Google a desconectaria também.
+                  // Com a mesma conta Google, revogar derrubaria a Agenda também (R5-B2). Sem saber
+                  // qual conta é a dela, não se revoga enquanto a Agenda estiver conectada.
                   concessaoEmUso: () => {
                     const global = cofreDoApp()
                     return global ? agendaConectadaNoCofre(global) : false
@@ -175,7 +181,7 @@ function contaYoutube(): ContaYoutube {
   return contaYoutubeServico
 }
 
-/** OAuth da agenda: o mesmo cliente Google do YouTube, com o escopo da agenda pedido à parte. */
+/** OAuth da agenda: o mesmo cliente Google do YouTube, com escopo à parte e chave própria. */
 function oauthDaAgenda(): GoogleOAuth | ReturnType<typeof oauthFalso> {
   if (!oauthAgendaServico) {
     oauthAgendaServico = ativoModoDeTesteOAuth(process.env)
@@ -183,6 +189,7 @@ function oauthDaAgenda(): GoogleOAuth | ReturnType<typeof oauthFalso> {
       : new GoogleOAuth({
           clientId: process.env['YOUCHANNEL_GOOGLE_CLIENT_ID'] ?? '',
           vault: cofreDoApp(),
+          chaveDoCofre: VAULT_KEY_AGENDA,
           openExternal: (url) => shell.openExternal(url),
           fetch: globalThis.fetch as unknown as FetchLike,
         })
@@ -193,7 +200,11 @@ function oauthDaAgenda(): GoogleOAuth | ReturnType<typeof oauthFalso> {
 /** Google Agenda (RF-31): mesmo OAuth do YouTube, com o escopo da agenda pedido à parte. */
 function contaAgenda(): ContaAgenda {
   if (!contaAgendaServico) {
-    contaAgendaServico = new ContaAgenda({ oauth: oauthDaAgenda(), motor: motorPronto })
+    contaAgendaServico = new ContaAgenda({
+      oauth: oauthDaAgenda(),
+      motor: motorPronto,
+      aoConectar: () => sincronizadorDaAgenda?.iniciar(),
+    })
   }
   return contaAgendaServico
 }
@@ -531,6 +542,7 @@ function iniciarSincronizacaoDaAgenda(logs: AppLog): void {
     registrar: (mensagem) => logs.escrever('erro', mensagem),
     notificar: mostrarLembrete,
   })
+  sincronizadorDaAgenda = sincronizador
   sincronizador.iniciar()
   app.on('will-quit', () => sincronizador.parar())
 }
