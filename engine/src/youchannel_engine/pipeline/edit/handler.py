@@ -98,7 +98,7 @@ def criar_handler_cortar_silencios(
         destino = pasta_derivados / f"item-{ctx.item_id}-sem-silencios.mp4"
         ctx.report_progress(30)
         try:
-            cortar_silencios(origem, fala, destino, deteccao.tem_video, ffmpeg)
+            cortar_silencios(origem, fala, destino, deteccao.tem_video, ffmpeg, deteccao.duracao_s)
         except SilenceError as erro:
             raise TemporaryJobError(str(erro)) from erro
 

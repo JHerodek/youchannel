@@ -18,6 +18,7 @@ from pathlib import Path
 from youchannel_engine.pipeline.edit.silence import (
     SilenceError,
     interpreta_duracao,
+    limite_de_tempo,
     saida_atomica,
 )
 
@@ -60,15 +61,16 @@ class Cabecalho:
 
 
 def _saida_de_informacao(video: Path, ffmpeg: str) -> str:
-    info = subprocess.run(
-        [ffmpeg, "-hide_banner", "-i", str(video)],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=DETECCAO_TIMEOUT_S,
-        check=False,
-    )
+    with limite_de_tempo("ler o vídeo"):
+        info = subprocess.run(
+            [ffmpeg, "-hide_banner", "-i", str(video)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=DETECCAO_TIMEOUT_S,
+            check=False,
+        )
     return info.stderr
 
 
@@ -198,7 +200,12 @@ def _amostra_rostos(
                 centro = (caixa.origin_x + caixa.width / 2) / AMOSTRA_LARGURA
             resultados.append((indice * intervalo_s, centro))
             indice += 1
-    processo.wait(timeout=DETECCAO_TIMEOUT_S)
+    with limite_de_tempo("amostrar os quadros"):
+        try:
+            processo.wait(timeout=DETECCAO_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            processo.kill()
+            raise
     if processo.returncode != 0:
         raise SilenceError("ffmpeg falhou ao amostrar quadros")
     return resultados
@@ -225,7 +232,7 @@ def reenquadrar(video: Path, destino: Path, ffmpeg: str = "ffmpeg") -> Reenquadr
     )
     mapas = ["-map", "0:a:0", "-c:a", "aac"] if cabecalho.tem_audio else ["-an"]
     try:
-        with saida_atomica(destino) as parcial:
+        with limite_de_tempo("reenquadrar"), saida_atomica(destino) as parcial:
             comando = [
                 ffmpeg, "-y", "-v", "error", "-i", str(video),
                 "-vf", filtro,
