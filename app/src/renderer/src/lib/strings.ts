@@ -237,7 +237,7 @@ export const TEXTOS = {
     visibilidadeAjuda:
       'Vale para o envio imediato e para o agendado. Só com Público o agendamento usa o recurso do YouTube; nos demais, o app publica no horário escolhido.',
     modoAjuda:
-      'No automático, o vídeo é agendado na próxima hora cheia, com uma conta do YouTube conectada.',
+      'No automático, o vídeo é agendado pela média dos próximos horários de pico das redes (sem pico cadastrado, na próxima hora cheia), com uma conta do YouTube conectada.',
     iniciarComWindows: 'Iniciar com o Windows',
     etapasEdicao: 'Etapas de edição (padrão para os vídeos novos)',
     etapasEdicaoAjuda:

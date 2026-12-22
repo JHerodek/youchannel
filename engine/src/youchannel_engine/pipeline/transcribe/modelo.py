@@ -5,12 +5,13 @@ O download roda na fila (é pesado e demora), nunca na rota da API. Os testes in
 
 from __future__ import annotations
 
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from youchannel_engine.jobs.worker import Handler, JobContext
-from youchannel_engine.pipeline.transcribe.whisper import model_dir
+from youchannel_engine.pipeline.transcribe.whisper import is_model_complete, model_dir
 from youchannel_engine.settings_store import TRANSCRIPTION_MODELS
 
 KIND_BAIXAR_MODELO = "baixar_modelo"
@@ -24,6 +25,20 @@ def _baixar_com_faster_whisper(nome: str, destino: Path) -> None:
     download_model(nome, output_dir=str(destino))
 
 
+def _baixar_completo(executa: Baixador, nome: str, destino: Path) -> None:
+    """Baixa numa pasta temporária: a final só aparece quando o download termina."""
+    if is_model_complete(destino):
+        executa(nome, destino)
+        return
+    parcial = destino.with_name(f"{destino.name}.partial")
+    if destino.exists() and not parcial.exists():
+        destino.rename(parcial)  # reaproveita o que já tinha sido baixado
+    executa(nome, parcial)
+    if destino.exists():
+        shutil.rmtree(destino)
+    parcial.rename(destino)
+
+
 def criar_handler_baixar_modelo(models_dir: Path, baixar: Baixador | None = None) -> Handler:
     executa = baixar or _baixar_com_faster_whisper
 
@@ -34,7 +49,7 @@ def criar_handler_baixar_modelo(models_dir: Path, baixar: Baixador | None = None
             raise ValueError(f"modelo de transcrição desconhecido: {nome!r}")
         destino = model_dir(models_dir, nome)
         ctx.report_progress(5)
-        executa(nome, destino)
+        _baixar_completo(executa, nome, destino)
         ctx.report_progress(95)
         ctx.set_result({"model": nome, "path": str(destino)})
 

@@ -16,7 +16,8 @@ from typing import IO
 
 import uvicorn
 from fastapi import FastAPI
-from sqlalchemy import Engine
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session
 
 from youchannel_engine import __version__, settings_store
 from youchannel_engine.api.v1.router import api_router
@@ -26,19 +27,25 @@ from youchannel_engine.comments.analysis.job import (
     criar_handler_analisar_comentarios,
 )
 from youchannel_engine.comments.coleta import (
+    CONTA_CONECTADA,
     KIND_COLETAR_COMENTARIOS,
+    REDE_INSTAGRAM,
     FonteDoInstagram,
     canal_do_youtube,
     criar_handler_coletar_comentarios,
     ig_user_id_conectado,
 )
-from youchannel_engine.comments.instagram import ColetorDeComentariosInstagram
+from youchannel_engine.comments.instagram import (
+    ColetorDeComentariosInstagram,
+    avisando_revogacao,
+)
 from youchannel_engine.comments.youtube import ColetorDeComentariosYouTube
 from youchannel_engine.core.config import HOST, ConfigError, Settings
 from youchannel_engine.core.errors import install_problem_handlers
 from youchannel_engine.core.logging import configure_logging
 from youchannel_engine.core.segredos import SegredosEmMemoria
 from youchannel_engine.db.migrate import MigrationError, migrate_database
+from youchannel_engine.db.models import Account
 from youchannel_engine.db.session import create_sqlite_engine, database_path
 from youchannel_engine.jobs.chain import (
     KIND_CORTAR_SILENCIOS,
@@ -100,6 +107,7 @@ from youchannel_engine.scheduler.calendar_sync.api import ClienteDaAgenda
 from youchannel_engine.scheduler.calendar_sync.fake import AgendaFalsaDoGoogle
 from youchannel_engine.scheduler.dispatch import (
     KIND_PUBLICAR,
+    conta_requer_acao,
     criar_handler_publicacao,
     enfileira_vencidas,
 )
@@ -228,17 +236,30 @@ def handlers_do_pipeline(
             engine, YouTubePublisher(), segredos.token_de
         )
         resolvedor_instagram = InstagramPublisher()
+
+        def instagram_revogado() -> None:
+            # A mesma conta que a coleta usa; o efeito é o da publicação (FL-01, R16-06).
+            with Session(engine) as session:
+                conta = session.scalar(
+                    select(Account.id).where(
+                        Account.network == REDE_INSTAGRAM, Account.state == CONTA_CONECTADA
+                    )
+                )
+            if conta is not None:
+                conta_requer_acao(engine, conta)
+
+        ig_user_id = avisando_revogacao(resolvedor_instagram.ig_user_id, instagram_revogado)
+        coletor_instagram = ColetorDeComentariosInstagram()
+        coletor_instagram.ao_revogar = instagram_revogado
         tipos[KIND_COLETAR_COMENTARIOS] = criar_handler_coletar_comentarios(
             engine,
             ColetorDeComentariosYouTube(),
             segredos.token_de,
             lambda: canal_do_youtube(engine),
             instagram=FonteDoInstagram(
-                ColetorDeComentariosInstagram(),
+                coletor_instagram,
                 segredos.token_de,
-                lambda: ig_user_id_conectado(
-                    engine, segredos.token_de, resolvedor_instagram.ig_user_id
-                ),
+                lambda: ig_user_id_conectado(engine, segredos.token_de, ig_user_id),
             ),
         )
         tipos[KIND_ANALISAR_COMENTARIOS_SEMANAL] = criar_handler_analisar_comentarios(

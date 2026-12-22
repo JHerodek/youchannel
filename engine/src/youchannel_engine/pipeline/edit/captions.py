@@ -151,6 +151,7 @@ def _codecs_de_audio(video: Path, ffmpeg: str) -> list[str]:
                 errors="replace",
                 timeout=SONDA_AUDIO_TIMEOUT_S,
                 check=True,
+                stdin=subprocess.DEVNULL,
             )  # fmt: skip
         except (OSError, subprocess.CalledProcessError):
             return []  # sem a leitura, o áudio é copiado e o FFmpeg relata o erro
@@ -207,6 +208,7 @@ def queima_legendas(
                     text=True,
                     encoding="utf-8",
                     errors="replace",
+                    stdin=subprocess.DEVNULL,
                 )
 
             try:

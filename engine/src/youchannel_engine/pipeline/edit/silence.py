@@ -157,6 +157,7 @@ def _le_com_ffprobe(video: Path, argumentos: list[str], ffmpeg: str) -> str:
             errors="replace",
             timeout=CUT_TIMEOUT_BASE_S,  # sem duração não há margem por minuto a somar
             check=False,
+            stdin=subprocess.DEVNULL,
         )
     if resultado.returncode != 0:
         raise SilenceError(f"ffprobe falhou ao ler a duração: {resultado.stderr[-300:]}")
@@ -226,6 +227,7 @@ def tem_faixa_de_audio(video: Path, ffmpeg: str = "ffmpeg") -> bool:
             errors="replace",
             timeout=DETECT_TIMEOUT_S,
             check=False,
+            stdin=subprocess.DEVNULL,
         )
     if _STREAM_AUDIO.search(info.stderr) is not None:
         return True
@@ -247,6 +249,7 @@ def detectar_silencios(
             errors="replace",
             timeout=DETECT_TIMEOUT_S,
             check=False,
+            stdin=subprocess.DEVNULL,
         )
     cabecalho = info.stderr
     duracao = le_duracao(video, cabecalho, ffmpeg)
@@ -276,6 +279,7 @@ def detectar_silencios(
             errors="replace",
             timeout=limite_do_corte(duracao),
             check=False,
+            stdin=subprocess.DEVNULL,
         )
     if resultado.returncode != 0:
         raise SilenceError(f"ffmpeg falhou ao detectar silêncios: {resultado.stderr[-300:]}")
@@ -382,6 +386,7 @@ def cortar_silencios(
                 text=True,
                 encoding="utf-8",
                 errors="replace",
+                stdin=subprocess.DEVNULL,
             )
     except subprocess.CalledProcessError as erro:
         raise SilenceError(f"ffmpeg falhou ao cortar: {erro.stderr[-300:]}") from erro

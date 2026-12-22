@@ -1,43 +1,11 @@
 import type { Compromisso, TipoDeCompromisso } from '../../../../shared/ipc'
-import { chaveDoDia } from '../calendar/calendarioLogica'
+import { chaveDoDia, instanteNoFuso } from '../calendar/calendarioLogica'
 
-/**
- * Instante UTC (ISO) de um dia e hora civis num fuso (RN-09). `dia` é AAAA-MM-DD e `hora` é HH:MM.
- * Acerta o deslocamento do fuso duas vezes, para cobrir a virada de horário de verão.
- */
+/** Instante UTC (ISO) de um dia e hora civis num fuso (RN-09). `dia` é AAAA-MM-DD e `hora` é HH:MM. */
 export function instanteDoFuso(dia: string, hora: string, fuso: string): string {
   const [ano, mes, diaDoMes] = dia.split('-').map(Number)
   const [horas, minutos] = hora.split(':').map(Number)
-  const alvo = Date.UTC(ano, mes - 1, diaDoMes, horas, minutos)
-  let instante = alvo
-  for (let i = 0; i < 2; i += 1) {
-    instante = alvo - deslocamentoDoFuso(instante, fuso)
-  }
-  return new Date(instante).toISOString()
-}
-
-function deslocamentoDoFuso(instante: number, fuso: string): number {
-  const segundos = Math.floor(instante / 1000) * 1000
-  const partes = new Intl.DateTimeFormat('en-US', {
-    timeZone: fuso,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).formatToParts(new Date(segundos))
-  const valor = Object.fromEntries(partes.map((p) => [p.type, p.value]))
-  const local = Date.UTC(
-    Number(valor.year),
-    Number(valor.month) - 1,
-    Number(valor.day),
-    Number(valor.hour),
-    Number(valor.minute),
-    Number(valor.second),
-  )
-  return local - segundos
+  return instanteNoFuso(ano, mes, diaDoMes, horas, minutos, fuso).toISOString()
 }
 
 /** Dia seguinte em AAAA-MM-DD, sem depender do fuso do sistema. */
