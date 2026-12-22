@@ -370,7 +370,11 @@ class YouTubePublisher:
                 "Content-Range": f"bytes {atual}-{fim}/{tamanho}",
             }
             resposta = self._transporte("PUT", sessao, cabecalhos, bloco, TIMEOUT_SECONDS)
-            atual = self._interpreta(resposta)
+            proximo = self._interpreta(resposta)
+            # 308 sem avançar: reenviar o mesmo bloco não teria fim; a fila tenta depois (RN-06).
+            if isinstance(proximo, int) and proximo <= atual:
+                raise TemporaryJobError("o upload no YouTube não avançou")
+            atual = proximo
         return atual
 
     def _progresso(self, token: str, sessao: str, tamanho: int) -> int | dict[str, Any]:

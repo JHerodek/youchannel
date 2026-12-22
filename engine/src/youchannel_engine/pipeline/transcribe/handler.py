@@ -6,13 +6,14 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import Engine, delete
+from sqlalchemy import Engine, delete, update
 from sqlalchemy.orm import Session
 
 from youchannel_engine.db.models import Item, Setting, Transcript
 from youchannel_engine.jobs.worker import Handler, JobContext
 from youchannel_engine.pipeline.transcribe.types import SEM_FALA_MSG, Transcriber
 
+ITEM_IMPORTADO = "importado"
 ITEM_TRANSCRITO = "transcrito"
 SETTING_LANGUAGE = "transcription_language"
 LANGUAGE_AUTO = "auto"
@@ -55,9 +56,12 @@ def criar_handler_transcrever(engine: Engine, transcriber: Transcriber) -> Handl
                     created_at=datetime.now(UTC),
                 )
             )
-            item = session.get(Item, ctx.item_id)
-            assert item is not None
-            item.state = ITEM_TRANSCRITO
+            # Condicional: um descarte feito durante a transcrição não é desfeito.
+            session.execute(
+                update(Item)
+                .where(Item.id == ctx.item_id, Item.state == ITEM_IMPORTADO)
+                .values(state=ITEM_TRANSCRITO)
+            )
             session.commit()
 
     return transcrever

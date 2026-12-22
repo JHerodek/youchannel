@@ -725,13 +725,19 @@ def criar_handler_publicacao(
         agora = datetime.now(UTC)
         try:
             token = token_de(conta_id)
-        except TemporaryJobError:
+        except TemporaryJobError as erro:
+            _registra_tentativa(
+                engine, publicacao_id, agora, TENTATIVA_TEMPORARIA, "sem_token", str(erro)
+            )
             # Sem token (ainda não entregue pelo main ou expirado): volta à fila para tentar
             # depois; na última tentativa (o worker falha o job) é falha definitiva (RN-06, RF-16).
             esgotada = ctx.attempts + 1 > MAX_RETRIES
             _marca(engine, publicacao_id, (PUBLICANDO,), FALHOU if esgotada else ENFILEIRADA)
             raise
-        except Exception:
+        except Exception as erro:
+            _registra_tentativa(
+                engine, publicacao_id, agora, TENTATIVA_ERRO, type(erro).__name__, str(erro)
+            )
             _marca(engine, publicacao_id, (PUBLICANDO,), FALHOU)
             raise
         try:
