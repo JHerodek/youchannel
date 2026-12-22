@@ -66,6 +66,7 @@ import { MonitorDePublicacoes } from './notifications/monitor'
 import { MonitorDeLembretes, type AvisoDeLembrete } from './notifications/lembretes'
 import { UpdaterController } from './updater/updater'
 import { buildSecureWebPreferences } from './window-options'
+import { showWhenLoaded } from './show-window'
 import {
   abreOcultoAoIniciar,
   ControladorDaBandeja,
@@ -294,9 +295,7 @@ function createWindow(): void {
       window.hide()
     }
   })
-  window.once('ready-to-show', () => {
-    if (!ocultoAoIniciar) window.show()
-  })
+  showWhenLoaded(window, ocultoAoIniciar)
 
   const rendererUrl = process.env['ELECTRON_RENDERER_URL']
   if (rendererUrl) {
