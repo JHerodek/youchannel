@@ -260,3 +260,98 @@ def test_fc4_t03_falha_logo_apos_o_envio_tambem_descarta_o_id(tmp_path: Path) ->
             Retomada(ao_descartar_video=lambda: descartes.append(True)),
         )
     assert descartes == [True]
+
+
+class _Publicacao:
+    """O que o despacho grava da publicação entre uma tentativa e outra."""
+
+    def __init__(self) -> None:
+        self.sessao: str | None = None
+        self.video: str | None = None
+
+    def retomada(self) -> Retomada:
+        return Retomada(
+            sessao=self.sessao,
+            video_id=self.video,
+            ao_criar_sessao=lambda valor: setattr(self, "sessao", valor),
+            ao_receber_video=lambda valor: setattr(self, "video", valor),
+        )
+
+
+class _RedeCai(TransporteGravado):
+    """Como o gravado, mas uma resposta `None` é um pedido entregue cuja resposta se perdeu."""
+
+    def __call__(
+        self, metodo: str, url: str, cabecalhos: dict[str, str], corpo: bytes, timeout: float
+    ) -> Resposta:
+        resposta = super().__call__(metodo, url, cabecalhos, corpo, timeout)
+        if resposta[0] == 0:
+            raise TemporaryJobError("tempo esgotado")
+        return resposta
+
+
+_PERDIDA: Resposta = (0, {}, b"")
+
+
+def _estado(status: str, enviados: int | None = None) -> Resposta:
+    dados: dict[str, object] = {"status": status}
+    if enviados is not None:
+        dados["uploaded_bytes"] = enviados
+    return 200, {}, json.dumps({"data": dados, "error": {"code": "ok"}}).encode()
+
+
+def _tenta(publicacao: _Publicacao, respostas: list[Resposta], arquivo: Path) -> list[str]:
+    """Uma tentativa; devolve as rotas chamadas (`PUT` para as partes)."""
+    transporte = _RedeCai(respostas)
+    adaptador = TikTokPublisher(transporte, chunk_bytes=BLOCO, espera=lambda _s: None)
+    adaptador.upload(TOKEN, PEDIDO, arquivo, publicacao.retomada())
+    return ["PUT" if p[0] == "PUT" else p[1].split("/publish/")[1] for p in transporte.pedidos]
+
+
+def _ultima_resposta_perdida(arquivo: Path) -> _Publicacao:
+    publicacao = _Publicacao()
+    with pytest.raises(TemporaryJobError):
+        _tenta(publicacao, [_ok("init_ok.json"), _parcial(), _PERDIDA], arquivo)
+    return publicacao
+
+
+ENVIO_NOVO = ["video/init/", "PUT", "PUT", "status/fetch/"]
+
+
+@pytest.mark.parametrize(
+    "estados",
+    [
+        [_estado("PUBLISH_COMPLETE")],
+        [_estado("PROCESSING_UPLOAD"), _estado("PUBLISH_COMPLETE")],
+        [_estado("PROCESSING_UPLOAD", TAMANHO), _estado("PUBLISH_COMPLETE")],
+    ],
+)
+def test_r8_3_resposta_final_perdida_nao_reenvia(tmp_path: Path, estados: list[Resposta]) -> None:
+    arquivo = _arquivo(tmp_path)
+    publicacao = _ultima_resposta_perdida(arquivo)
+
+    rotas = _tenta(publicacao, list(estados), arquivo)
+
+    assert rotas == ["status/fetch/"] * len(estados)
+
+
+@pytest.mark.parametrize(
+    "estado", [_estado("PROCESSING_UPLOAD", BLOCO), _estado("FAILED", TAMANHO)]
+)
+def test_r8_3_envio_que_nao_completou_faz_init_novo(tmp_path: Path, estado: Resposta) -> None:
+    arquivo = _arquivo(tmp_path)
+    publicacao = _ultima_resposta_perdida(arquivo)
+
+    rotas = _tenta(publicacao, [estado, *_sequencia_feliz()], arquivo)
+
+    assert rotas == ["status/fetch/", *ENVIO_NOVO]
+
+
+def test_r8_3_falha_antes_da_ultima_parte_reinicia_o_envio(tmp_path: Path) -> None:
+    arquivo = _arquivo(tmp_path)
+    publicacao = _Publicacao()
+    with pytest.raises(TemporaryJobError):
+        _tenta(publicacao, [_ok("init_ok.json"), _PERDIDA], arquivo)
+    assert publicacao.sessao == PUBLISH_ID  # o ID fica guardado logo após o init
+
+    assert _tenta(publicacao, _sequencia_feliz(), arquivo) == ENVIO_NOVO

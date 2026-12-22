@@ -15,9 +15,12 @@ Cliente não auditado: enquanto o app não passa na auditoria, o TikTok recusa p
 recusa vira erro claro (decisão de F3-2-T02). Não há agendamento nativo (RN-07): o despacho publica
 no horário.
 
-Retomada (RN-11): a publicação só entra em `video_id` depois que o envio completo termina (201).
-Uma nova tentativa antes disso faz um init novo, porque a doc não documenta retomada por byte e a
-`upload_url` expira em 1 h. Depois de `video_id`, a tentativa só acompanha o estado.
+Retomada (RN-11): o `publish_id` é guardado em `sessao` logo após o init e marcado antes do PUT
+da última parte. Falha antes disso: a nova tentativa faz um init novo, porque a doc não documenta
+retomada por byte e a `upload_url` expira em 1 h. Falha depois (201 perdido ou motor caído): o
+TikTok pode ter o vídeo inteiro, então a tentativa consulta esse `publish_id` e só faz init novo
+se o estado for `FAILED` ou `uploaded_bytes` for menor que o arquivo. Depois do 201 o ID entra em
+`video_id` e a tentativa só acompanha o estado.
 """
 
 from __future__ import annotations
@@ -55,6 +58,8 @@ ESTADO_FALHOU = "FAILED"
 TENTATIVAS_ESTADO = 40
 # Doc: 6 requisições por minuto por token. 15 s entre consultas fica abaixo disso.
 INTERVALO_ESTADO_S = 15.0
+# Prefixo da `sessao` quando a última parte já saiu: o envio pode ter completado (R8-3).
+ULTIMA_PARTE_ENVIADA = "ultima-parte:"
 CODIGO_NAO_AUDITADO = "unaudited_client_can_only_post_to_private_accounts"
 CODIGOS_LIMITE_DIARIO = frozenset({"reached_active_user_cap", "spam_risk_too_many_posts"})
 CODIGO_TOKEN_INVALIDO = "access_token_invalid"
@@ -146,6 +151,11 @@ class TikTokPublisher:
         # RN-11: envio já completo na rede: só acompanha o estado, sem init nem envio de novo.
         if retomada.video_id is not None:
             return self._aguarda_publicacao(token, retomada.video_id, retomada)
+        if retomada.sessao is not None and retomada.sessao.startswith(ULTIMA_PARTE_ENVIADA):
+            anterior = retomada.sessao.removeprefix(ULTIMA_PARTE_ENVIADA)
+            resultado = self._retoma(token, anterior, arquivo.stat().st_size, retomada)
+            if resultado is not None:
+                return resultado
         privacidade = _privacidade(pedido.privacidade)
         if _legenda_utf16(pedido.descricao) > LEGENDA_MAXIMA_UTF16:
             raise PublisherRejectedError(
@@ -158,7 +168,15 @@ class TikTokPublisher:
         publish_id, upload_url = self._inicia(
             token, pedido, privacidade, tamanho, tamanho_parte, partes
         )
-        self._envia_partes(upload_url, arquivo, tamanho, tamanho_parte, partes)
+        retomada.ao_criar_sessao(publish_id)
+        self._envia_partes(
+            upload_url,
+            arquivo,
+            tamanho,
+            tamanho_parte,
+            partes,
+            lambda: retomada.ao_criar_sessao(f"{ULTIMA_PARTE_ENVIADA}{publish_id}"),
+        )
         # Envio completo: a partir daqui o ID é guardado e uma retentativa não reenvia (RN-11).
         retomada.ao_receber_video(publish_id)
         return self._aguarda_publicacao(token, publish_id, retomada)
@@ -176,7 +194,7 @@ class TikTokPublisher:
         )
 
     def status(self, token: str, external_id: str) -> EstadoPublicacao:
-        estado, _motivo = self._consulta(token, external_id)
+        estado, _motivo, _enviados = self._consulta(token, external_id)
         return EstadoPublicacao(existe=True, processamento=estado)
 
     def _plano(self, tamanho: int) -> tuple[int, int]:
@@ -220,7 +238,13 @@ class TikTokPublisher:
         return publish_id, upload_url
 
     def _envia_partes(
-        self, upload_url: str, arquivo: Path, tamanho: int, tamanho_parte: int, partes: int
+        self,
+        upload_url: str,
+        arquivo: Path,
+        tamanho: int,
+        tamanho_parte: int,
+        partes: int,
+        antes_da_ultima: Callable[[], None],
     ) -> None:
         with arquivo.open("rb") as origem:
             for indice in range(partes):
@@ -235,6 +259,8 @@ class TikTokPublisher:
                     "Content-Length": str(len(bloco)),
                     "Content-Range": f"bytes {inicio}-{fim}/{tamanho}",
                 }
+                if ultima:
+                    antes_da_ultima()
                 status, _cab, dados = self._transporte(
                     "PUT", upload_url, cabecalhos, bloco, TIMEOUT_SECONDS
                 )
@@ -245,7 +271,7 @@ class TikTokPublisher:
                     raise _erro(status, dados)
                 raise TemporaryJobError(f"resposta inesperada do TikTok no envio (HTTP {status})")
 
-    def _consulta(self, token: str, publish_id: str) -> tuple[str, str | None]:
+    def _consulta(self, token: str, publish_id: str) -> tuple[str, str | None, int | None]:
         if len(publish_id) > 64:
             raise ValueError("publish_id do TikTok com mais de 64 caracteres")
         corpo = json.dumps({"publish_id": publish_id}).encode("utf-8")
@@ -258,13 +284,29 @@ class TikTokPublisher:
         if not isinstance(bloco, dict) or not isinstance(bloco.get("status"), str):
             raise TemporaryJobError("o TikTok não devolveu o estado da publicação")
         motivo = bloco.get("fail_reason")
-        return str(bloco["status"]), (motivo if isinstance(motivo, str) else None)
+        enviados = bloco.get("uploaded_bytes")
+        return (
+            str(bloco["status"]),
+            motivo if isinstance(motivo, str) else None,
+            enviados if isinstance(enviados, int) else None,
+        )
+
+    def _retoma(
+        self, token: str, publish_id: str, tamanho: int, retomada: Retomada
+    ) -> ResultadoEnvio | None:
+        """Envio anterior que pode ter completado. `None`: não completou, pode fazer init novo."""
+        estado, _motivo, enviados = self._consulta(token, publish_id)
+        if estado == ESTADO_PUBLICADO:
+            return ResultadoEnvio(publish_id)
+        if estado == ESTADO_FALHOU or (enviados is not None and enviados < tamanho):
+            return None
+        return self._aguarda_publicacao(token, publish_id, retomada)
 
     def _aguarda_publicacao(
         self, token: str, publish_id: str, retomada: Retomada
     ) -> ResultadoEnvio:
         for _ in range(TENTATIVAS_ESTADO):
-            estado, motivo = self._consulta(token, publish_id)
+            estado, motivo, _enviados = self._consulta(token, publish_id)
             if estado == ESTADO_PUBLICADO:
                 return ResultadoEnvio(publish_id)
             if estado == ESTADO_FALHOU:
