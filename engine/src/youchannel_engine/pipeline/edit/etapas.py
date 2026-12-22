@@ -10,7 +10,7 @@ handlers usam estas funções, para que a regra não fique espalhada.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -94,6 +94,14 @@ def salva_etapas_do_item(
                 atuais[etapa] = valor
         item.etapas = atuais or None
         session.commit()
+
+
+def apaga_arquivos_derivados(caminhos: Iterable[Path], pasta_derivados: Path) -> None:
+    """Apaga do disco os arquivos de derivados removidos; fora da pasta deles, não toca."""
+    pasta = pasta_derivados.resolve()
+    for caminho in caminhos:
+        if caminho.resolve().parent == pasta:
+            caminho.unlink(missing_ok=True)
 
 
 def derivado_mais_recente(session: Session, item_id: int, kind: str) -> Derivative | None:

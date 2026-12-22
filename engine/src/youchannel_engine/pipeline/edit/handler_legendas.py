@@ -19,6 +19,7 @@ from youchannel_engine.pipeline.edit.captions import (
 from youchannel_engine.pipeline.edit.etapas import (
     DERIVADO_DA_ETAPA,
     ETAPA_LEGENDAS,
+    apaga_arquivos_derivados,
     etapa_ativa,
     segmentos_da_edicao,
     video_de_entrada,
@@ -38,7 +39,7 @@ def criar_handler_legendar(
             ctx.set_result({"legendado": False, "motivo": "item encerrado"})
             return
         if not etapa_ativa(engine, ctx.item_id, ETAPA_LEGENDAS):
-            _remove_derivados(engine, ctx.item_id)
+            _remove_derivados(engine, ctx.item_id, pasta_derivados)
             ctx.set_result({"legendado": False, "motivo": "etapa desligada"})
             return
 
@@ -46,7 +47,7 @@ def criar_handler_legendar(
             palavras_da_transcricao(segmentos_da_edicao(engine, ctx.item_id))
         )
         if not blocos:
-            _remove_derivados(engine, ctx.item_id)
+            _remove_derivados(engine, ctx.item_id, pasta_derivados)
             ctx.set_result({"legendado": False, "motivo": "sem transcrição"})
             return
 
@@ -85,11 +86,15 @@ def _duracao_s(engine: Engine, item_id: int) -> float | None:
         return item.duration_ms / 1000
 
 
-def _remove_derivados(engine: Engine, item_id: int) -> None:
+def _remove_derivados(engine: Engine, item_id: int, pasta_derivados: Path) -> None:
     with Session(engine) as session:
-        for antigo in _antigos(session, item_id):
+        antigos = _antigos(session, item_id)
+        caminhos = [Path(antigo.path) for antigo in antigos]
+        for antigo in antigos:
             session.delete(antigo)
         session.commit()
+    # Depois do commit: a linha nunca fica apontando para um arquivo apagado.
+    apaga_arquivos_derivados(caminhos, pasta_derivados)
 
 
 def _antigos(session: Session, item_id: int) -> list[Derivative]:
