@@ -121,6 +121,8 @@ def criar_handler_metadados(engine: Engine, client_factory: Callable[[], LLMClie
                 except JobEmExecucaoError as erro:
                     session.rollback()
                     raise _espera_o_envio() from erro
+                # Depois do cancelamento: a conta cancelada volta a faltar (R12-42).
+                manter |= review.redes_ja_publicadas(session, ctx.item_id)
             # Idempotente: uma retentativa substitui os metadados anteriores das mesmas redes.
             # Atualiza a linha em vez de recriá-la: as publicações apontam para o id dela (R12-26).
             linhas = {

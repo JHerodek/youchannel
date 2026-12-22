@@ -274,3 +274,80 @@ def test_r12_30_retomada_apos_queda_continua_sem_regenerar(cenario: Cenario, llm
     assert llm.chamadas == 2
     assert cenario.item() == "aprovado"
     assert cenario.publicacoes() == [("youtube", "agendado"), ("instagram", "agendado")]
+
+
+@pytest.mark.parametrize("limpeza", [False, True], ids=["item_aprovado", "item_concluido"])
+def test_r12_42_repetir_mantem_texto_das_redes_todas_publicadas(
+    cenario: Cenario, limpeza: bool
+) -> None:
+    cenario.aprova()
+    cenario.marca("youtube", "publicado", "video-1")
+    cenario.marca("instagram", "publicado", "video-2")
+    if limpeza:
+        assert limpar_se_concluido(cenario.engine, cenario.item_id)
+
+    cenario.repete()
+
+    assert cenario.titulos() == {"youtube": "Título 1", "instagram": "Título 1"}
+
+
+def test_r12_42_repetir_duas_vezes_so_troca_o_texto_da_rede_que_falta(cenario: Cenario) -> None:
+    cenario.aprova()
+    cenario.marca("youtube", "publicado", "video-1")
+
+    cenario.repete()
+
+    assert cenario.titulos() == {"youtube": "Título 1", "instagram": "Título 2"}
+
+    # O item já voltou à Revisão: o texto publicado continua o mesmo.
+    cenario.repete()
+
+    assert cenario.titulos() == {"youtube": "Título 1", "instagram": "Título 3"}
+
+
+@pytest.mark.parametrize("segunda", ["sem_publicacao", "agendada"])
+def test_r12_42_rede_com_conta_sem_publicacao_recebe_texto_novo(
+    cenario: Cenario, segunda: str
+) -> None:
+    def conecta_segunda_conta() -> None:
+        with Session(cenario.engine) as session:
+            session.add(
+                Account(
+                    network="youtube",
+                    display_name="outra",
+                    external_id="outra",
+                    state="conectada",
+                    created_at=AGORA,
+                )
+            )
+            session.commit()
+
+    if segunda == "agendada":
+        conecta_segunda_conta()
+    cenario.aprova()
+    with Session(cenario.engine) as session:
+        primeira = session.scalars(
+            select(Publication)
+            .where(Publication.network == "youtube")
+            .order_by(Publication.account_id)
+        ).first()
+        assert primeira is not None
+        primeira.state = "publicado"
+        primeira.external_id = "video-1"
+        session.commit()
+    if segunda == "sem_publicacao":
+        conecta_segunda_conta()
+
+    cenario.repete()
+
+    assert cenario.titulos()["youtube"] == "Título 2"
+
+
+def test_r12_42_modo_automatico_continua_trocando_o_texto(cenario: Cenario) -> None:
+    cenario.aprova()
+    cenario.marca("youtube", "publicado", "video-1")
+    settings_store.gravar(cenario.engine, {"review_mode": "automatico"})
+
+    cenario.repete()
+
+    assert set(cenario.titulos().values()) == {"Título 2"}
