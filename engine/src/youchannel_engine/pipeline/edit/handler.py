@@ -18,7 +18,11 @@ from youchannel_engine.db.models import Derivative, Item, Transcript
 from youchannel_engine.jobs.cleanup import item_encerrado
 from youchannel_engine.jobs.errors import TemporaryJobError
 from youchannel_engine.jobs.worker import Handler, JobContext
-from youchannel_engine.pipeline.edit.etapas import ETAPA_CORTE, etapa_ativa
+from youchannel_engine.pipeline.edit.etapas import (
+    ETAPA_CORTE,
+    apaga_arquivos_derivados,
+    etapa_ativa,
+)
 from youchannel_engine.pipeline.edit.silence import (
     SilenceError,
     cortar_silencios,
@@ -59,6 +63,24 @@ def _remove_derivados_de_corte(
         session.delete(antigo)
 
 
+def _descarta_derivados_de_corte(
+    engine: Engine, item_id: int, source: Path, pasta_derivados: Path
+) -> None:
+    """Remove linhas e arquivos de corte com a etapa desligada. Nunca apaga o bruto (RN-05)."""
+    with Session(engine) as session:
+        antigos = session.scalars(
+            select(Derivative).where(
+                Derivative.item_id == item_id, Derivative.kind == DERIVADO_CORTE
+            )
+        ).all()
+        caminhos = [Path(antigo.path) for antigo in antigos if Path(antigo.path) != source]
+        for antigo in antigos:
+            session.delete(antigo)
+        session.commit()
+    # Depois do commit: a linha nunca fica apontando para um arquivo apagado.
+    apaga_arquivos_derivados(caminhos, pasta_derivados)
+
+
 def criar_handler_cortar_silencios(
     engine: Engine, pasta_derivados: Path, ffmpeg: str = "ffmpeg"
 ) -> Handler:
@@ -79,6 +101,7 @@ def criar_handler_cortar_silencios(
             ).first()
             segmentos = list(transcricao.segments) if transcricao is not None else []
         if not etapa_ativa(engine, ctx.item_id, ETAPA_CORTE):
+            _descarta_derivados_de_corte(engine, ctx.item_id, origem, pasta_derivados)
             ctx.set_result({"cortado": False, "motivo": "etapa desligada"})
             return
 

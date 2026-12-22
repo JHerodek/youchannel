@@ -187,7 +187,8 @@ def test_rf21_fim_da_cadeia_limpa_sem_derivado_orfao(
     app: FastAPI, tmp_path: Path, legendas_sem_ffmpeg: list[Path]
 ) -> None:
     item_id = _item(app, tmp_path / "bruto.mp4")
-    corte = tmp_path / "corte.mp4"
+    corte = tmp_path / "dados" / "derivados" / "corte.mp4"  # onde o motor grava (R18-03)
+    corte.parent.mkdir(parents=True, exist_ok=True)
     _derivado(app, item_id, corte)
     _liga_legendas_e_cancela_o_tiktok(app, item_id)
 

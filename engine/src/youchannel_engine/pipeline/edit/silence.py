@@ -36,8 +36,8 @@ FILTRO_DIMENSOES_PARES = "crop=trunc(iw/2)*2:trunc(ih/2)*2"
 
 Intervalo = tuple[float, float]
 
-_SILENCE_START = re.compile(r"silence_start: (-?\d+(?:\.\d+)?)")
-_SILENCE_END = re.compile(r"silence_end: (-?\d+(?:\.\d+)?)")
+_SILENCE_START = re.compile(r"silence_start: (-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)")
+_SILENCE_END = re.compile(r"silence_end: (-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)")
 _DURATION = re.compile(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)")
 _STREAM_VIDEO = re.compile(r"Stream #\d+:\d+.*?: Video:")
 _STREAM_AUDIO = re.compile(r"Stream #\d+:\d+.*?: Audio:")
@@ -83,11 +83,13 @@ def saida_atomica(destino: Path) -> Iterator[Path]:
 def apagar_parciais_orfaos(pasta: Path) -> None:
     """Apaga os temporários que um motor morto no meio do render deixou (R8-5).
 
-    São as saídas parciais de `saida_atomica` e os grafos `.ffgraph` do corte de silêncios.
+    São as saídas parciais de `saida_atomica`, os grafos `.ffgraph` do corte de silêncios e os
+    `.ass` de legendas e capa, inclusive nas subpastas (`thumbnails-N`).
 
     Só pode rodar sem workers ativos: um temporário em uso seria apagado.
     """
-    for parcial in (*pasta.glob("*.parcial.*"), *pasta.glob("*.ffgraph")):
+    padroes = ("*.parcial.*", "*.ffgraph", "*.ass")
+    for parcial in [achado for padrao in padroes for achado in pasta.rglob(padrao)]:
         try:
             parcial.unlink(missing_ok=True)
         except OSError as erro:
