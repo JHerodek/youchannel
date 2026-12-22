@@ -72,7 +72,7 @@ export function ContasPanel() {
     return textos.conectar
   }
 
-  // `requer_acao` continua na lista (R6-4); a desconectada pelo usuário sai.
+  // `requer_acao` continua na lista (R6-4), com o Desconectar (R9-4); a desconectada sai.
   const visiveis = (contas ?? []).filter(
     (c) => c.state === 'conectada' || c.state === 'requer_acao',
   )
@@ -101,11 +101,9 @@ export function ContasPanel() {
                 textos.conectada
               )}
             </span>
-            {conta.state === 'conectada' && (
-              <button type="button" className="underline" onClick={() => void desconectar(conta)}>
-                {textos.desconectar}
-              </button>
-            )}
+            <button type="button" className="underline" onClick={() => void desconectar(conta)}>
+              {textos.desconectar}
+            </button>
           </li>
         ))}
       </ul>
