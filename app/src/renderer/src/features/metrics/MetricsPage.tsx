@@ -1,31 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { ListaDeMetricas, MetricaDaPublicacao } from '../../../../shared/ipc'
 import { TEXTOS } from '../../lib/strings'
+import { useLeituraPeriodica } from '../../hooks/useLeituraPeriodica'
+import { ErroDeLeitura } from '../shared/ErroDeLeitura'
 import { useFusoDasConfiguracoes } from '../../hooks/useFusoDasConfiguracoes'
 import { chaveDoDia, horarioLocal } from '../calendar/calendarioLogica'
 
 /** Painel de métricas (RF-26): lê o último resultado coletado pelo motor. Não chama a rede. */
 export function MetricsPage() {
-  const [lista, setLista] = useState<ListaDeMetricas | null>(null)
+  const ler = useCallback(() => window.youchannel.listarMetricas(), [])
+  const { dados: lista, falhou, tentarDeNovo } = useLeituraPeriodica<ListaDeMetricas>(ler)
   const [erro, setErro] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [coletando, setColetando] = useState(false)
   const fuso = useFusoDasConfiguracoes()
-
-  useEffect(() => {
-    let ativo = true
-    window.youchannel
-      .listarMetricas()
-      .then((resultado) => {
-        if (ativo) setLista(resultado)
-      })
-      .catch(() => {
-        if (ativo) setErro(TEXTOS.metricas.erroLista)
-      })
-    return () => {
-      ativo = false
-    }
-  }, [])
 
   async function atualizar(): Promise<void> {
     setColetando(true)
@@ -56,6 +44,9 @@ export function MetricsPage() {
       </button>
       {aviso && <p role="status">{aviso}</p>}
       {erro && <p role="alert">{erro}</p>}
+      {falhou && (
+        <ErroDeLeitura mensagem={TEXTOS.metricas.erroLista} aoTentarDeNovo={tentarDeNovo} />
+      )}
       {lista !== null && (
         <p className="text-sm text-neutral-500">
           {lista.ultimaColeta

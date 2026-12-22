@@ -1,32 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { SugestaoDePico } from '../../../../shared/ipc'
 import { TEXTOS } from '../../lib/strings'
+import { useLeituraPeriodica } from '../../hooks/useLeituraPeriodica'
+import { ErroDeLeitura } from '../shared/ErroDeLeitura'
 
 /** Sugestões de ajuste dos horários de pico (RF-28). Nada muda sem o aceite do usuário. */
 export function SugestoesDePicoPanel() {
-  const [itens, setItens] = useState<SugestaoDePico[] | null>(null)
+  const ler = useCallback(async () => (await window.youchannel.listarSugestoesPico()).items, [])
+  const { dados: itens, falhou, tentarDeNovo, alterar } = useLeituraPeriodica<SugestaoDePico[]>(ler)
   const [erro, setErro] = useState<string | null>(null)
-
-  useEffect(() => {
-    let ativo = true
-    window.youchannel
-      .listarSugestoesPico()
-      .then((lista) => {
-        if (ativo) setItens(lista.items)
-      })
-      .catch(() => {
-        if (ativo) setErro(TEXTOS.sugestoesPico.erroLista)
-      })
-    return () => {
-      ativo = false
-    }
-  }, [])
 
   async function decidir(sugestao: SugestaoDePico, aceitar: boolean): Promise<void> {
     setErro(null)
     try {
       await window.youchannel.decidirSugestaoPico(sugestao.id, aceitar)
-      setItens((atual) => atual?.filter((linha) => linha.id !== sugestao.id) ?? null)
+      alterar((atual) => atual.filter((linha) => linha.id !== sugestao.id))
     } catch {
       setErro(TEXTOS.sugestoesPico.erroDecisao)
     }
@@ -39,6 +27,9 @@ export function SugestoesDePicoPanel() {
       </h2>
       <p className="text-sm text-neutral-500">{TEXTOS.sugestoesPico.aviso}</p>
       {erro && <p role="alert">{erro}</p>}
+      {falhou && (
+        <ErroDeLeitura mensagem={TEXTOS.sugestoesPico.erroLista} aoTentarDeNovo={tentarDeNovo} />
+      )}
       {itens !== null && itens.length === 0 && <p>{TEXTOS.sugestoesPico.vazio}</p>}
       {itens !== null && itens.length > 0 && (
         <ul className="space-y-3">
