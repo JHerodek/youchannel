@@ -119,9 +119,12 @@ def test_rf12_rede_sem_metadados_nao_recebe_publicacao(engine: Engine) -> None:
     _regra(engine, redes, intervalo=60)
     item_id = _contas_e_item(engine, redes, sem_metadados=("tiktok",))
 
-    assert aplica_modo_automatico(engine, item_id, AGORA) is True
+    # R12-43: com uma rede da regra sem texto, nada é agendado e o item fica para revisão.
+    assert aplica_modo_automatico(engine, item_id, AGORA) is False
 
-    assert set(_horarios_por_rede(engine)) == {"youtube", "instagram"}
+    with Session(engine) as session:
+        assert session.scalars(select(Publication)).all() == []
+        assert session.scalars(select(Item.state).where(Item.id == item_id)).one() == "transcrito"
 
 
 def test_rf11_fc1_t24_horario_base_e_a_media_dos_picos_das_redes(engine: Engine) -> None:
