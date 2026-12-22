@@ -91,7 +91,7 @@ describe('tela Revisão (RF-05, RN-03)', () => {
       }),
     })
     await abrirVideo()
-    await waitFor(() => expect(api.lerProximoPico).toHaveBeenCalledWith('youtube'))
+    await waitFor(() => expect(api.lerProximoPico).toHaveBeenCalledWith('youtube', 7))
     const sugestao = await screen.findByText(/Próximo horário sugerido/)
     expect(sugestao.textContent).toContain('22/12/2026')
     await waitFor(() =>
@@ -124,7 +124,7 @@ describe('tela Revisão (RF-05, RN-03)', () => {
     fireEvent.change(seletor, { target: { value: '7' } })
     await screen.findByText(/Próximo horário sugerido/)
     expect(api.lerProximoPico).toHaveBeenCalledTimes(1)
-    expect(api.lerProximoPico).toHaveBeenCalledWith('youtube')
+    expect(api.lerProximoPico).toHaveBeenCalledWith('youtube', 7)
   })
 
   it('fc2_t05_sem_pico_o_horario_inicial_fica_vazio', async () => {

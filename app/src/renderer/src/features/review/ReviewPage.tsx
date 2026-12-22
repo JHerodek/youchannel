@@ -123,11 +123,9 @@ export function ReviewPage() {
     const rede = carregada.redesDaRegra[0]
     if (!rede) return
     try {
-      // Só o item aprovado tem publicações próprias, que não ocupam o horário dele (R12-11).
-      const pico =
-        carregada.item.state === 'aprovado'
-          ? await window.youchannel.lerProximoPico(rede, carregada.item.id)
-          : await window.youchannel.lerProximoPico(rede)
+      // As publicações do próprio item não ocupam o horário dele (R12-11). Item em revisão
+      // também pode tê-las, se voltou de aprovado (R12-30), então o id vai sempre (R12-32).
+      const pico = await window.youchannel.lerProximoPico(rede, carregada.item.id)
       if (!pico.momentoUtc) return
       const local = utcParaHorarioLocal(pico.momentoUtc, pico.fuso)
       if (local === null) return

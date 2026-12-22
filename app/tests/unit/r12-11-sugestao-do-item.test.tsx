@@ -50,10 +50,10 @@ describe('R12-11: sugestão de horário do item', () => {
     expect(sugestao.textContent).toContain('22/12/2026')
   })
 
-  it('r12-11-item-em-revisao-nao-manda-o-id', async () => {
+  it('r12-11-item-em-revisao-manda-o-id', async () => {
     const lerProximoPico = await abrir('transcrito')
 
-    expect(lerProximoPico).toHaveBeenCalledWith('youtube')
+    expect(lerProximoPico).toHaveBeenCalledWith('youtube', 7)
   })
 
   it('r12-11-canal-ipc-aceita-o-id-do-item-e-recusa-id-invalido', () => {

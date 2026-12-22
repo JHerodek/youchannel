@@ -114,7 +114,8 @@ def proximo(
 
     Para a primeira rede da regra, escolhe como o modo automático (média dos picos da regra);
     com `item_id`, as publicações do próprio item não ocupam o horário (R12-11). Em item
-    aprovado, só contam as contas que ainda vão receber publicação dele (R12-12).
+    aprovado ou em revisão, só contam as contas que ainda vão receber publicação dele
+    (R12-12, R12-32).
     """
     _rede_conhecida(rede)
     engine = request.app.state.engine
@@ -133,7 +134,7 @@ def proximo(
         )
     ).all()
     destino = list(contas)
-    if item is not None and item.state == review.ITEM_APROVADO:
+    if item is not None and item.state in (review.ITEM_APROVADO, review.ITEM_PARA_REVISAR):
         destino = contas_que_faltam(session, item.id, regra, destino)
     try:
         momento: datetime | None = proximo_horario_livre(
