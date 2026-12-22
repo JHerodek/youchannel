@@ -59,6 +59,7 @@ import {
   migrarChaveDaAgenda,
   type FetchLike,
 } from './oauth/google'
+import { idsOAuth } from './oauth/ids'
 import { Vault } from './vault/vault'
 import { TEXTOS_MAIN } from './textos'
 import { mensagemDoAviso, type AvisoDePublicacao } from './notifications/avisos'
@@ -78,6 +79,7 @@ import {
 // Uma instância só: a segunda abre a janela da primeira (o motor não pode rodar duas vezes).
 if (!app.requestSingleInstanceLock()) app.exit(0)
 
+const ids = idsOAuth()
 const engineStatus = new EngineStatusStore()
 const ciclo = new CicloDeVida()
 const ocultoAoIniciar = abreOcultoAoIniciar(process.argv)
@@ -108,8 +110,6 @@ function cofreDoApp(): Vault {
 function tokensPorConta(): TokensPorConta {
   if (!tokensPorContaServico) {
     const modoDeTeste = ativoModoDeTesteOAuth(process.env)
-    const clienteGoogle = process.env['YOUCHANNEL_GOOGLE_CLIENT_ID'] ?? ''
-    const callbackUrl = process.env['YOUCHANNEL_OAUTH_CALLBACK_URL'] ?? ''
     tokensPorContaServico = new TokensPorConta({
       cofre: () => (modoDeTeste ? undefined : cofreDoApp()),
       redes: {
@@ -119,7 +119,7 @@ function tokensPorConta(): TokensPorConta {
             modoDeTeste || !vault
               ? oauthFalso()
               : new GoogleOAuth({
-                  clientId: clienteGoogle,
+                  clientId: ids.googleClientId,
                   vault,
                   openExternal: (url) => shell.openExternal(url),
                   fetch: globalThis.fetch as unknown as FetchLike,
@@ -137,8 +137,8 @@ function tokensPorConta(): TokensPorConta {
             modoDeTeste || !vault
               ? oauthFalso()
               : new MetaOAuth({
-                  appId: process.env['YOUCHANNEL_META_APP_ID'] ?? '',
-                  callbackUrl,
+                  appId: ids.metaAppId,
+                  callbackUrl: ids.callbackUrl,
                   vault,
                   openExternal: (url) => shell.openExternal(url),
                 }),
@@ -149,8 +149,8 @@ function tokensPorConta(): TokensPorConta {
             modoDeTeste || !vault
               ? oauthTikTokFalso()
               : new TikTokOAuth({
-                  clientKey: process.env['YOUCHANNEL_TIKTOK_CLIENT_KEY'] ?? '',
-                  callbackUrl,
+                  clientKey: ids.tiktokClientKey,
+                  callbackUrl: ids.callbackUrl,
                   vault,
                   openExternal: (url) => shell.openExternal(url),
                   fetch: globalThis.fetch as unknown as FetchLikeTikTok,
@@ -170,7 +170,7 @@ function contaYoutube(): ContaYoutube {
       oauth: modoDeTeste
         ? oauthFalso()
         : new GoogleOAuth({
-            clientId: process.env['YOUCHANNEL_GOOGLE_CLIENT_ID'] ?? '',
+            clientId: ids.googleClientId,
             vault: cofreDoApp(),
             openExternal: (url) => shell.openExternal(url),
             fetch: globalThis.fetch as unknown as FetchLike,
@@ -189,7 +189,7 @@ function oauthDaAgenda(): GoogleOAuth | ReturnType<typeof oauthFalso> {
     oauthAgendaServico = ativoModoDeTesteOAuth(process.env)
       ? oauthFalso()
       : new GoogleOAuth({
-          clientId: process.env['YOUCHANNEL_GOOGLE_CLIENT_ID'] ?? '',
+          clientId: ids.googleClientId,
           vault: cofreDoApp(),
           chaveDoCofre: VAULT_KEY_AGENDA,
           openExternal: (url) => shell.openExternal(url),
@@ -219,8 +219,8 @@ function contaInstagram(): ContaInstagram {
       oauth: modoDeTeste
         ? oauthFalso()
         : new MetaOAuth({
-            appId: process.env['YOUCHANNEL_META_APP_ID'] ?? '',
-            callbackUrl: process.env['YOUCHANNEL_OAUTH_CALLBACK_URL'] ?? '',
+            appId: ids.metaAppId,
+            callbackUrl: ids.callbackUrl,
             vault: cofreDoApp(),
             openExternal: (url) => shell.openExternal(url),
           }),
@@ -239,8 +239,8 @@ function contaTikTok(): ContaTikTok {
     const oauth = modoDeTeste
       ? oauthTikTokFalso()
       : new TikTokOAuth({
-          clientKey: process.env['YOUCHANNEL_TIKTOK_CLIENT_KEY'] ?? '',
-          callbackUrl: process.env['YOUCHANNEL_OAUTH_CALLBACK_URL'] ?? '',
+          clientKey: ids.tiktokClientKey,
+          callbackUrl: ids.callbackUrl,
           vault: cofreDoApp(),
           openExternal: (url) => shell.openExternal(url),
           fetch: globalThis.fetch as unknown as FetchLikeTikTok,
