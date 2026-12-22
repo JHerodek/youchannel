@@ -1,7 +1,8 @@
 """Agenda do Google em memória, para testes e para o modo de teste do motor (sem rede).
 
 Imita o que importa para o ciclo de sincronização: eventos com `etag`/`updated`, syncToken
-incremental que inclui cancelados, 410 quando o token expira e 404 quando a agenda some.
+incremental, cancelados em toda listagem (`showDeleted=true`), 410 quando o token expira e 404
+quando a agenda some.
 """
 
 from __future__ import annotations
@@ -53,8 +54,8 @@ class AgendaFalsaDoGoogle:
         if self.agenda_sumiu:
             raise ErroHttpDaAgenda(404)
         if sync_token is None:
-            ativos = [dict(e) for e in self._eventos.values() if e.get("status") != "cancelled"]
-            return ativos, self._token()
+            # O cliente real pede `showDeleted=true`: a listagem completa traz os cancelados.
+            return [dict(e) for e in self._eventos.values()], self._token()
         if self.token_expirado:
             raise SyncTokenExpirada()
         desde = int(sync_token)

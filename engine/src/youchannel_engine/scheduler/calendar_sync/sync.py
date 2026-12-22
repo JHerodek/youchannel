@@ -17,6 +17,7 @@ mudou no app. Regras de RN-19:
 
 from __future__ import annotations
 
+import json
 import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta
@@ -43,6 +44,8 @@ _log = logging.getLogger(__name__)
 
 CHAVE_SYNC_TOKEN = "google_calendar_sync_token"
 CHAVE_DA_SINCRONIZACAO = "google_calendar_sync"
+# Eventos de publicação cuja exclusão remota já virou pergunta (R12-34).
+CHAVE_EVENTOS_APAGADOS = "google_calendar_deleted_events"
 # Mesma regra da rota de reagendar (api/v1/publicacoes.py): `falhou` também pode ser reagendada.
 ESTADOS_REAGENDAVEIS = frozenset(
     {"agendado", "atrasado", "aguardando_quota", "falhou", "requer_acao"}
@@ -241,6 +244,7 @@ def _resgatar_vinculos(
     if not soltos:
         return
     fuso = _fuso_do_usuario(session)
+    tratados = _eventos_apagados(session)
     if "compromisso" in escopo:
         for compromisso in session.scalars(select(Appointment)).all():
             if (
@@ -264,11 +268,28 @@ def _resgatar_vinculos(
             evento = _evento_do_registro(soltos, f"publicacao:{publicacao.id}")
             if evento is None:
                 continue
+            # A listagem completa devolve de novo a exclusão que já virou pergunta (R12-34).
+            if evento.get("status") == "cancelled" and str(evento["id"]) in tratados:
+                continue
             # Na publicação, só o horário e a exclusão mudam algo no app.
             if evento.get("status") == "cancelled" or _inicio(evento, fuso) != _utc(
                 publicacao.scheduled_for
             ):
                 session.add(_vinculo_resgatado(evento, publicacao_id=publicacao.id))
+
+
+def _eventos_apagados(session: Session) -> set[str]:
+    registro = session.get(Setting, CHAVE_EVENTOS_APAGADOS)
+    return set(json.loads(registro.value)) if registro is not None else set()
+
+
+def _lembrar_evento_apagado(session: Session, evento_id: str) -> None:
+    valor = json.dumps(sorted(_eventos_apagados(session) | {evento_id}))
+    registro = session.get(Setting, CHAVE_EVENTOS_APAGADOS)
+    if registro is None:
+        session.add(Setting(key=CHAVE_EVENTOS_APAGADOS, value=valor))
+    else:
+        registro.value = valor
 
 
 def _evento_do_registro(eventos: dict[str, dict[str, Any]], chave: str) -> dict[str, Any] | None:
@@ -444,6 +465,7 @@ def _remoto_da_publicacao(
         if publicacao.state == ESTADO_CANCELADO_PUBLICACAO:
             return
         # Apagar o evento não cancela a publicação: sai o vínculo, o envio recria e pergunta.
+        _lembrar_evento_apagado(session, str(evento["id"]))
         resultado.perguntas.append(f"Cancelar a publicação {ident}?")
         return
     if not _e_o_evento_vinculado(link, evento):

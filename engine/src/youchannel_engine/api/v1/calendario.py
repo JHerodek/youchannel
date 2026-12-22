@@ -24,6 +24,7 @@ from youchannel_engine.publishers.google_calendar import (
 )
 from youchannel_engine.scheduler.calendar_sync.sync import (
     CHAVE_DA_SINCRONIZACAO,
+    CHAVE_EVENTOS_APAGADOS,
     CHAVE_SYNC_TOKEN,
     MODO_TUDO,
     sincronizar,
@@ -110,9 +111,11 @@ def criar_agenda(corpo: AgendaIn, request: Request, session: SessionDep) -> Agen
     if registro is None:
         session.add(Setting(key=CHAVE_DA_AGENDA, value=calendario_id))
     else:
-        # O syncToken e os vínculos são da agenda apagada: sem eles, tudo é enviado à nova.
+        # O syncToken, os vínculos e as exclusões tratadas são da agenda apagada: sem eles, tudo
+        # é enviado à nova.
         registro.value = calendario_id
-        session.execute(delete(Setting).where(Setting.key == CHAVE_SYNC_TOKEN))
+        chaves = (CHAVE_SYNC_TOKEN, CHAVE_EVENTOS_APAGADOS)
+        session.execute(delete(Setting).where(Setting.key.in_(chaves)))
         session.execute(delete(CalendarLink))
     _marcar_ausencia(session, False)
     return _saida(session)
