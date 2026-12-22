@@ -5,6 +5,7 @@ O token chega por chamada e não é gravado (RN-08). Erros não levam o token na
 
 from __future__ import annotations
 
+import http.client
 import json
 import urllib.error
 from collections.abc import Callable
@@ -45,7 +46,8 @@ def http_json(
             bruto = resposta.read()
     except urllib.error.HTTPError as erro:
         raise ErroHttpDaAgenda(erro.code) from None
-    except (urllib.error.URLError, OSError) as erro:
+    except (OSError, http.client.HTTPException) as erro:
+        # OSError cobre URLError, timeout e reset; HTTPException, resposta cortada (RN-06).
         raise ErroDaAgenda(f"Falha ao falar com o Google Agenda: {type(erro).__name__}") from None
     if not bruto:
         # DELETE responde 204 sem corpo.

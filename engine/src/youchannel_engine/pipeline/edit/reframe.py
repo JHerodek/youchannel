@@ -12,9 +12,10 @@ from __future__ import annotations
 import json
 import re
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from youchannel_engine.pipeline.edit.silence import (
     SilenceError,
@@ -100,11 +101,23 @@ def _le_rotacao(video: Path, ffmpeg: str) -> float:
     if resultado.returncode != 0:
         raise SilenceError(f"ffprobe falhou ao ler a rotação: {resultado.stderr[-300:]}")
     for faixa in json.loads(resultado.stdout).get("streams", []):
-        for dado in faixa.get("side_data_list", []):
-            if "rotation" in dado:
-                return float(dado["rotation"])
-        return float(faixa.get("tags", {}).get("rotate", 0))
+        return rotacao_da_faixa(faixa)
     return 0.0
+
+
+def rotacao_da_faixa(faixa: Mapping[str, Any]) -> float:
+    """Rotação em graus de uma faixa descrita pelo ffprobe."""
+    for dado in faixa.get("side_data_list", []):
+        if "rotation" in dado:
+            return float(dado["rotation"])
+    return float(faixa.get("tags", {}).get("rotate", 0))
+
+
+def dimensoes_giradas(largura: int, altura: int, rotacao: float) -> tuple[int, int]:
+    """Em rotação de ±90° largura e altura vêm trocadas em relação ao cabeçalho."""
+    if round(rotacao) % 180 == 90:
+        return altura, largura
+    return largura, altura
 
 
 def le_dimensoes(imagem_ou_video: Path, ffmpeg: str = "ffmpeg") -> tuple[int, int]:
@@ -117,9 +130,7 @@ def le_dimensoes(imagem_ou_video: Path, ffmpeg: str = "ffmpeg") -> tuple[int, in
     if achou is None:
         raise SilenceError("ffmpeg não encontrou faixa de vídeo")
     largura, altura = int(achou.group(1)), int(achou.group(2))
-    if round(_le_rotacao(imagem_ou_video, ffmpeg)) % 180 == 90:
-        return altura, largura
-    return largura, altura
+    return dimensoes_giradas(largura, altura, _le_rotacao(imagem_ou_video, ffmpeg))
 
 
 def le_cabecalho(video: Path, ffmpeg: str = "ffmpeg") -> Cabecalho:
