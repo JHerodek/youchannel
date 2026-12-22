@@ -7,9 +7,11 @@ o texto editado pelo usuário e o LLM ficam intactos.
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select, update
+from sqlalchemy import exists, select, update
 from sqlalchemy.orm import Session
 
 from youchannel_engine.api.v1.deps import QueueDep, SessionDep
@@ -37,6 +39,9 @@ _ESTADOS_PENDENTES = (
     JobState.EM_EXECUCAO,
     JobState.AGUARDANDO_QUOTA,
     JobState.PAUSADO,
+)
+_PUBLICACAO_EM_ENVIO = (
+    "o vídeo tem publicação enfileirada ou em andamento; aguarde o envio terminar"
 )
 
 
@@ -81,13 +86,11 @@ def gravar(
         raise HTTPException(status_code=409, detail="o vídeo ainda não foi transcrito")
     if _edicao_pendente(session, video_id):
         raise HTTPException(status_code=409, detail="já há uma edição em andamento para este vídeo")
-    if _publicacao_ativa(session, video_id):
-        raise HTTPException(
-            status_code=409,
-            detail="o vídeo tem publicação enfileirada ou em andamento; aguarde o envio terminar",
-        )
+    if _publicacao_ativa(session, video_id) or not _trava_sem_publicacao_ativa(session, video_id):
+        raise HTTPException(status_code=409, detail=_PUBLICACAO_EM_ENVIO)
     try:
-        salva_etapas_do_item(request.app.state.engine, video_id, corpo.etapas)
+        # Na conexão da sessão: grava na mesma transação que segura a trava de escrita.
+        salva_etapas_do_item(session.connection(), video_id, corpo.etapas)
     except ValueError as erro:
         raise HTTPException(status_code=422, detail=str(erro)) from erro
     _descarta_sessoes_de_envio(session, video_id)
@@ -135,6 +138,22 @@ def _edicao_pendente(session: Session, video_id: int) -> bool:
         ).first()
         is not None
     )
+
+
+def _trava_sem_publicacao_ativa(session: Session, video_id: int) -> bool:
+    """UPDATE condicionado (R10-17): só passa se nenhuma publicação entrou em envio após a leitura.
+
+    Não muda dados; toma a trava de escrita do SQLite, que impede a passagem a `publicando` até
+    a confirmação da troca de etapas.
+    """
+    ativa = exists().where(
+        Publication.item_id == video_id,
+        Publication.state.in_((ENFILEIRADA, PUBLICANDO)),
+    )
+    resultado = session.execute(
+        update(Item).where(Item.id == video_id, ~ativa).values(etapas=Item.etapas)
+    )
+    return int(cast(Any, resultado).rowcount) == 1
 
 
 def _publicacao_ativa(session: Session, video_id: int) -> bool:
