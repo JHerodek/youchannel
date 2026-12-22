@@ -19,8 +19,8 @@ from test_r12_22_agenda_id_deterministico import (
     app,
 )
 
-from youchannel_engine.db.models import Appointment, Publication
-from youchannel_engine.scheduler.calendar_sync.sync import _id_do_evento
+from youchannel_engine.db.models import Appointment, Publication, Setting
+from youchannel_engine.scheduler.calendar_sync.sync import CHAVE_SYNC_TOKEN, _id_do_evento
 
 __all__ = ["app"]
 
@@ -34,6 +34,13 @@ class AgendaReal(Agenda):
             {"id": e["id"], "status": "cancelled"} if e["status"] == "cancelled" else e
             for e in eventos
         ], token
+
+
+def _gravar_token_atual(app: FastAPI, google: AgendaReal) -> None:
+    _eventos, token = google.listar(None)
+    with Session(app.state.engine) as session:
+        session.add(Setting(key=CHAVE_SYNC_TOKEN, value=token))
+        session.commit()
 
 
 def _ler_compromisso(app: FastAPI, ident: int) -> Appointment:
@@ -65,6 +72,9 @@ def test_r12_24_exclusao_remota_cancela_e_nao_recria(app: FastAPI, versao: int) 
     for anterior in range(versao):
         google.inserir({"id": _id_do_evento(f"compromisso:{ident}", anterior)})
         google.apagar_no_google(_id_do_evento(f"compromisso:{ident}", anterior))
+    # As exclusões anteriores já ficaram atrás do syncToken: a listagem completa as traria de
+    # novo, e o resgate as leria como a exclusão deste compromisso (R12-34).
+    _gravar_token_atual(app, google)
     _perder(app, google)
     (evento_id,) = google.eventos_ativos()
     assert evento_id == _id_do_evento(f"compromisso:{ident}", versao)
