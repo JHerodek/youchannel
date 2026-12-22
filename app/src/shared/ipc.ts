@@ -304,6 +304,8 @@ export interface PublicacaoResumo {
   scheduledFor: string | null
   externalId: string | null
   url: string | null
+  /** R10-16: horário antigo com que o YouTube ficou (ajustar no Studio). */
+  stalePublishAt?: string | null
 }
 
 export interface ListaDePublicacoes {

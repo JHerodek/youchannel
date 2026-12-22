@@ -631,11 +631,17 @@ def criar_handler_publicacao(
 
         def guarda_sessao(url: str) -> None:
             tamanho = arquivo.stat().st_size if arquivo.is_file() else None
+            publico = rede == "youtube" and pedido.privacidade == "public"
             with Session(engine) as session:
                 session.execute(
                     update(Publication)
                     .where(Publication.id == publicacao_id)
-                    .values(upload_url=url, previous_upload_url=None, upload_size=tamanho)
+                    .values(
+                        upload_url=url,
+                        previous_upload_url=None,
+                        upload_size=tamanho,
+                        upload_public_at=agendada if publico else None,
+                    )
                 )
                 session.commit()
 

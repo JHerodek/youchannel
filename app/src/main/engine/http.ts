@@ -641,6 +641,7 @@ interface PublicacaoJson {
   scheduled_for: string | null
   external_id: string | null
   url: string | null
+  stale_publish_at?: string | null
 }
 
 function paraPublicacao(publicacao: PublicacaoJson): PublicacaoResumo {
@@ -655,6 +656,7 @@ function paraPublicacao(publicacao: PublicacaoJson): PublicacaoResumo {
     scheduledFor: publicacao.scheduled_for,
     externalId: publicacao.external_id,
     url: publicacao.url,
+    stalePublishAt: publicacao.stale_publish_at ?? null,
   }
 }
 
