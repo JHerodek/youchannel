@@ -66,6 +66,9 @@ jobs:
           secrets: |
             META_APP_SECRET
             TIKTOK_CLIENT_SECRET
+          vars: |
+            META_APP_ID
+            TIKTOK_CLIENT_KEY
         env:
           META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
           TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
