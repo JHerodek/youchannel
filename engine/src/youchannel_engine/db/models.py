@@ -167,6 +167,8 @@ class Publication(Base):
     upload_size: Mapped[int | None]
     # Horário em que o vídeo dessa sessão fica público (R10-16); nulo se a sessão não é pública.
     upload_public_at: Mapped[datetime | None] = mapped_column(UtcDateTime())
+    # Visibilidade com que a sessão do YouTube de `upload_url` foi aberta (R11-1).
+    upload_visibility: Mapped[str | None] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
 
