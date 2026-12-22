@@ -136,3 +136,59 @@ def test_rf11_fc1_t24_horario_base_e_a_media_dos_picos_das_redes(engine: Engine)
     assert aplica_modo_automatico(engine, item_id, AGORA) is True
 
     assert set(_horarios_por_rede(engine).values()) == {datetime(2026, 12, 16, 14, 0, tzinfo=UTC)}
+
+
+def test_r12_2c_media_dos_picos_so_cede_a_primeira_rede_quando_ocupada(engine: Engine) -> None:
+    redes = ["youtube", "instagram"]
+    # Quarta-feira em São Paulo: YouTube às 9 h (12:00 UTC), Instagram às 13 h (16:00 UTC).
+    gravar_janelas(engine, "youtube", [Janela(dia=2, inicio=9, fim=10)])
+    gravar_janelas(engine, "instagram", [Janela(dia=2, inicio=13, fim=14)])
+    _regra(engine, redes, intervalo=0)
+    primeiro = _contas_e_item(engine, redes)
+    with Session(engine) as session:
+        contas = session.scalars(select(Account)).all()
+        outros = [
+            Item(source_path=f"/videos/{n}.mp4", file_hash=n, state="transcrito", created_at=AGORA)
+            for n in ("b", "c")
+        ]
+        session.add_all(outros)
+        session.flush()
+        for item in outros:
+            session.add(
+                Transcript(
+                    item_id=item.id, language="pt", text="texto", segments=[], created_at=AGORA
+                )
+            )
+            for conta in contas:
+                session.add(
+                    ItemMetadata(
+                        item_id=item.id,
+                        network=conta.network,
+                        title="Título",
+                        description="Descrição",
+                        hashtags=[],
+                        tags=[],
+                        adjusted=False,
+                        created_at=AGORA,
+                    )
+                )
+        session.commit()
+        ids = [primeiro, *(item.id for item in outros)]
+
+    for item_id in ids:
+        assert aplica_modo_automatico(engine, item_id, AGORA) is True
+
+    with Session(engine) as session:
+        bases = [
+            set(
+                session.scalars(
+                    select(Publication.scheduled_for).where(Publication.item_id == item_id)
+                )
+            )
+            for item_id in ids
+        ]
+    assert bases == [
+        {datetime(2026, 12, 16, 14, 0, tzinfo=UTC)},  # média livre: segue a média
+        {datetime(2026, 12, 16, 12, 0, tzinfo=UTC)},  # média ocupada: pico da primeira rede
+        {datetime(2026, 12, 23, 12, 0, tzinfo=UTC)},  # o seguinte, nunca 23/12 às 14:00
+    ]
