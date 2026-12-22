@@ -315,5 +315,254 @@ Decisões da caixa (2026-12-21):
 - R4-A1 / R4-B1 (alta): o handler `publicar` só aplicava a RN-07 no agendamento nativo e nos estados `agendado`/`enfileirada`; uma publicação de rede sem nativo (TikTok, Instagram) enfileirada ou em `aguardando_quota` publicava horas depois do horário. Agora `_atrasada_alem_da_tolerancia` vale para toda rede e todos os estados publicáveis (inclui quota e retentativa): vencida há mais de 2 h vai a `atrasado`, sem estado novo. Regressão: `test_fc4_t01_handler_sem_nativo_vencido_alem_de_2h_nao_publica`. FC4-T01.
 
 
+## Rodadas 5 a 18 (registro em 2026-12-22)
+
+Registro feito depois da R18, sem rodada limpa (ver "Decisões tomadas"). Cada item traz o PR e a data de merge (`merged_at` da API do GitHub, em UTC). A descrição é o título do PR; o detalhe do achado está no corpo de cada PR. Fora de rodada: PR #185 (`ci: guarda logs do app e do motor quando o e2e falha`, merge em 2026-12-21). PR #307 (FC2-T02 e FC2-T09) foi fechado sem merge, com os commits já cobertos pela `main`.
+
+### Confirmação de CI da R18 (dados de check runs do head, 2026-12-22)
+- Merge antes do fim do CI do próprio PR: #322 (merge 19:56:40Z; CI concluiu 20:01:15Z) e #330 (merge 20:12:57Z; CI concluiu 20:13:25Z).
+- Sem check run registrado no head: #327 (merge 20:12:48Z) e #331 (merge 20:13:04Z). Não confirmados como verdes antes do merge.
+- Confirmados verdes antes do merge: #323, #324, #325, #326, #328 e #329.
+- A `main` em c69a195 (merge do #331) ficou com o check "Lint, testes e e2e (Linux)" em `failure` (20:16:59Z): conflito semântico entre #323 (R18-10) e #329 (R18-09). Tratado como R18-11, **em aberto**: não há PR de R18-11 no registro.
+
+### Corrigidos (R5)
+- R5-B4: evento do Google sem duração não trava a sincronização — PR #169, merge em 2026-12-21.
+- R5-A5: apaga upload_url ao trocar etapas — PR #170, merge em 2026-12-21.
+- R5-A1: contêiner já PUBLISHED ao retomar grava a mídia — PR #171, merge em 2026-12-21.
+- R5-B2: não revogar token do Google com a Agenda conectada — PR #172, merge em 2026-12-21.
+- R5-A4: contador mede hashtags da descrição e menções como o motor — PR #173, merge em 2026-12-21.
+- R5-B1: publicando com conta desconectada vai a requer_acao — PR #174, merge em 2026-12-21.
+- R5-B3: retomar a coleta na pagina que falhou — PR #175, merge em 2026-12-21.
+- R5-B5: token expirado ou revogado leva a requer_acao — PR #176, merge em 2026-12-21.
+- R5-A3: limpeza com rede faltando, parcial e clique duplo — PR #177, merge em 2026-12-21.
+
+### Corrigidos (R6)
+- R6-3: retomar a coleta do Instagram na página que falhou — PR #178, merge em 2026-12-21.
+- R6-2: revalida o horário na transição para publicando — PR #179, merge em 2026-12-21.
+- R6-4: mostrar contas em requer_acao na tela Contas — PR #180, merge em 2026-12-21.
+- R6-1: condiciona descarte e desconexão ao estado lido — PR #181, merge em 2026-12-21.
+- R6-flake: flake do e2e por fetch quebrado no processo main — PR #205, merge em 2026-12-22.
+
+### Corrigidos (R7)
+- R7-4: pageToken recusado do YouTube não trava a coleta — PR #182, merge em 2026-12-21.
+- R7-3: publicação cancelada não bloqueia a limpeza — PR #183, merge em 2026-12-21.
+- R7-2: não truncar o derivado nem enviar edição que falhou — PR #184, merge em 2026-12-21.
+- R7-1: reagendar não duplica publicação após resposta perdida — PR #186, merge em 2026-12-21.
+
+### Corrigidos (R8)
+- R8-3: TikTok não reenvia vídeo já recebido numa retentativa — PR #187, merge em 2026-12-22.
+- R8-5: apaga parciais órfãos de render na subida do motor — PR #188, merge em 2026-12-22.
+- R8-2: trocar etapas ou recriar cancelada não publica duas vezes — PR #189, merge em 2026-12-22.
+- R8-1: sessão do YouTube consultada com o tamanho original — PR #190, merge em 2026-12-22.
+- R8-4: publicação não espera o lote na fila — PR #191, merge em 2026-12-22.
+
+### Corrigidos (R9)
+- R9-1: levar o tamanho da sessão ao republicar uma cancelada — PR #192, merge em 2026-12-22.
+- R9-4: desconectar conta que requer ação — PR #193, merge em 2026-12-22.
+- R9-2: TikTok não publica duas vezes ao trocar etapas ou recriar cancelada — PR #194, merge em 2026-12-22.
+- R9-3: TikTok com publish_id recusado avisa o usuário, sem reenviar — PR #197, merge em 2026-12-22.
+
+### Corrigidos (R10)
+- R10-4: queda de conexão na leitura vira falha temporária — PR #195, merge em 2026-12-22.
+- R10-1: isola mídia recusada e persiste a próxima página — PR #196, merge em 2026-12-22.
+- R10-8: rotação do vídeo no reenquadramento 9:16 — PR #198, merge em 2026-12-22.
+- R10-2: sem pergunta falsa ao cancelar e lembrete ao remarcar — PR #199, merge em 2026-12-22.
+- R10-3: troca de modo não perde eventos do Google — PR #200, merge em 2026-12-22.
+- R10-7: aprovar e descartar só valem no estado lido — PR #201, merge em 2026-12-22.
+- R10-5: chave própria no cofre para o token da Agenda — PR #202, merge em 2026-12-22.
+- R10-6: permite recriar a agenda apagada no Google — PR #203, merge em 2026-12-22.
+- R10-9: retentar tempo esgotado do FFmpeg e apagar .ffgraph órfão — PR #204, merge em 2026-12-22.
+- R10-10: conexão cortada no Google Agenda e rotação no importador — PR #206, merge em 2026-12-22.
+- fix/R10-14-instagram-todas-recusadas-falha: [R10-14] fix(comments): falhar a coleta quando o Instagram recusa todas as mídias — PR #207, merge em 2026-12-22.
+- R10-13: só o evento vinculado altera o original — PR #208, merge em 2026-12-22.
+- R10-17: trocar etapas não descarta a sessão de envio em curso — PR #209, merge em 2026-12-22.
+- R10-15: aplicar a RN-07 a publicando sem confirmação de envio — PR #210, merge em 2026-12-22.
+- R10-16: avisa quando o YouTube ficou com o horário antigo — PR #211, merge em 2026-12-22.
+- R10-11: mostra a janela quando o ready-to-show não dispara — PR #212, merge em 2026-12-22.
+
+### Corrigidos (R11)
+- fix/R11-6-aviso-tiktok-privado: [R11-6] Avisar que o TikTok publica como 'Só eu' — PR #213, merge em 2026-12-22.
+- R11-4: recriada herda o horário público da sessão — PR #214, merge em 2026-12-22.
+- R11-1: não retoma sessão aberta com outra visibilidade — PR #215, merge em 2026-12-22.
+- R11-5: limites de tempo do FFmpeg e encerramento do processo — PR #216, merge em 2026-12-22.
+- R11-7: recusa reagendar para horário já passado — PR #217, merge em 2026-12-22.
+- R11-2: envio já recebido pela rede não vai a atrasado — PR #218, merge em 2026-12-22.
+- R11-3: limpa a marca anterior ao recusar o publish_id do TikTok — PR #219, merge em 2026-12-22.
+- R11-8: modo automático pula picos já ocupados na conta — PR #220, merge em 2026-12-22.
+
+### Corrigidos (R12)
+- R12-1: tique não atrasa publicação já recebida pela rede — PR #221, merge em 2026-12-22.
+- R12-7: nome legível no aviso e texto do OAuth centralizado — PR #222, merge em 2026-12-22.
+- R12-5: limite da detecção de silêncios proporcional à duração — PR #223, merge em 2026-12-22.
+- R12-2: cancelada sem marca não herda a antiga e falhou ocupa o pico — PR #224, merge em 2026-12-22.
+- R12-3: publicação em dia inteiro usa o fuso do usuário — PR #225, merge em 2026-12-22.
+- R12-6: grava as etapas e enfileira o job na mesma transação — PR #226, merge em 2026-12-22.
+- R12-4: aviso de visibilidade antiga no vídeo recuperado — PR #227, merge em 2026-12-22.
+- R12-8: remarcar e sugestão da Revisão pulam picos ocupados — PR #228, merge em 2026-12-22.
+- R12-9: anular o campo oposto de data no PATCH da agenda — PR #229, merge em 2026-12-22.
+- R12-2c: média dos picos só cede à primeira rede quando ocupada — PR #230, merge em 2026-12-22.
+- R12-10: pico da primeira rede parte da média — PR #231, merge em 2026-12-22.
+- R12-11: sugestão pela média e sem contar o próprio item — PR #232, merge em 2026-12-22.
+- R12-13: sugerir horário quando a semana inteira é pico — PR #233, merge em 2026-12-22.
+- R12-12: agendar faltantes sem duplicar publicação por conta — PR #234, merge em 2026-12-22.
+- R12-14: evento que sumiu do Google não trava o envio — PR #235, merge em 2026-12-22.
+- R12-15: trocas simultâneas criam uma só cadeia de edição — PR #236, merge em 2026-12-22.
+- R12-16: centraliza texto da página de retorno do callback — PR #237, merge em 2026-12-22.
+- R12-17: contadores de título e tags medem como o motor — PR #238, merge em 2026-12-22.
+- R12-19: coleta do Instagram usa o IG User ID — PR #239, merge em 2026-12-22.
+- R12-20: só invalid_grant expira a conta do TikTok — PR #240, merge em 2026-12-22.
+- R12-18: mantém o vínculo quando o Google responde 404/410 no envio — PR #241, merge em 2026-12-22.
+- R12-21: pedir youtube.force-ssl na conexão do YouTube — PR #242, merge em 2026-12-22.
+- R12-22: id determinístico na inserção evita evento duplicado — PR #243, merge em 2026-12-22.
+- R12-23: 400 num envio não trava os envios seguintes — PR #244, merge em 2026-12-22.
+- R12-25: renovação não sobrescreve reconexão nem desconexão — PR #245, merge em 2026-12-22.
+- R12-24: resgata o vínculo de inserção sem resposta — PR #246, merge em 2026-12-22.
+- R12-26: retomada não apaga os metadados de item que avançou — PR #247, merge em 2026-12-22.
+- R12-28: falha da renovação antiga não expira conta do TikTok reconectada — PR #248, merge em 2026-12-22.
+- R12-27: envio falho não descarta perguntas e avisos do ciclo — PR #249, merge em 2026-12-22.
+- R12-29: erro da renovação do Google não expira conta reconectada — PR #250, merge em 2026-12-22.
+- R12-30: "Repetir" em item aprovado volta à Revisão — PR #251, merge em 2026-12-22.
+- R12-33: registra no log a falha de envio da agenda — PR #252, merge em 2026-12-22.
+- R12-35: reconexão não deixa a conta em requer_acao — PR #253, merge em 2026-12-22.
+- R12-36: avisa quando o vídeo adotado ficou com o texto antigo — PR #254, merge em 2026-12-22.
+- R12-31: retentativa da análise refaz os temas que falharam — PR #255, merge em 2026-12-22.
+- R12-32: sugestão de horário manda o item também em revisão — PR #256, merge em 2026-12-22.
+- R12-34: pergunta de cancelar não se repete após listagem completa — PR #257, merge em 2026-12-22.
+- R12-41: lembrete de compromisso no fuso do usuário — PR #258, merge em 2026-12-22.
+- R12-39: permite escrever os metadados à mão quando o LLM falha — PR #259, merge em 2026-12-22.
+- R12-38: Fila e Revisão leem todas as páginas do motor — PR #260, merge em 2026-12-22.
+- R12-40: permite editar compromisso pelo app — PR #261, merge em 2026-12-22.
+- R12-37: e2e rn03 espera o horário sugerido — PR #262, merge em 2026-12-22.
+- R12-42: repetir mantém o texto das redes já publicadas — PR #263, merge em 2026-12-22.
+- R12-43: texto manual vence o LLM e aprovação exige todas as redes — PR #264, merge em 2026-12-22.
+- R12-44: lembrete só re-arma ao mudar o horário ou a antecedência — PR #265, merge em 2026-12-22.
+- R12-45: cancelar compromisso no item — PR #266, merge em 2026-12-22.
+- R12-46: consulta periódica como na fila — PR #267, merge em 2026-12-22.
+- R12-47: sugestão, fuso e salvar antes de aprovar — PR #268, merge em 2026-12-22.
+- R12-48: aprovação recusa texto que mudou desde a tela — PR #269, merge em 2026-12-22.
+- R12-49: bloquear texto aprovado e refazer pico ao trocar fuso — PR #270, merge em 2026-12-22.
+- R12-52: datas e período de comentários no fuso do usuário — PR #271, merge em 2026-12-22.
+- R12-51: exibir compromisso em todos os dias do período — PR #272, merge em 2026-12-22.
+- R12-50: fuso da edição e dia inteiro ao trocar fuso — PR #273, merge em 2026-12-22.
+- R12-53: LLM tardio não desfaz aprovação sem texto a trocar — PR #274, merge em 2026-12-22.
+- R12-54: salvar uma rede não apaga o digitado em outra — PR #275, merge em 2026-12-22.
+
+### Corrigidos (R13)
+- R13-04: compromisso já encerrado não dispara lembrete — PR #276, merge em 2026-12-22.
+- R13-03: sincronização da agenda não mostra o padrão antes de ler — PR #277, merge em 2026-12-22.
+- R13-01: painéis de métricas, pico e comentários releem o motor — PR #278, merge em 2026-12-22.
+- R13-10: job cancelado encerra a espera na tela Importar — PR #279, merge em 2026-12-22.
+- R13-09: áudio de entrada incompatível com MP4 vira AAC — PR #280, merge em 2026-12-22.
+- R13-06: reenquadramento não deforma fonte mais estreita que 9:16 — PR #281, merge em 2026-12-22.
+- R13-12: falha ao abrir o navegador não deixa rejeição órfã — PR #282, merge em 2026-12-22.
+- R13-11: hora apagada mostra erro em vez de falhar em silêncio — PR #283, merge em 2026-12-22.
+- R13-08: supervisor tenta de novo quando a subida do reinício falha — PR #284, merge em 2026-12-22.
+- R13-07: quadro inexistente não é gravado como gerado — PR #285, merge em 2026-12-22.
+- R13-05: vídeo sem duração no cabeçalho ainda é transcrito — PR #286, merge em 2026-12-22.
+- R13-02: total por rede na tela de métricas — PR #287, merge em 2026-12-22.
+
+### Corrigidos (R14)
+- R14-06: seletores de sincronização da agenda refletem a mesma escolha — PR #288, merge em 2026-12-22.
+- R14-03: painéis de Contas e Google Agenda releem o motor — PR #289, merge em 2026-12-22.
+- R14-04: stop durante reinício não deixa processo novo vivo — PR #290, merge em 2026-12-22.
+- R14-01: corte e legendas com dimensão ímpar não falham — PR #291, merge em 2026-12-22.
+- R14-05: tela de revisão aberta acompanha o processamento — PR #292, merge em 2026-12-22.
+- R14-02: vídeo sem duração no cabeçalho usa outra fonte de duração — PR #293, merge em 2026-12-22.
+
+### Corrigidos (R15)
+- R15-03: motivos de quota e limite de taxa viram aguardando_quota — PR #294, merge em 2026-12-22.
+- R15-01: transição automática não desfaz horário alterado no Google — PR #295, merge em 2026-12-22.
+- R15-05: hashtags seguem os limites da RN-04 — PR #296, merge em 2026-12-22.
+- R15-06: link do compromisso vai ao Google Agenda — PR #297, merge em 2026-12-22.
+- R15-04: token Meta revogado (190) leva a requer_acao — PR #298, merge em 2026-12-22.
+- R15-02: repassa META_APP_ID e TIKTOK_CLIENT_KEY no deploy — PR #299, merge em 2026-12-22.
+- R15-07: instalado abre com bandeja e motor — PR #300, merge em 2026-12-22.
+- R15-08: reenquadramento funciona no motor empacotado — PR #301, merge em 2026-12-22.
+- R15-09: IDs OAuth públicos entram no build de produção — PR #302, merge em 2026-12-22.
+
+### Corrigidos (R16)
+- R16-01: pede pages_show_list para achar a conta do Instagram — PR #303, merge em 2026-12-22.
+- R16-05: horário de verão e texto do modo automático — PR #304, merge em 2026-12-22.
+- R16-07: estado final do job não fica preso em em_execucao — PR #305, merge em 2026-12-22.
+- R16-03: respostas novas, última coleta e rotina diária — PR #306, merge em 2026-12-22.
+- R16-06: token revogado no Instagram marca a conta — PR #308, merge em 2026-12-22.
+- R16-02: pede escopo do YouTube Analytics e avisa quando recusado — PR #309, merge em 2026-12-22.
+- R16-04: etapas e descarte respeitam o estado do item — PR #310, merge em 2026-12-22.
+- R16-08: modelo incompleto e fallback para CPU sem CUDA — PR #311, merge em 2026-12-22.
+- R16-09: vídeo curto no 9:16 e stdin do FFmpeg isolado — PR #312, merge em 2026-12-22.
+
+### Corrigidos (R17)
+- R17-04: análise não roda duas vezes ao mesmo tempo — PR #313, merge em 2026-12-22.
+- R17-01: retomada não duplica itens nem deixa órfãos — PR #314, merge em 2026-12-22.
+- R17-02: edição pendente e bruto compartilhado não são apagados — PR #315, merge em 2026-12-22.
+- R17-03: 401 força renovação antes de falhar a publicação — PR #316, merge em 2026-12-22.
+- R17-06: só arquivo com vídeo real entra como item — PR #317, merge em 2026-12-22.
+- R17-07: arquivos e pasta têm seletores separados — PR #318, merge em 2026-12-22.
+- R17-08: saída em yuv420p e proporção de pixel no 9:16 — PR #319, merge em 2026-12-22.
+- R17-09: derivado desligado é apagado do disco — PR #320, merge em 2026-12-22.
+- R17-05: chave por provedor e resposta com markdown tolerada — PR #321, merge em 2026-12-22.
+
+### Corrigidos (R18)
+- R18-01: migração em transação, queda não deixa banco meio migrado — PR #322, merge em 2026-12-22.
+- R18-10: player na revisão, filtro de período e miniatura na fila — PR #323, merge em 2026-12-22.
+- R18-06: recorrência avisada e último ciclo visível — PR #324, merge em 2026-12-22.
+- R18-07: pedidos de tema em lotes e contrato da recusa OpenAI — PR #325, merge em 2026-12-22.
+- R18-08: desconexão ordenada, reinício com janela e entrega com limite — PR #326, merge em 2026-12-22.
+- R18-04: miniatura desligada e descarte removem derivados do disco — PR #327, merge em 2026-12-22.
+- R18-03: corte remove derivado, notação científica e órfãos — PR #328, merge em 2026-12-22.
+- R18-09: ligação da chave do LLM e e2e isolado do perfil — PR #329, merge em 2026-12-22.
+- R18-05: retentativa, teto e transcrição sem efeito colateral — PR #330, merge em 2026-12-22.
+- R18-02: repetir respeita edição ativa e publicação cancelada — PR #331, merge em 2026-12-22.
+
+### Decisões tomadas (R5 a R18)
+
+Datas de 2026-12-22, salvo indicação. Escolhas do usuário, pela caixa de perguntas.
+
+- **FC-T00 (fechamento):** o ciclo foi fechado sem rodada limpa, por decisão do usuário: "não quero a auditoria... considere aprovado". A última auditoria, sobre 1676ac8, achou 18 itens, tratados na R18. A `main` depois da R18 não foi auditada.
+- **R17-03:** o motor sinaliza 401 e o main força a renovação do token antes de falhar a publicação.
+- **R17-E2:** a importação recusa texto e imagens; só entra vídeo (RN-13, resolvida pela EF v1.6).
+- **R17-E3:** a importação tem dois botões separados, um para arquivos e outro para pasta.
+- **R16-A2 (Meta):** a troca do token de curta duração pelo de longa duração acontece no próprio callback do Worker. A RN-15 só permitia o segredo para o TikTok; a EF v1.6 (PR #332, merge 2180110) passou a permitir essa troca. O código está na tarefa F3-1-T05, **aberta** (questão EF-Q44).
+- **R16-A3 (YouTube):** pedir o escopo `yt-analytics.readonly` e avisar o usuário quando ele for recusado.
+- **FC2:** o PR #307 foi fechado sem merge, porque os commits já estão cobertos pela `main`.
+- **R18 (LG-04 a LG-07):** implementar os quatro. O motor serve o vídeo do derivado e o main repassa ao player da Revisão (R18-10); filtro de período na lista, último ciclo da Agenda Google e miniatura na Fila também em R18-10 e R18-06.
+- **R18-07:** falha parcial de lotes segue FL-05 (manter como está).
+- **Pendência de recusa da OpenAI sem "json":** gravar a resposta 400 no contrato (R18-07).
+- **D1 (recorrência no Google Agenda):** importa só a primeira ocorrência e avisa o usuário (R18-06; RN-19 na EF v1.6).
+- **D2 (descarte):** descartar um item apaga os derivados e mantém o bruto (R18-04; RN-05 na EF v1.6).
+- **D3 (contador de reinícios do motor):** zera após 1 h estável (R18-08).
+- **D4 (entrega de tokens):** limite de 10 s por conta (R18-08).
+- **Windows, arquivo em uso (player e FFmpeg):** abrir tarefa de correção (R18-12, **em aberto**).
+- **Pendência 1 (e2e rf31):** abrir correção de isolamento do e2e (R18-09 cobre o perfil isolado; ver residuais).
+- **Pendência 2 (reentrega da chave do LLM):** teste da ligação em `app/src/main/index.ts` (R18-09).
+- **RN-13 (importação só de vídeo):** a EF foi atualizada para a v1.6 (PR #332, merge 2180110), sem mudança de código nesta rodada.
+- **Atribuição:** os commits de R17 e R18 saíram com `Co-Authored-By: Claude Sonnet 5.6`, ou com Haiku 5.5 quando o ambiente permitiu. Reescrever o histórico da `main` não é permitido; o desvio foi aceito e fica registrado aqui.
+- **Auditoria limpa da `main` depois da R18:** dispensada pelo usuário em 2026-12-22 ("considere aprovado").
+
+### Residuais (em aberto em 2026-12-22)
+
+- **CI da `main` vermelha em c69a195:** conflito semântico entre #323 e #329; tarefa R18-11, sem PR no registro: **em aberto**.
+- **R18-12 (arquivo em uso no Windows):** sem PR no registro: **em aberto**.
+- **Merges antes da CI verde do próprio PR:** #322 e #330 (ver "Confirmação de CI da R18"); #327 e #331 sem check run registrado. Conferir o estado desses commits na `main`.
+- **e2e `rf31_conectar_google_agenda`:** timeout único no CI, causa não confirmada; localmente falha com dados antigos em `/root/.local/share/YouChannel`. O perfil isolado entrou no R18-09 (#329), mas a estabilidade no CI não foi confirmada.
+- **e2e `rf05` com seletor `/^Aprovado/`:** sensível ao estado do `HOME`.
+- **Meta:** `pages_show_list` depende de aprovação no App Review; usuários precisam reconectar o Instagram.
+- **Meta, token de longa duração:** tarefa F3-1-T05 aberta (EF-Q44); hoje o login guarda o token de curta duração.
+- **YouTube:** usuários precisam reconectar para conceder o escopo `yt-analytics.readonly`.
+- **Google:** o `client_secret` ainda não foi enviado (decisão aberta).
+- **H2 e H3/H4 da auditoria de execução:** não confirmados.
+- **`chain.py`:** enfileira `cortar_silencios` para item descartado no meio da transcrição.
+- **LG-02 e outros itens de limpeza:** sem teste de Windows.
+- **Recusa da OpenAI sem "json":** a resposta 400 está gravada no contrato (R18-07), mas não foi obtida de chamada real.
+- **Facebook e LinkedIn:** sem caminho de produção.
+- **Recorrência (RN-19):** reenvio de eventos recorrentes antigos só ao mudar no Google; alteração da primeira ocorrência no Google é ignorada; o Google pode exigir `timeZone` em evento recorrente (400 não verificado).
+- **Lotes do LLM:** tema equivalente com nomes diferentes não é unificado; a retentativa paga de novo lotes que já tinham passado.
+- **Publicação:** falha na última tentativa do 401 vai a `falhou`.
+- **Mídia:** mudança de rede real não testada; `yuv420p` não testado com conta real; HDR não tratado.
+- **Player da Revisão:** vídeo que o Chromium não toca mostra erro. Miniatura trocada só atualiza na Fila ao remontar a tela.
+- **Auditoria final:** a `main` depois da R18 não foi auditada (dispensada pelo usuário).
+
+
 ## Rodadas
 - R1: em andamento (registro em `docs/FC1-registro-r1`).
+- R5 a R18: registradas acima em 2026-12-22. FC-T00 concluída sem rodada limpa, por decisão do usuário.

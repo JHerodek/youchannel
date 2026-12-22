@@ -49,6 +49,11 @@ Data da última conferência: 2026-12-15.
 
 **Consequência para o projeto:** até a auditoria (T2) passar, o TikTok não consegue publicar em modo público, e a RF-10 fica limitada a contas privadas. O YouTube não tem mais essa restrição: a regra de privado para projeto não verificado foi revogada em 02/11/2026 (ver `docs/INTEGRACOES.md`, EF-Q08).
 
+## Pendências de escopo e de reconexão (registro de 2026-12-22)
+
+- **Meta:** a permissão `pages_show_list` depende de aprovação no App Review (R16-01). Usuários precisam reconectar o Instagram.
+- **YouTube:** o escopo `yt-analytics.readonly` é pedido no login (R16-02). Usuários que conectaram antes precisam reconectar o YouTube para concedê-lo; quando o escopo é recusado, o app avisa (R16-02).
+
 ## Próximos passos (do usuário)
 
 1. Criar o projeto no Google Cloud e conferir o escopo de upload (G1 e G3).
