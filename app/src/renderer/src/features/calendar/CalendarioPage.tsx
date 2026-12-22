@@ -50,6 +50,17 @@ function AvisoDeHorarioAntigo({
   )
 }
 
+/** R12-4: o vídeo está no YouTube com a visibilidade antiga; só o usuário pode ajustar. */
+function AvisoDeVisibilidadeAntiga({ publicacao }: { publicacao: PublicacaoResumo }) {
+  const antiga = publicacao.staleVisibility
+  if (!antiga) return null
+  return (
+    <p className="w-full text-amber-700">
+      {TEXTOS.calendario.avisoVisibilidadeAntiga(TEXTOS.configuracoes.visibilidades[antiga])}
+    </p>
+  )
+}
+
 /** Calendário (semana e mês) e Lista de publicações, com reagendar e cancelar (RF-13). */
 export function CalendarioPage() {
   const [publicacoes, setPublicacoes] = useState<PublicacaoResumo[] | null>(null)
@@ -242,6 +253,7 @@ export function CalendarioPage() {
                 </span>
                 <span>{rotuloDoEstadoDaPublicacao(p.state)}</span>
                 <AvisoDeHorarioAntigo publicacao={p} fuso={fuso} />
+                <AvisoDeVisibilidadeAntiga publicacao={p} />
                 <div className="ml-auto flex gap-2">
                   <button
                     type="button"
@@ -386,6 +398,7 @@ export function CalendarioPage() {
                         {rotuloDoEstadoDaPublicacao(p.state)}
                       </p>
                       <AvisoDeHorarioAntigo publicacao={p} fuso={fuso} />
+                      <AvisoDeVisibilidadeAntiga publicacao={p} />
                       <label className="block">
                         <span className="sr-only">{TEXTOS.calendario.novaData}</span>
                         <input

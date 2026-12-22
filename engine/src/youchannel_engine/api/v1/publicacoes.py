@@ -21,6 +21,7 @@ from youchannel_engine import settings_store
 from youchannel_engine.api.v1.deps import SessionDep
 from youchannel_engine.db.models import Account, Item, Job, Publication, PublicationAttempt
 from youchannel_engine.jobs.cleanup import limpar_se_concluido
+from youchannel_engine.publishers.base import Privacidade
 from youchannel_engine.review import HORARIO_JA_PASSOU
 from youchannel_engine.scheduler import peaks
 from youchannel_engine.scheduler.dispatch import (
@@ -60,6 +61,8 @@ class PublicacaoOut(BaseModel):
     url: str | None
     # R10-16: horário antigo com que o YouTube ficou; o usuário ajusta no Studio.
     stale_publish_at: datetime | None
+    # R12-4: visibilidade antiga com que o YouTube ficou; o usuário ajusta no Studio.
+    stale_visibility: Privacidade | None
 
 
 class TentativaOut(BaseModel):
@@ -123,6 +126,7 @@ def _saida(session: Session, publicacao: Publication) -> PublicacaoOut:
         external_id=publicacao.external_id,
         url=publicacao.url,
         stale_publish_at=_horario_antigo(publicacao),
+        stale_visibility=cast(Privacidade | None, publicacao.stale_visibility),
     )
 
 

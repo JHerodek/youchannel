@@ -22,7 +22,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
-from sqlalchemy import Engine, func, or_, select, update
+from sqlalchemy import Engine, case, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from youchannel_engine import settings_store
@@ -748,7 +748,19 @@ def criar_handler_publicacao(
             session.execute(
                 update(Publication)
                 .where(Publication.id == publicacao_id)
-                .values(state=PUBLICADO, external_id=resultado.external_id)
+                .values(
+                    state=PUBLICADO,
+                    external_id=resultado.external_id,
+                    # R12-4: sessão nova grava a visibilidade atual; diferença indica vídeo
+                    # recuperado de sessão antiga, que ficou com a visibilidade dela.
+                    stale_visibility=case(
+                        (
+                            Publication.upload_visibility != pedido.privacidade,
+                            Publication.upload_visibility,
+                        ),
+                        else_=None,
+                    ),
+                )
             )
             session.commit()
             item_id = session.scalar(
