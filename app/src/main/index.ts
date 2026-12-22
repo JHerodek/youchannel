@@ -527,6 +527,7 @@ function iniciarAvisosDePublicacoes(logs: AppLog): void {
 function iniciarLembretesDeCompromissos(logs: AppLog): void {
   const monitor = new MonitorDeLembretes({
     buscar: async () => (await motorPronto().lembretesVencidos()).items,
+    lerFuso: async () => (await motorPronto().lerConfiguracoes()).values.timezone,
     notificar: mostrarLembrete,
     registrar: (mensagem) => logs.escrever('erro', mensagem),
   })
