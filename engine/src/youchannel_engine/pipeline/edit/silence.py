@@ -120,6 +120,25 @@ def interpreta_duracao(saida: str) -> float:
     return int(horas) * 3600 + int(minutos) * 60 + float(segundos)
 
 
+def tem_faixa_de_audio(video: Path, ffmpeg: str = "ffmpeg") -> bool:
+    """Há faixa de áudio? Lê só as faixas do cabeçalho: não exige a duração (R13-05)."""
+    with limite_de_tempo("ler o vídeo"):
+        info = subprocess.run(
+            [ffmpeg, "-hide_banner", "-i", str(video)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=DETECT_TIMEOUT_S,
+            check=False,
+        )
+    if _STREAM_AUDIO.search(info.stderr) is not None:
+        return True
+    if _STREAM_VIDEO.search(info.stderr) is None:
+        raise SilenceError("ffmpeg não encontrou faixa de vídeo")
+    return False
+
+
 def detectar_silencios(
     video: Path, limiar_db: float, duracao_min_s: float, ffmpeg: str = "ffmpeg"
 ) -> Deteccao:
