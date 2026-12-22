@@ -63,6 +63,8 @@ const api: YouChannelApi = {
     ipcRenderer.invoke(IPC_CHANNELS.listarCompromissos),
   criarCompromisso: (novo: NovoCompromisso): Promise<Compromisso> =>
     ipcRenderer.invoke(IPC_CHANNELS.criarCompromisso, novo),
+  atualizarCompromisso: (compromissoId: number, dados: NovoCompromisso): Promise<Compromisso> =>
+    ipcRenderer.invoke(IPC_CHANNELS.atualizarCompromisso, compromissoId, dados),
   cancelarCompromisso: (compromissoId: number): Promise<Compromisso> =>
     ipcRenderer.invoke(IPC_CHANNELS.cancelarCompromisso, compromissoId),
   lembretesVencidos: (): Promise<ListaDeLembretes> =>

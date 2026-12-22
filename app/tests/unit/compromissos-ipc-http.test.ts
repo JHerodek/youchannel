@@ -67,6 +67,7 @@ describe('canais de compromissos no main (RF-30)', () => {
     const handlers = {
       listar: vi.fn(async () => ({ items: [] })),
       criar: vi.fn(async () => ({ id: 1 }) as never),
+      atualizar: vi.fn(async () => ({ id: 1 }) as never),
       cancelar: vi.fn(async () => ({ id: 2 }) as never),
       lembretes: vi.fn(async () => ({ items: [] })),
     }

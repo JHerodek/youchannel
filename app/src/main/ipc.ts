@@ -50,6 +50,7 @@ import {
   ListaDeLembretes,
   NovoCompromisso,
   validaNovoCompromisso,
+  validaEdicaoDeCompromisso,
   validaIdDoCompromisso,
   ListaDeMetricas,
 } from '../shared/ipc'
@@ -128,6 +129,7 @@ export function registerCommentsHandlers(ipc: IpcMainLike, handlers: CommentsHan
 export interface AppointmentHandlers {
   listar: () => Promise<ListaDeCompromissos>
   criar: (novo: NovoCompromisso) => Promise<Compromisso>
+  atualizar: (compromissoId: number, dados: NovoCompromisso) => Promise<Compromisso>
   cancelar: (compromissoId: number) => Promise<Compromisso>
   lembretes: () => Promise<ListaDeLembretes>
 }
@@ -138,6 +140,10 @@ export function registerAppointmentHandlers(ipc: IpcMainLike, handlers: Appointm
   ipc.handle(IPC_CHANNELS.criarCompromisso, (_event, ...args) =>
     handlers.criar(validaNovoCompromisso(args)),
   )
+  ipc.handle(IPC_CHANNELS.atualizarCompromisso, (_event, ...args) => {
+    const { compromissoId, dados } = validaEdicaoDeCompromisso(args)
+    return handlers.atualizar(compromissoId, dados)
+  })
   ipc.handle(IPC_CHANNELS.cancelarCompromisso, (_event, ...args) =>
     handlers.cancelar(validaIdDoCompromisso(args)),
   )

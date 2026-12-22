@@ -40,6 +40,7 @@ export const IPC_CHANNELS = {
   listarMetricas: 'metrics:list',
   listarCompromissos: 'appointments:list',
   criarCompromisso: 'appointments:create',
+  atualizarCompromisso: 'appointments:update',
   cancelarCompromisso: 'appointments:cancel',
   lembretesVencidos: 'appointments:due-reminders',
   statusAgendaGoogle: 'calendar:status',
@@ -398,6 +399,7 @@ export interface YouChannelApi {
   definirSincronizacaoAgenda: (modo: ModoDeSincronizacao) => Promise<AgendaGoogle>
   listarCompromissos: () => Promise<ListaDeCompromissos>
   criarCompromisso: (novo: NovoCompromisso) => Promise<Compromisso>
+  atualizarCompromisso: (compromissoId: number, dados: NovoCompromisso) => Promise<Compromisso>
   cancelarCompromisso: (compromissoId: number) => Promise<Compromisso>
   lembretesVencidos: () => Promise<ListaDeLembretes>
   listarSugestoesPico: () => Promise<ListaDeSugestoesPico>
@@ -555,6 +557,17 @@ export function validaNovoCompromisso(args: readonly unknown[]): NovoCompromisso
 
 function textoOpcional(valor: unknown): string | null {
   return typeof valor === 'string' && valor.trim() !== '' ? valor.trim() : null
+}
+
+/** Valida o pedido de edição de compromisso: ID e dados, com as regras da criação (RF-30). */
+export function validaEdicaoDeCompromisso(args: readonly unknown[]): {
+  compromissoId: number
+  dados: NovoCompromisso
+} {
+  if (args.length !== 2) throw new Error('appointments:update espera o ID e o compromisso')
+  const [compromissoId, dados] = args
+  if (!idValido(compromissoId)) throw new Error('ID de compromisso inválido')
+  return { compromissoId, dados: validaNovoCompromisso([dados]) }
 }
 
 export function validaIdDoCompromisso(args: readonly unknown[]): number {

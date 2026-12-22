@@ -84,6 +84,7 @@ export function CalendarioPage() {
   const [compromissos, setCompromissos] = useState<Compromisso[]>([])
   const [tipoCompromisso, setTipoCompromisso] = useState<TipoDeCompromisso | ''>('')
   const [formDia, setFormDia] = useState<DataCivil | null>(null)
+  const [emEdicao, setEmEdicao] = useState<Compromisso | null>(null)
 
   useEffect(() => {
     // O motor pode não estar pronto na primeira carga: tenta de novo, como a tela Fila (RF-13).
@@ -364,6 +365,19 @@ export function CalendarioPage() {
               onFechar={() => setFormDia(null)}
             />
           )}
+          {emEdicao !== null && (
+            <CompromissoForm
+              key={emEdicao.id}
+              dia={chaveDoDia(new Date(emEdicao.startsAt), fuso)}
+              fuso={fuso}
+              compromisso={emEdicao}
+              onSalvo={(salvo) => {
+                setCompromissos((atual) => atual.map((c) => (c.id === salvo.id ? salvo : c)))
+                setEmEdicao(null)
+              }}
+              onFechar={() => setEmEdicao(null)}
+            />
+          )}
           <div className={modo === 'semana' ? 'grid grid-cols-7 gap-2' : 'grid grid-cols-7 gap-1'}>
             {gradeDoCalendario(modo, ancora).map((dia) => (
               <div
@@ -379,7 +393,10 @@ export function CalendarioPage() {
                 <button
                   type="button"
                   aria-label={TEXTOS.compromissos.criarNoDia(dia)}
-                  onClick={() => setFormDia(dia)}
+                  onClick={() => {
+                    setEmEdicao(null)
+                    setFormDia(dia)
+                  }}
                   className="text-xs font-medium text-neutral-500 hover:underline"
                 >
                   {dia.slice(8)}
@@ -391,8 +408,18 @@ export function CalendarioPage() {
                       data-compromisso={c.id}
                       className="rounded border border-sky-300 bg-sky-50 p-1 text-xs"
                     >
-                      {c.allDay ? TEXTOS.compromissos.diaInteiro : horarioLocal(c.startsAt, fuso)} ·{' '}
-                      {TEXTOS.compromissos.tipos[c.kind]} · {c.title}
+                      <button
+                        type="button"
+                        aria-label={TEXTOS.compromissos.editarItem(c.title)}
+                        onClick={() => {
+                          setFormDia(null)
+                          setEmEdicao(c)
+                        }}
+                        className="w-full text-left hover:underline"
+                      >
+                        {c.allDay ? TEXTOS.compromissos.diaInteiro : horarioLocal(c.startsAt, fuso)}{' '}
+                        · {TEXTOS.compromissos.tipos[c.kind]} · {c.title}
+                      </button>
                     </li>
                   ))}
                 </ul>

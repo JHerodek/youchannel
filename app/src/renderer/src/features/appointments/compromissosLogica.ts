@@ -46,6 +46,19 @@ export function diaSeguinte(dia: string): string {
   return new Date(Date.UTC(ano, mes - 1, diaDoMes + 1)).toISOString().slice(0, 10)
 }
 
+/** Primeiro e último dia local (AAAA-MM-DD) do compromisso, como o formulário de edição os mostra. */
+export function periodoDoCompromisso(
+  compromisso: Compromisso,
+  fuso: string,
+): { inicio: string; fim: string } {
+  // No dia inteiro o fim é a meia-noite seguinte: o último dia é o do instante anterior.
+  const fim = Date.parse(compromisso.endsAt) - (compromisso.allDay ? 1 : 0)
+  return {
+    inicio: chaveDoDia(new Date(compromisso.startsAt), fuso),
+    fim: chaveDoDia(new Date(fim), fuso),
+  }
+}
+
 /** Compromissos ativos agrupados pelo dia local, em ordem de início. */
 export function compromissosDoDia(
   compromissos: readonly Compromisso[],

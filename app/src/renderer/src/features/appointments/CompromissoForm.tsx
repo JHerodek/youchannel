@@ -5,30 +5,55 @@ import {
   type TipoDeCompromisso,
 } from '../../../../shared/ipc'
 import { TEXTOS } from '../../lib/strings'
-import { diaSeguinte, instanteDoFuso } from './compromissosLogica'
+import { horarioLocal } from '../calendar/calendarioLogica'
+import { diaSeguinte, instanteDoFuso, periodoDoCompromisso } from './compromissosLogica'
 
-const LEMBRETES = ['', '15', '30', '60', '1440'] as const
+const LEMBRETES = ['', '15', '30', '60', '1440']
 
 export interface CompromissoFormProps {
   dia: string
   fuso: string
+  /** Presente: o formulário edita este compromisso em vez de criar outro. */
+  compromisso?: Compromisso
   onSalvo: (compromisso: Compromisso) => void
   onFechar: () => void
 }
 
 /** Formulário de compromisso (RF-30): tipo, título, dia inteiro ou horário, local, link, notas e lembrete. */
-export function CompromissoForm({ dia, fuso, onSalvo, onFechar }: CompromissoFormProps) {
-  const [tipo, setTipo] = useState<TipoDeCompromisso>('gravacao')
-  const [titulo, setTitulo] = useState('')
-  const [diaInteiro, setDiaInteiro] = useState(false)
-  const [inicio, setInicio] = useState('09:00')
-  const [fim, setFim] = useState('10:00')
-  const [local, setLocal] = useState('')
-  const [link, setLink] = useState('')
-  const [notas, setNotas] = useState('')
-  const [lembrete, setLembrete] = useState<(typeof LEMBRETES)[number]>('')
+export function CompromissoForm({
+  dia,
+  fuso,
+  compromisso,
+  onSalvo,
+  onFechar,
+}: CompromissoFormProps) {
+  const periodo = compromisso ? periodoDoCompromisso(compromisso, fuso) : null
+  const comHorario = compromisso && !compromisso.allDay ? compromisso : null
+  const [tipo, setTipo] = useState<TipoDeCompromisso>(compromisso?.kind ?? 'gravacao')
+  const [titulo, setTitulo] = useState(compromisso?.title ?? '')
+  const [diaInteiro, setDiaInteiro] = useState(compromisso?.allDay ?? false)
+  // Só a edição muda o dia; na criação ele é o dia clicado no calendário.
+  const [datas, setDatas] = useState(periodo)
+  const [inicio, setInicio] = useState(
+    comHorario ? horarioLocal(comHorario.startsAt, fuso) : '09:00',
+  )
+  const [fim, setFim] = useState(comHorario ? horarioLocal(comHorario.endsAt, fuso) : '10:00')
+  const [local, setLocal] = useState(compromisso?.location ?? '')
+  const [link, setLink] = useState(compromisso?.link ?? '')
+  const [notas, setNotas] = useState(compromisso?.notes ?? '')
+  const [lembrete, setLembrete] = useState(String(compromisso?.reminderMinutes ?? ''))
   const [erro, setErro] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
+  // Um lembrete fora da lista (vindo de fora do formulário) não pode sumir ao editar.
+  const lembretes = LEMBRETES.includes(lembrete) ? LEMBRETES : [...LEMBRETES, lembrete]
+
+  /** Mudar o dia inicial leva o final junto, mantendo a duração em dias. */
+  function mudarDataInicial(novo: string): void {
+    if (!novo || !datas) return
+    const passo = Date.parse(novo) - Date.parse(datas.inicio)
+    const final = new Date(Date.parse(datas.fim) + passo).toISOString().slice(0, 10)
+    setDatas({ inicio: novo, fim: final })
+  }
 
   async function salvar(evento: FormEvent<HTMLFormElement>): Promise<void> {
     evento.preventDefault()
@@ -36,12 +61,13 @@ export function CompromissoForm({ dia, fuso, onSalvo, onFechar }: CompromissoFor
       setErro(TEXTOS.compromissos.erroTitulo)
       return
     }
+    const { inicio: diaInicial, fim: diaFinal } = datas ?? { inicio: dia, fim: dia }
     const startsAt = diaInteiro
-      ? instanteDoFuso(dia, '00:00', fuso)
-      : instanteDoFuso(dia, inicio, fuso)
+      ? instanteDoFuso(diaInicial, '00:00', fuso)
+      : instanteDoFuso(diaInicial, inicio, fuso)
     const endsAt = diaInteiro
-      ? instanteDoFuso(diaSeguinte(dia), '00:00', fuso)
-      : instanteDoFuso(dia, fim, fuso)
+      ? instanteDoFuso(diaSeguinte(diaFinal), '00:00', fuso)
+      : instanteDoFuso(diaFinal, fim, fuso)
     if (Date.parse(endsAt) <= Date.parse(startsAt)) {
       setErro(TEXTOS.compromissos.erroFim)
       return
@@ -49,7 +75,7 @@ export function CompromissoForm({ dia, fuso, onSalvo, onFechar }: CompromissoFor
     setEnviando(true)
     setErro(null)
     try {
-      const criado = await window.youchannel.criarCompromisso({
+      const dados = {
         kind: tipo,
         title: titulo.trim(),
         allDay: diaInteiro,
@@ -59,8 +85,11 @@ export function CompromissoForm({ dia, fuso, onSalvo, onFechar }: CompromissoFor
         link: link.trim() || null,
         notes: notas.trim() || null,
         reminderMinutes: lembrete === '' ? null : Number(lembrete),
-      })
-      onSalvo(criado)
+      }
+      const salvo = compromisso
+        ? await window.youchannel.atualizarCompromisso(compromisso.id, dados)
+        : await window.youchannel.criarCompromisso(dados)
+      onSalvo(salvo)
     } catch {
       setErro(TEXTOS.compromissos.erroSalvar)
     } finally {
@@ -75,7 +104,7 @@ export function CompromissoForm({ dia, fuso, onSalvo, onFechar }: CompromissoFor
       className="space-y-2 rounded border border-neutral-400 p-3 text-sm"
     >
       <h3 id="titulo-formulario-compromisso" className="font-semibold">
-        {TEXTOS.compromissos.diaDoFormulario(dia)}
+        {compromisso ? TEXTOS.compromissos.tituloEdicao : TEXTOS.compromissos.diaDoFormulario(dia)}
       </h3>
       {erro && <p role="alert">{erro}</p>}
       <div className="flex flex-wrap gap-3">
@@ -111,6 +140,30 @@ export function CompromissoForm({ dia, fuso, onSalvo, onFechar }: CompromissoFor
           />{' '}
           {TEXTOS.compromissos.diaInteiro}
         </label>
+        {datas && (
+          <>
+            <label>
+              {TEXTOS.compromissos.data}{' '}
+              <input
+                type="date"
+                value={datas.inicio}
+                onChange={(e) => mudarDataInicial(e.target.value)}
+                className="rounded border border-neutral-300 px-2 py-1"
+              />
+            </label>
+            <label>
+              {TEXTOS.compromissos.dataFinal}{' '}
+              <input
+                type="date"
+                value={datas.fim}
+                onChange={(e) => {
+                  if (e.target.value) setDatas({ ...datas, fim: e.target.value })
+                }}
+                className="rounded border border-neutral-300 px-2 py-1"
+              />
+            </label>
+          </>
+        )}
         <label>
           {TEXTOS.compromissos.inicio}{' '}
           <input
@@ -163,14 +216,15 @@ export function CompromissoForm({ dia, fuso, onSalvo, onFechar }: CompromissoFor
         {TEXTOS.compromissos.lembrete}{' '}
         <select
           value={lembrete}
-          onChange={(e) => setLembrete(e.target.value as (typeof LEMBRETES)[number])}
+          onChange={(e) => setLembrete(e.target.value)}
           className="rounded border border-neutral-300 px-2 py-1"
         >
-          {LEMBRETES.map((valor) => (
+          {lembretes.map((valor) => (
             <option key={valor || 'nenhum'} value={valor}>
               {valor === ''
                 ? TEXTOS.compromissos.semLembrete
-                : TEXTOS.compromissos.lembretes[valor]}
+                : (TEXTOS.compromissos.lembretes[valor] ??
+                  TEXTOS.compromissos.lembreteEmMinutos(valor))}
             </option>
           ))}
         </select>
