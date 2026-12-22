@@ -238,6 +238,33 @@ def devolve_para_revisao(session: Session, item_id: int) -> set[str]:
     return ja_recebidas
 
 
+def textos_aprovados_a_manter(session: Session, item_id: int, mudadas: set[str]) -> set[str]:
+    """Redes de item aprovado cujo texto fica, para o LLM não desfazer a aprovação (R12-53).
+
+    Vazio: o texto de uma publicação ativa vai mudar e o item precisa voltar à Revisão. Senão,
+    nada volta nem é cancelado, e as redes da regra ou com publicação seguem com o texto
+    aprovado (RN-03).
+    """
+    publicacoes = session.execute(
+        select(Publication.network, Publication.state, Publication.external_id).where(
+            Publication.item_id == item_id, Publication.state != "cancelado"
+        )
+    ).all()
+    fixas = redes_ja_publicadas(session, item_id) | {
+        p.network
+        for p in publicacoes
+        if p.state in _PUBLICACAO_CANCELAVEL and p.external_id is not None
+    }
+    # Tudo publicado: não há o que cancelar, e o item volta à Revisão como antes (R12-30).
+    if all(p.state == "publicado" for p in publicacoes):
+        fixas = set()
+    # Vale a publicação que existe: a rede dela pode ter saído da regra depois de aprovada.
+    ativas = {p.network for p in publicacoes}
+    if mudadas & (ativas - fixas):
+        return set()
+    return ativas | set(_redes_da_regra(session))
+
+
 def redes_ja_publicadas(session: Session, item_id: int) -> set[str]:
     """Redes do item sem conta por publicar: o texto delas não muda mais (R12-42).
 
