@@ -55,6 +55,7 @@ from youchannel_engine.publishers.base import (
     Publisher,
     Retomada,
 )
+from youchannel_engine.publishers.instagram import TokenRevogadoError
 from youchannel_engine.publishers.tiktok import PublishIdDesconhecidoError
 from youchannel_engine.publishers.youtube import PublisherRejectedError
 
@@ -379,6 +380,18 @@ def marca_requer_acao_da_conta(session: Session, conta_id: int) -> list[int]:
             continue
         marcadas.append(publicacao_id)
     return marcadas
+
+
+def _conta_requer_acao(engine: Engine, conta_id: int) -> None:
+    """A rede recusou o token de vez: a conta e as publicações pendentes pedem ação (FL-01)."""
+    with Session(engine) as session:
+        session.execute(
+            update(Account)
+            .where(Account.id == conta_id, Account.state == "conectada")
+            .values(state=REQUER_ACAO)
+        )
+        marca_requer_acao_da_conta(session, conta_id)
+        session.commit()
 
 
 def _item_da_publicacao(engine: Engine, publicacao_id: int) -> int | None:
@@ -727,6 +740,14 @@ def criar_handler_publicacao(
             _registra_tentativa(engine, publicacao_id, agora, TENTATIVA_QUOTA, "quota", str(erro))
             _marca(engine, publicacao_id, (PUBLICANDO,), AGUARDANDO_QUOTA)
             raise
+        except TokenRevogadoError as erro:
+            # FL-01 (R15-04): sem renovação, repetir não resolve; o usuário precisa reconectar.
+            _registra_tentativa(
+                engine, publicacao_id, agora, TENTATIVA_REJEITADA, "token_revogado", str(erro)
+            )
+            _marca(engine, publicacao_id, (PUBLICANDO,), REQUER_ACAO)
+            _conta_requer_acao(engine, conta_id)
+            raise PublisherRejectedError(str(erro)) from erro
         except TemporaryJobError as erro:
             _registra_tentativa(
                 engine, publicacao_id, agora, TENTATIVA_TEMPORARIA, "temporario", str(erro)

@@ -62,6 +62,14 @@ CODIGOS_LIMITE = frozenset({4, 17, 32, 613})
 CODIGO_TOKEN_INVALIDO = 190
 
 
+class TokenRevogadoError(TemporaryJobError):
+    """Token recusado com o código 190: a Meta não tem renovação no app (FL-01, R15-04).
+
+    A publicação trata como definitivo e marca a conta `requer_acao`. É subclasse de
+    `TemporaryJobError` para os demais usos do adaptador (coleta de comentários) não mudarem.
+    """
+
+
 def _bearer(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
@@ -93,10 +101,12 @@ def _erro(status: int, dados: bytes) -> Exception:
     """Mapeia a resposta de erro para as falhas da fila (RN-06). Sem o corpo da mensagem."""
     erro = _erro_graph(dados)
     codigo = erro.get("code")
-    if status == 401 or codigo == CODIGO_TOKEN_INVALIDO:
-        return TemporaryJobError(
-            f"token do Instagram recusado (HTTP {status}): o main renova e tenta de novo"
+    if codigo == CODIGO_TOKEN_INVALIDO:
+        return TokenRevogadoError(
+            f"token do Instagram revogado ou expirado (HTTP {status}): conecte a conta de novo"
         )
+    if status == 401:
+        return TemporaryJobError(f"token do Instagram recusado (HTTP {status}): nova tentativa")
     if status == 429 or codigo in CODIGOS_LIMITE:
         return QuotaExceededError("limite de uso do Instagram atingido", None)
     if erro.get("is_transient") is True or status >= 500 or status == 408:
