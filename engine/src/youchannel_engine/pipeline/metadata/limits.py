@@ -62,6 +62,16 @@ def limits_for(network: Network) -> NetworkLimits | None:
 
 _HASHTAG_RE = re.compile(r"(?<!\w)#\w+")
 _MENTION_RE = re.compile(r"(?<!\w)@[\w.]+")
+_HASHTAG_SEPARATOR_RE = re.compile(r"[,\s]+")
+
+
+def _split_hashtags(items: list[str], forbidden: str) -> list[str]:
+    """Uma hashtag por item: vírgula e espaço separam; caracteres proibidos saem.
+
+    A tela espelha a mesma regra (`separarHashtags` em `revisaoLogica.ts`).
+    """
+    text = _strip_chars(" ".join(items), forbidden)
+    return [tag for tag in _HASHTAG_SEPARATOR_RE.split(text) if tag]
 
 
 def _hashtag_count(description: str, hashtags: list[str]) -> int:
@@ -146,7 +156,9 @@ def adjust_to_limits(network: Network, metadata: NetworkMetadata) -> AdjustResul
         adjustments.append(f"title: ajustado ao limite de {limits.title_max} caracteres")
 
     description = _strip_chars(metadata.description, limits.forbidden_chars)
-    hashtags = metadata.hashtags
+    if any(c in limits.forbidden_chars for h in metadata.hashtags for c in h):
+        adjustments.append("hashtags: removidos caracteres não permitidos")
+    hashtags = _split_hashtags(metadata.hashtags, limits.forbidden_chars)
     if limits.hashtags_max is not None:
         # O limite vale para as hashtags da lista e as escritas na descrição, sem repetir.
         reduced = False

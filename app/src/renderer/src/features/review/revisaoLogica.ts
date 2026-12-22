@@ -37,13 +37,22 @@ function custoDasTags(tags: readonly string[]): number {
 const HASHTAG_NA_DESCRICAO = /(?<![\p{L}\p{N}_])#[\p{L}\p{N}_]+/gu
 const MENCAO_NA_DESCRICAO = /(?<![\p{L}\p{N}_])@[\p{L}\p{N}_.]+/gu
 
+function semProibidos(texto: string, proibidos: string): string {
+  return [...texto].filter((c) => !proibidos.includes(c)).join('')
+}
+
+/** Uma hashtag por item, como o motor (`_split_hashtags`): vírgula e espaço separam. */
+function separarHashtags(texto: string): string[] {
+  return texto.split(/[,\s]+/).filter((hashtag) => hashtag !== '')
+}
+
 /** Hashtags do envio: as da lista mais as da descrição que não estão na lista (sem caixa). */
-function totalDeHashtags(descricao: string, lista: readonly string[]): number {
-  const listadas = new Set(lista.map((hashtag) => hashtag.trim().toLowerCase()))
-  const extras = (descricao.match(HASHTAG_NA_DESCRICAO) ?? []).filter(
-    (hashtag) => !listadas.has(hashtag.toLowerCase()),
-  )
-  return lista.length + extras.length
+function totalDeHashtags(descricao: string, lista: readonly string[], proibidos: string): number {
+  const hashtags = separarHashtags(semProibidos(lista.join(' '), proibidos))
+  const listadas = new Set(hashtags.map((hashtag) => hashtag.toLowerCase()))
+  const naDescricao = semProibidos(descricao, proibidos).match(HASHTAG_NA_DESCRICAO) ?? []
+  const extras = naDescricao.filter((hashtag) => !listadas.has(hashtag.toLowerCase()))
+  return hashtags.length + extras.length
 }
 
 /**
@@ -69,7 +78,7 @@ export function contadoresDaRede(
     titulo: contador(tamanho(metadados.title, false), limites?.titleMax ?? null),
     descricao: contador(usadoNaDescricao, limites?.descriptionMax ?? null),
     hashtags: contador(
-      totalDeHashtags(metadados.description, metadados.hashtags),
+      totalDeHashtags(metadados.description, metadados.hashtags, limites?.forbiddenChars ?? ''),
       limites?.hashtagsMax ?? null,
     ),
     mencoes: contador(
@@ -157,7 +166,7 @@ export function edicaoDoFormulario(
   return {
     title: titulo.trim(),
     description: descricao,
-    hashtags: listaDoTexto(hashtags),
+    hashtags: separarHashtags(hashtags),
     tags: listaDoTexto(tags),
   }
 }
