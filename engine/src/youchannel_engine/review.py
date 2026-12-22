@@ -190,6 +190,31 @@ def devolve_para_revisao(session: Session, item_id: int) -> set[str]:
     return ja_recebidas
 
 
+def redes_ja_publicadas(session: Session, item_id: int) -> set[str]:
+    """Redes do item sem conta por publicar: o texto delas não muda mais (R12-42).
+
+    Têm publicação `publicado` e nenhuma conta que ainda receberia publicação nova.
+    """
+    # Import local: `pipeline.automatico` importa este módulo.
+    from youchannel_engine.pipeline.automatico import (
+        alvos_de_publicacao,
+        contas_que_faltam,
+        regra_ativa,
+    )
+
+    publicadas = set(
+        session.scalars(
+            select(Publication.network).where(
+                Publication.item_id == item_id, Publication.state == "publicado"
+            )
+        )
+    )
+    regra = regra_ativa(session)
+    contas, _ = alvos_de_publicacao(session, item_id, regra)
+    faltam = contas_que_faltam(session, item_id, regra, contas)
+    return publicadas - {conta.network for conta in faltam}
+
+
 def descarta(session: Session, item_id: int) -> Item:
     """Descarta o item e cancela as publicações dele que ainda não saíram (RN-03, RF-05).
 
