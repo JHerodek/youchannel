@@ -6,6 +6,7 @@ import {
   ipcMain,
   Menu,
   Notification,
+  type OpenDialogOptions,
   safeStorage,
   shell,
   Tray,
@@ -513,12 +514,9 @@ void app.whenReady().then(() => {
   registerImportHandlers(ipcMain, {
     importar: (caminhos) => motorPronto().importar(caminhos),
     buscarJob: (jobId) => motorPronto().buscarJob(jobId),
-    escolherItens: async () => {
-      const escolha = await dialog.showOpenDialog({
-        properties: ['openFile', 'openDirectory', 'multiSelections'],
-      })
-      return escolha.canceled ? [] : escolha.filePaths
-    },
+    // Um diálogo por tipo: no Windows e no Linux, openFile com openDirectory só mostra pastas.
+    escolherArquivos: () => escolherCaminhos(['openFile', 'multiSelections']),
+    escolherPasta: () => escolherCaminhos(['openDirectory']),
   })
   createWindow()
   void startMotor(logs)
@@ -527,6 +525,13 @@ void app.whenReady().then(() => {
   iniciarLembretesDeCompromissos(logs)
   iniciarSincronizacaoDaAgenda(logs)
 })
+
+async function escolherCaminhos(
+  properties: NonNullable<OpenDialogOptions['properties']>,
+): Promise<string[]> {
+  const escolha = await dialog.showOpenDialog({ properties })
+  return escolha.canceled ? [] : escolha.filePaths
+}
 
 // Avisa no Windows quando uma publicação é concluída, falha de vez ou atrasa (RF-16).
 function iniciarAvisosDePublicacoes(logs: AppLog): void {

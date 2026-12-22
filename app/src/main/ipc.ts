@@ -88,7 +88,8 @@ export function registerEngineHandlers(ipc: IpcMainLike, getStatus: () => Engine
 export interface ImportHandlers {
   importar: (caminhos: string[]) => Promise<ImportacaoAceita>
   buscarJob: (jobId: number) => Promise<JobResumo>
-  escolherItens: () => Promise<string[]>
+  escolherArquivos: () => Promise<string[]>
+  escolherPasta: () => Promise<string[]>
 }
 
 /** Canais da importação (RF-01). A entrada é validada aqui, antes de chegar ao motor. */
@@ -99,7 +100,11 @@ export function registerImportHandlers(ipc: IpcMainLike, handlers: ImportHandler
   ipc.handle(IPC_CHANNELS.buscarJob, (_event, ...args) => handlers.buscarJob(validaJobId(args)))
   ipc.handle(IPC_CHANNELS.escolherItensParaImportar, (_event, ...args) => {
     if (!hasNoArguments(args)) throw new Error('videos:choose-items não recebe argumentos')
-    return handlers.escolherItens()
+    return handlers.escolherArquivos()
+  })
+  ipc.handle(IPC_CHANNELS.escolherPastaParaImportar, (_event, ...args) => {
+    if (!hasNoArguments(args)) throw new Error('videos:choose-folder não recebe argumentos')
+    return handlers.escolherPasta()
   })
 }
 

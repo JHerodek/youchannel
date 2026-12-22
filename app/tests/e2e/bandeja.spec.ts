@@ -68,7 +68,7 @@ test('rf15_publica_com_janela_fechada: com a janela fechada, o motor publica o v
     )
 
     // Importa e fecha a janela: a partir daqui, só o motor trabalha.
-    await window.getByRole('button', { name: 'Escolher arquivos ou pastas' }).click()
+    await window.getByRole('button', { name: 'Escolher pasta' }).click()
     await fecharJanela(app)
     await expect
       .poll(() =>

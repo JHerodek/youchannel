@@ -8,6 +8,7 @@ export const IPC_CHANNELS = {
   openLogsFolder: 'app:open-logs-folder',
   importarCaminhos: 'videos:import',
   escolherItensParaImportar: 'videos:choose-items',
+  escolherPastaParaImportar: 'videos:choose-folder',
   buscarJob: 'jobs:get',
   listarJobs: 'jobs:list',
   acaoNoJob: 'jobs:action',
@@ -407,7 +408,10 @@ export interface YouChannelApi {
   onEngineStatusChanged: (listener: (status: EngineStatus) => void) => () => void
   openLogsFolder: () => Promise<void>
   importarCaminhos: (caminhos: string[]) => Promise<ImportacaoAceita>
+  /** Seletor só de arquivos: Windows e Linux não misturam arquivo e pasta num diálogo (RF-01). */
   escolherItensParaImportar: () => Promise<string[]>
+  /** Seletor só de pasta (RF-01). */
+  escolherPastaParaImportar: () => Promise<string[]>
   buscarJob: (jobId: number) => Promise<JobResumo>
   listarJobs: () => Promise<ListaDeJobs>
   listarMetricas: () => Promise<ListaDeMetricas>

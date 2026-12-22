@@ -19,7 +19,7 @@ test('rf02_fila_sobrevive_reinicio: os jobs e seus estados continuam iguais depo
   const primeira = await abrirApp(pasta)
   const fila = primeira.window.getByRole('region', { name: 'Fila' })
 
-  await primeira.window.getByRole('button', { name: 'Escolher arquivos ou pastas' }).click()
+  await primeira.window.getByRole('button', { name: 'Escolher pasta' }).click()
   await expect(
     primeira.window.getByRole('status').filter({ hasText: '1 vídeo importado' }),
   ).toBeVisible({
