@@ -485,10 +485,8 @@ def _enviar_locais(
             except ErroHttpDaAgenda as erro:
                 if erro.status not in {404, 410}:
                     raise
-                # O evento não existe mais no Google: sem o vínculo, o próximo ciclo o insere
-                # de novo, e os envios seguintes deste ciclo não ficam travados (R12-14).
-                _remover_vinculo(session, envio.link_id)
-                session.commit()
+                # O evento não existe mais no Google: o vínculo fica, para o ciclo seguinte ver o
+                # evento como cancelado, e os envios seguintes não ficam travados (R12-18).
                 continue
         _gravar_envio(session, envio, evento, agora)
         session.commit()
@@ -516,12 +514,6 @@ def _gravar_envio(session: Session, envio: _Envio, evento: dict[str, Any], agora
     else:
         link.remote_etag = evento.get("etag")
         link.synced_at = agora
-
-
-def _remover_vinculo(session: Session, link_id: int | None) -> None:
-    link = session.get(CalendarLink, link_id)
-    if link is not None:
-        session.delete(link)
 
 
 def _apagar(remoto: ClienteRemoto, evento_id: str) -> None:
