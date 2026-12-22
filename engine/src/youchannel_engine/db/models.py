@@ -163,6 +163,8 @@ class Publication(Base):
     url: Mapped[str | None] = mapped_column(Text)
     upload_url: Mapped[str | None] = mapped_column(Text)
     previous_upload_url: Mapped[str | None] = mapped_column(Text)
+    # Tamanho do arquivo com que a sessão guardada (uma das duas acima) foi aberta.
+    upload_size: Mapped[int | None]
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=_utc_now)
 

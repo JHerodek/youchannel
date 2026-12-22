@@ -278,14 +278,17 @@ class YouTubePublisher:
         tamanho: int,
         retomada: Retomada,
     ) -> dict[str, Any]:
+        # A sessão guardada só aceita consultas com o tamanho com que foi aberta (R8-1).
+        tamanho_da_sessao = retomada.tamanho_sessao or tamanho
         # RF-27: retoma a sessão guardada, do ponto confirmado pela rede.
-        if retomada.sessao is not None:
+        if retomada.sessao is not None and tamanho_da_sessao == tamanho:
             try:
                 return self._envia(token, retomada.sessao, origem, tamanho)
             except SessaoExpiradaError:
                 pass  # nada foi criado na rede a partir dela: começa outra sessão
-        elif retomada.sessao_anterior is not None:
-            recurso = self._recurso_da_sessao(token, retomada.sessao_anterior, tamanho)
+        elif (antiga := retomada.sessao or retomada.sessao_anterior) is not None:
+            # Sessão que não se retoma (reagendamento ou arquivo de outro tamanho).
+            recurso = self._recurso_da_sessao(token, antiga, tamanho_da_sessao)
             if recurso is not None:
                 return recurso
         sessao = self._inicia_sessao(token, pedido, publicar_em, tamanho)
