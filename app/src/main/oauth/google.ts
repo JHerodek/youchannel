@@ -15,12 +15,13 @@ export const GOOGLE_ENDPOINTS = {
 
 export const YOUTUBE_UPLOAD_SCOPE = 'https://www.googleapis.com/auth/youtube.upload'
 /**
- * Escopos da conta do YouTube: envio (RF-08), leitura do canal (RF-07) e comentários (EF-Q35).
- * Quem conectou só com o envio precisa reconectar para conceder o segundo.
+ * Escopos da conta do YouTube: envio (RF-08), leitura do canal (RF-07), comentários (EF-Q35) e
+ * métricas do YouTube Analytics (RF-26). Quem conectou antes precisa reconectar para conceder.
  */
 export const YOUTUBE_SCOPES: readonly string[] = [
   YOUTUBE_UPLOAD_SCOPE,
   'https://www.googleapis.com/auth/youtube.force-ssl',
+  'https://www.googleapis.com/auth/yt-analytics.readonly',
 ]
 /** Agenda própria do app no Google Agenda (RF-31): só eventos criados pelo YouChannel. */
 export const CALENDAR_APP_CREATED_SCOPE = 'https://www.googleapis.com/auth/calendar.app.created'

@@ -73,6 +73,10 @@ class PublisherRejectedError(Exception):
     """A rede recusou o pedido (dados ou permissão). Falha definitiva, sem nova tentativa."""
 
 
+class PermissaoInsuficienteError(PublisherRejectedError):
+    """O token não tem o escopo que o pedido exige: só reconectar a conta resolve."""
+
+
 class SessaoExpiradaError(Exception):
     """A URL de upload não existe mais: é preciso iniciar outra sessão."""
 
@@ -117,9 +121,12 @@ def _erro_da_rede(status: int, dados: bytes) -> Exception:
         return QuotaExceededError("quota do YouTube esgotada", None)
     if status >= 500 or status == 408:
         return TemporaryJobError(f"YouTube indisponível (HTTP {status})")
-    return PublisherRejectedError(
-        f"YouTube recusou o pedido (HTTP {status}, motivo {motivo or 'desconhecido'})"
+    recusa = (
+        PermissaoInsuficienteError
+        if status == 403 and motivo == "insufficientPermissions"
+        else PublisherRejectedError
     )
+    return recusa(f"YouTube recusou o pedido (HTTP {status}, motivo {motivo or 'desconhecido'})")
 
 
 def _recurso(pedido: PedidoPublicacao, publicar_em: datetime | None) -> dict[str, Any]:

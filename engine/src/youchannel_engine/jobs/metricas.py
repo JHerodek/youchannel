@@ -3,7 +3,8 @@
 Para cada publicação publicada no YouTube, consulta os últimos 30 dias até ontem (a doc só traz
 dados até o último dia com todas as métricas) e grava uma linha com a data da coleta. Quota
 esgotada sobe para a fila (`aguardando_quota`) e para o job; uma recusa ou um ID inválido não para
-as outras publicações. As linhas já gravadas ficam.
+as outras publicações. As linhas já gravadas ficam. Se todas as consultadas forem recusadas por
+falta de permissão, o job falha, para o motivo não ficar só no resultado (R16-02).
 """
 
 from __future__ import annotations
@@ -20,7 +21,11 @@ from youchannel_engine.db.models import MetricaDaPublicacao, Publication
 from youchannel_engine.jobs.errors import TemporaryJobError
 from youchannel_engine.jobs.queue import JobQueue
 from youchannel_engine.jobs.worker import Handler, JobContext
-from youchannel_engine.publishers.youtube import MetricasDoVideo, PublisherRejectedError
+from youchannel_engine.publishers.youtube import (
+    MetricasDoVideo,
+    PermissaoInsuficienteError,
+    PublisherRejectedError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +33,7 @@ KIND_COLETAR_METRICAS = "coletar_metricas"
 REDE_DAS_METRICAS = "youtube"
 PUBLICADO = "publicado"
 JANELA_DIAS = 30
+MENSAGEM_SEM_PERMISSAO = "conta sem permissão de métricas: reconecte o YouTube"
 
 
 class ColetorDeMetricas(Protocol):
@@ -78,6 +84,7 @@ def criar_handler_coletar_metricas(
         coletadas = 0
         recusadas = 0
         sem_token = 0
+        sem_permissao = 0
         for posicao, (publicacao_id, video_id, conta_id) in enumerate(alvos, start=1):
             if conta_id not in tokens:
                 try:
@@ -91,8 +98,10 @@ def criar_handler_coletar_metricas(
                 continue
             try:
                 resultado = coletor.metricas(token, video_id, inicio, fim, coletado_em=momento)
-            except (PublisherRejectedError, ValueError):
+            except (PublisherRejectedError, ValueError) as exc:
                 recusadas += 1
+                if isinstance(exc, PermissaoInsuficienteError):
+                    sem_permissao += 1
                 continue
             with Session(engine) as session:
                 session.add(
@@ -107,6 +116,8 @@ def criar_handler_coletar_metricas(
                 session.commit()
             coletadas += 1
             ctx.report_progress(int(100 * posicao / len(alvos)))
+        if sem_permissao and sem_permissao == recusadas and not coletadas:
+            raise PermissaoInsuficienteError(MENSAGEM_SEM_PERMISSAO)
         ctx.set_result({"coletadas": coletadas, "recusadas": recusadas, "sem_token": sem_token})
 
     return coletar
