@@ -89,6 +89,9 @@ def _saida(c: Appointment) -> CompromissoOut:
 
 
 def _aplica(c: Appointment, corpo: CompromissoIn) -> None:
+    # Só remarcar ou mudar a antecedência re-arma o lembrete; editar o resto não repete o aviso.
+    if c.starts_at != corpo.starts_at or c.reminder_minutes != corpo.reminder_minutes:
+        c.reminder_fired_at = None
     c.kind = corpo.kind
     c.title = corpo.title
     c.all_day = corpo.all_day
@@ -98,7 +101,6 @@ def _aplica(c: Appointment, corpo: CompromissoIn) -> None:
     c.link = corpo.link
     c.notes = corpo.notes
     c.reminder_minutes = corpo.reminder_minutes
-    c.reminder_fired_at = None
     c.updated_at = datetime.now(UTC)
 
 
