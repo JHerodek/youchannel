@@ -28,6 +28,20 @@ def _url_eventos(calendario_id: str, evento_id: str | None = None) -> str:
     return f"{base}/{urllib.parse.quote(evento_id, safe='')}"
 
 
+def _anular_campo_oposto(corpo: dict[str, Any]) -> dict[str, Any]:
+    """Cópia do corpo com `date`/`dateTime` oposto nulo em `start` e `end`.
+
+    O PATCH do Google mescla objetos aninhados: sem o null, um evento que troca entre dia
+    inteiro e horário ficaria com os dois campos (R12-9).
+    """
+    ajustado = dict(corpo)
+    for ponta in ("start", "end"):
+        if ponta in corpo:
+            oposto = "dateTime" if "date" in corpo[ponta] else "date"
+            ajustado[ponta] = {**corpo[ponta], oposto: None}
+    return ajustado
+
+
 class ClienteDaAgenda:
     """Operações sobre a agenda `calendario_id`, com o token desta chamada."""
 
@@ -67,7 +81,7 @@ class ClienteDaAgenda:
 
     def atualizar(self, evento_id: str, corpo: dict[str, Any]) -> dict[str, Any]:
         url = _url_eventos(self._calendario_id, evento_id)
-        return self._http("PATCH", url, self._cabecalhos, corpo)
+        return self._http("PATCH", url, self._cabecalhos, _anular_campo_oposto(corpo))
 
     def apagar(self, evento_id: str) -> None:
         self._http("DELETE", _url_eventos(self._calendario_id, evento_id), self._cabecalhos, None)
