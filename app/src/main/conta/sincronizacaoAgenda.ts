@@ -57,6 +57,9 @@ export class SincronizadorDaAgenda {
         this.parar()
         this.opcoes.registrar('agenda "YouChannel" ausente no Google: sincronização pausada')
       }
+      if (resultado.falha) {
+        this.opcoes.registrar(`falha ao sincronizar a agenda: ${resultado.falha}`)
+      }
       this.avisar(resultado)
       return resultado
     } catch (erro) {

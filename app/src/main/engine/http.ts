@@ -125,6 +125,8 @@ export interface ResultadoDaSincronizacaoAgenda {
   perguntas: string[]
   avisos: string[]
   agendaAusente: boolean
+  /** Erro de envio num ciclo que tinha pergunta ou aviso (R12-27). */
+  falha?: string | null
 }
 
 interface ResultadoDaSincronizacaoJson {
@@ -133,6 +135,7 @@ interface ResultadoDaSincronizacaoJson {
   perguntas: string[]
   avisos: string[]
   agenda_ausente: boolean
+  falha: string | null
 }
 
 interface AnaliseDeComentariosJson {
@@ -328,6 +331,7 @@ export class EngineHttp {
       perguntas: dado.perguntas,
       avisos: dado.avisos,
       agendaAusente: dado.agenda_ausente,
+      falha: dado.falha,
     }
   }
 
