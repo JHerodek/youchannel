@@ -5,6 +5,9 @@ import { TEXTOS } from '../../lib/strings'
 /** Intervalo entre novas tentativas enquanto o motor não responde. */
 const INTERVALO_DE_LEITURA_MS = 1000
 
+/** Avisa as outras instâncias já montadas da escolha que o motor acabou de gravar (R14-06). */
+const EVENTO_SINCRONIZACAO_GRAVADA = 'youchannel:sincronizacao-da-agenda-gravada'
+
 /** Escolha do que sincronizar com o Google Agenda (RF-31). A mesma escolha aparece em Contas e Configurações. */
 export function SincronizacaoDaAgenda() {
   // `null` enquanto o motor não respondeu: a tela não supõe um padrão.
@@ -16,6 +19,15 @@ export function SincronizacaoDaAgenda() {
   useEffect(() => {
     let ativo = true
     let timer: ReturnType<typeof setTimeout> | undefined
+    // Uma escolha gravada é mais nova que qualquer leitura em curso: encerra a leitura.
+    const aoGravar = (evento: Event): void => {
+      ativo = false
+      clearTimeout(timer)
+      setModo((evento as CustomEvent<ModoDeSincronizacao>).detail)
+      setFalhouLeitura(false)
+      setErro(null)
+    }
+    window.addEventListener(EVENTO_SINCRONIZACAO_GRAVADA, aoGravar)
     const ler = async (): Promise<void> => {
       try {
         const estado = await window.youchannel.statusAgendaGoogle()
@@ -32,6 +44,7 @@ export function SincronizacaoDaAgenda() {
     return () => {
       ativo = false
       clearTimeout(timer)
+      window.removeEventListener(EVENTO_SINCRONIZACAO_GRAVADA, aoGravar)
     }
   }, [tentativa])
 
@@ -47,6 +60,7 @@ export function SincronizacaoDaAgenda() {
     try {
       const estado = await window.youchannel.definirSincronizacaoAgenda(novo)
       setModo(estado.sync)
+      window.dispatchEvent(new CustomEvent(EVENTO_SINCRONIZACAO_GRAVADA, { detail: estado.sync }))
     } catch {
       setModo(anterior)
       setErro(TEXTOS.agendaGoogle.erroSincronizar)
