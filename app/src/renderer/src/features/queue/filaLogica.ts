@@ -13,8 +13,13 @@ const ACOES_POR_ESTADO: Record<string, readonly AcaoDaFila[]> = {
   cancelado: ['repetir'],
 }
 
-export function acoesDisponiveis(estado: string): readonly AcaoDaFila[] {
-  return ACOES_POR_ESTADO[estado] ?? []
+export function acoesDisponiveis(
+  estado: string,
+  publicacaoCancelada = false,
+): readonly AcaoDaFila[] {
+  const acoes = ACOES_POR_ESTADO[estado] ?? []
+  // Repetir o envio de uma publicação cancelada não publica nada (R18-02).
+  return publicacaoCancelada ? acoes.filter((acao) => acao !== 'repetir') : acoes
 }
 
 /** Mais recentes primeiro: o job criado por último aparece no topo. */

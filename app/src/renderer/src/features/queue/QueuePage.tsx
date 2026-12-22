@@ -68,7 +68,7 @@ export function QueuePage() {
               </p>
               {job.error && <p className="text-sm">{job.error}</p>}
               <div className="flex gap-3">
-                {acoesDisponiveis(job.state).map((acao) => (
+                {acoesDisponiveis(job.state, job.publicacaoCancelada).map((acao) => (
                   <button
                     key={acao}
                     type="button"
