@@ -81,6 +81,14 @@ export function ReviewPage() {
   const pendentesRef = useRef(new Map<string, EdicaoPendente>())
   // Vídeo carregado na tela, para o que roda fora da renderização.
   const revisaoAbertaRef = useRef<RevisaoDoVideo | null>(null)
+  // Cada texto de revisão mostrado conta: releitura periódica ultrapassada é descartada.
+  const mostradasRef = useRef(0)
+  // Última versão de `acompanharAberta`, para o laço de consulta montado uma vez só.
+  const acompanharRef = useRef<((lista: VideoResumo[]) => Promise<void>) | null>(null)
+  // O que já foi visto do vídeo aberto, para reler só quando o motor avançar (R14-05).
+  const acompanhadoRef = useRef<{ abertura: number; estado: string; concluidos: string } | null>(
+    null,
+  )
   // Cada pedido de pico tem um número: resposta de um pedido anterior é descartada.
   const pedidoDePicoRef = useRef(0)
 
@@ -94,6 +102,7 @@ export function ReviewPage() {
         if (!ativo) return
         setVideos(lista.items)
         setErroLista(false)
+        await acompanharRef.current?.(lista.items)
       } catch {
         if (ativo) setErroLista(true)
       }
@@ -105,6 +114,12 @@ export function ReviewPage() {
       clearTimeout(timer)
     }
   }, [])
+
+  function mostrar(nova: RevisaoDoVideo): void {
+    mostradasRef.current += 1
+    revisaoAbertaRef.current = nova
+    setRevisao(nova)
+  }
 
   /** RF-11: sugere o próximo pico da primeira rede da regra e o usa como horário inicial. */
   async function sugerirPico(carregada: RevisaoDoVideo, abertura: number): Promise<void> {
@@ -172,8 +187,8 @@ export function ReviewPage() {
     try {
       const novaRevisao = await window.youchannel.lerRevisao(videoId)
       if (abertura !== aberturaRef.current) return
-      setRevisao(novaRevisao)
-      revisaoAbertaRef.current = novaRevisao
+      mostrar(novaRevisao)
+      acompanhadoRef.current = { abertura, estado: novaRevisao.item.state, concluidos: '' }
       setVersao((v) => v + 1)
       setHorarioDigitado(null)
       setPicoUtc(null)
@@ -251,6 +266,44 @@ export function ReviewPage() {
     }
   }
 
+  /**
+   * RF-05, FL-01: o vídeo aberto ainda pode estar em processamento. Quando o estado muda ou um
+   * job dele termina, relê a revisão e os quadros. O digitado e não salvo fica (R12-54).
+   */
+  async function acompanharAberta(lista: VideoResumo[]): Promise<void> {
+    const visto = acompanhadoRef.current
+    const aberta = revisaoAbertaRef.current
+    if (!visto || !aberta || visto.abertura !== aberturaRef.current) return
+    const videoId = aberta.item.id
+    const estado = lista.find((video) => video.id === videoId)?.state ?? visto.estado
+    let concluidos = visto.concluidos
+    try {
+      const jobs = await window.youchannel.listarJobs()
+      concluidos = jobs.items
+        .filter((job) => job.itemId === videoId && job.state === 'concluido')
+        .map((job) => job.id)
+        .join()
+    } catch {
+      // sem a fila, vale só o estado; a próxima consulta tenta de novo
+    }
+    if (estado === visto.estado && concluidos === visto.concluidos) return
+    const mostradas = mostradasRef.current
+    try {
+      const atual = await window.youchannel.lerRevisao(videoId)
+      // Outro vídeo aberto ou texto mais novo na tela: fica para a próxima consulta.
+      if (visto.abertura !== aberturaRef.current || mostradas !== mostradasRef.current) return
+      mostrar(atual)
+    } catch {
+      return
+    }
+    acompanhadoRef.current = { abertura: visto.abertura, estado, concluidos }
+    await carregarMiniaturas(videoId, visto.abertura)
+  }
+
+  useEffect(() => {
+    acompanharRef.current = acompanharAberta
+  })
+
   async function escolherMiniatura(derivadoId: number): Promise<void> {
     if (!revisao) return
     const abertura = aberturaRef.current
@@ -270,7 +323,7 @@ export function ReviewPage() {
     try {
       const salva = await window.youchannel.editarMetadados(revisao.item.id, rede, edicao)
       if (abertura !== aberturaRef.current) return
-      setRevisao(salva)
+      mostrar(salva)
       contarGravacao(rede)
       setErro(null)
     } catch (falha) {
@@ -297,7 +350,7 @@ export function ReviewPage() {
       for (const [rede, { edicao }] of pendentes) {
         const salva = await window.youchannel.editarMetadados(videoId, rede, edicao)
         if (abertura === aberturaRef.current) {
-          setRevisao(salva)
+          mostrar(salva)
           contarGravacao(rede)
         }
         Object.assign(impressoes, impressoesDe(salva.metadata.filter((m) => m.network === rede)))
@@ -307,7 +360,7 @@ export function ReviewPage() {
           ? await window.youchannel.aprovarRevisao(videoId, utc, impressoes)
           : await window.youchannel.aprovarRevisao(videoId, utc)
       if (abertura !== aberturaRef.current) return
-      setRevisao(aprovada)
+      mostrar(aprovada)
       setSemConta(aprovada.redesSemConta ?? [])
       setErro(null)
     } catch (falha) {
@@ -327,7 +380,7 @@ export function ReviewPage() {
     try {
       const atual = await window.youchannel.lerRevisao(videoId)
       if (abertura !== aberturaRef.current) return
-      setRevisao(atual)
+      mostrar(atual)
       const mudadas = atual.metadata
         .filter((m) => atual.redesDaRegra.includes(m.network))
         .filter((m) => m.fingerprint !== enviadas[m.network])
@@ -345,7 +398,7 @@ export function ReviewPage() {
     try {
       const agendada = await window.youchannel.agendarRedesFaltantes(revisao.item.id, utc)
       if (abertura !== aberturaRef.current) return
-      setRevisao(agendada)
+      mostrar(agendada)
       setSemConta(agendada.redesSemConta ?? [])
       setErro(null)
     } catch (falha) {
@@ -362,7 +415,7 @@ export function ReviewPage() {
     try {
       const descartada = await window.youchannel.descartarRevisao(revisao.item.id)
       if (abertura !== aberturaRef.current) return
-      setRevisao(descartada)
+      mostrar(descartada)
       setErro(null)
     } catch {
       if (abertura === aberturaRef.current) setErro(TEXTOS.revisao.erroAcao)

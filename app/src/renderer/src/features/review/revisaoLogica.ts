@@ -167,9 +167,7 @@ export function rotuloDaRede(rede: string): string {
   return TEXTOS.revisao.redes[rede as keyof typeof TEXTOS.revisao.redes] ?? rede
 }
 
-/** Só pode aprovar com horário preenchido e um item que ainda não foi aprovado nem descartado. */
+/** Só pode aprovar com horário preenchido e um item em revisão (`transcrito`), como o motor. */
 export function podeAprovar(estado: string, horarioLocal: string, fuso: string): boolean {
-  return (
-    horarioParaUtc(horarioLocal, fuso) !== null && estado !== 'aprovado' && estado !== 'descartado'
-  )
+  return horarioParaUtc(horarioLocal, fuso) !== null && estado === 'transcrito'
 }
