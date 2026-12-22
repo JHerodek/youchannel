@@ -267,7 +267,10 @@ def handlers_do_pipeline(
             engine, fabrica, semanal=True
         )
         tipos[KIND_PUBLICAR] = criar_handler_publicacao(
-            engine, publicadores or _publicadores_reais(), segredos.token_de
+            engine,
+            publicadores or _publicadores_reais(),
+            segredos.token_de,
+            recusa_token=segredos.recusar_token,
         )
     return tipos
 

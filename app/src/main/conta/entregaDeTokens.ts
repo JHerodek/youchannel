@@ -10,12 +10,18 @@ export const INTERVALO_DA_ENTREGA_MS = 20_000
 
 export interface FonteDeToken {
   /** Token da conta indicada (não o da rede): cada conta tem o seu (FC2-T10). */
-  getAccessToken(conta: ContaDaRede): Promise<string>
+  /** `forcarRenovacao`: a rede recusou o token guardado, mesmo dentro da validade (R17-03). */
+  getAccessToken(conta: ContaDaRede, forcarRenovacao?: boolean): Promise<string>
 }
 
 export interface MotorDaEntrega {
   listarContas(): Promise<ContaDaRede[]>
-  definirTokenDaConta(id: number, token: string, expiraEm: string): Promise<void>
+  definirTokenDaConta(
+    id: number,
+    token: string,
+    expiraEm: string,
+    renovado?: boolean,
+  ): Promise<void>
   /** Renovação perdida: a conta passa a `requer_acao` e as publicações pendentes pedem ação (R5-B5). */
   marcarContaRequerAcao?(id: number): Promise<void>
 }
@@ -47,9 +53,15 @@ export class EntregadorDeTokens {
         const fonte = this.opcoes.fontes[conta.network]
         if (!fonte || conta.state !== 'conectada') continue
         try {
-          const token = await fonte.getAccessToken(conta)
+          const token = conta.tokenRecusado
+            ? await fonte.getAccessToken(conta, true)
+            : await fonte.getAccessToken(conta)
           const expiraEm = new Date(agora + VALIDADE_DO_TOKEN_MS).toISOString()
-          await motor.definirTokenDaConta(conta.id, token, expiraEm)
+          if (conta.tokenRecusado) {
+            await motor.definirTokenDaConta(conta.id, token, expiraEm, true)
+          } else {
+            await motor.definirTokenDaConta(conta.id, token, expiraEm)
+          }
           entregues += 1
         } catch (erro) {
           this.opcoes.registrar(`token de ${conta.network} não entregue ao motor: ${String(erro)}`)

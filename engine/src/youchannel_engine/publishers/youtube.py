@@ -23,7 +23,11 @@ from pathlib import Path
 from typing import Any, BinaryIO
 from urllib.parse import urlencode
 
-from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
+from youchannel_engine.jobs.errors import (
+    QuotaExceededError,
+    TemporaryJobError,
+    TokenRecusadoError,
+)
 from youchannel_engine.publishers.base import (
     EstadoPublicacao,
     PedidoPublicacao,
@@ -114,8 +118,8 @@ def _erro_da_rede(status: int, dados: bytes) -> Exception:
     """Mapeia o erro para as falhas da RN-06: 401 e 5xx temporários, quota fora da tentativa."""
     motivo = _motivo(dados)
     if status == 401:
-        return TemporaryJobError(
-            "token do YouTube recusado (HTTP 401): o main renova e tenta de novo"
+        return TokenRecusadoError(
+            "token do YouTube recusado (HTTP 401): o app precisa renovar o acesso"
         )
     if status == 429 or (status in (400, 403) and motivo in MOTIVOS_QUOTA):
         return QuotaExceededError("quota do YouTube esgotada", None)
