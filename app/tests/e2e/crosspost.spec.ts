@@ -53,7 +53,7 @@ test('rf12_crosspost_em_tres_redes: o modo automático escalona YouTube, Instagr
       timeout: 15_000,
     })
 
-    await window.getByRole('button', { name: 'Escolher arquivos ou pastas' }).click()
+    await window.getByRole('button', { name: 'Escolher pasta' }).click()
     await expect(window.getByRole('status').filter({ hasText: '1 vídeo importado' })).toBeVisible({
       timeout: 60_000,
     })

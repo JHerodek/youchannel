@@ -14,7 +14,7 @@ test('rf01_escolher_pasta: importa a pasta escolhida pelo seletor e lista o que 
     const window = await app.firstWindow()
     await expect(window.getByText('Motor pronto', { exact: true })).toBeVisible({ timeout: 30_000 })
 
-    await window.getByRole('button', { name: 'Escolher arquivos ou pastas' }).click()
+    await window.getByRole('button', { name: 'Escolher pasta' }).click()
 
     await expect(window.getByRole('status').filter({ hasText: '1 vídeo importado' })).toBeVisible({
       timeout: 60_000,

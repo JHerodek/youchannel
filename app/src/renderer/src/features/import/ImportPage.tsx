@@ -50,9 +50,9 @@ export function ImportPage() {
     }
   }
 
-  async function escolher(): Promise<void> {
+  async function escolher(seletor: () => Promise<string[]>): Promise<void> {
     try {
-      await iniciar(await window.youchannel.escolherItensParaImportar())
+      await iniciar(await seletor())
     } catch {
       setFase({ tipo: 'erro', mensagem: TEXTOS.importar.erroEnvio })
     }
@@ -84,9 +84,22 @@ export function ImportPage() {
         className={`rounded-lg border-2 border-dashed p-8 text-center ${arrastando ? 'border-current' : 'border-neutral-400'}`}
       >
         <p>{arrastando ? TEXTOS.importar.soltarAqui : TEXTOS.importar.instrucao}</p>
-        <button type="button" onClick={() => void escolher()} className="mt-4 underline">
-          {TEXTOS.importar.escolher}
-        </button>
+        <div className="mt-4 flex justify-center gap-6">
+          <button
+            type="button"
+            onClick={() => void escolher(() => window.youchannel.escolherItensParaImportar())}
+            className="underline"
+          >
+            {TEXTOS.importar.escolher}
+          </button>
+          <button
+            type="button"
+            onClick={() => void escolher(() => window.youchannel.escolherPastaParaImportar())}
+            className="underline"
+          >
+            {TEXTOS.importar.escolherPasta}
+          </button>
+        </div>
       </div>
       <Resultado fase={fase} />
     </section>

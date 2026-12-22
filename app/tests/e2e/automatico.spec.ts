@@ -32,7 +32,7 @@ test('rf06_modo_automatico_agenda: com conta YouTube conectada, o vídeo sai age
     await contas.getByRole('button', { name: 'Conectar YouTube' }).click()
     await expect(contas.getByText('Canal de teste')).toBeVisible({ timeout: 15_000 })
 
-    await window.getByRole('button', { name: 'Escolher arquivos ou pastas' }).click()
+    await window.getByRole('button', { name: 'Escolher pasta' }).click()
     await expect(window.getByRole('status').filter({ hasText: '1 vídeo importado' })).toBeVisible({
       timeout: 60_000,
     })

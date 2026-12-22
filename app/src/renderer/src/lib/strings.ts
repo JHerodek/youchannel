@@ -47,7 +47,8 @@ export const TEXTOS = {
     titulo: 'Importar vídeos',
     instrucao: 'Arraste arquivos ou pastas para cá, ou escolha no seletor.',
     soltarAqui: 'Solte para importar',
-    escolher: 'Escolher arquivos ou pastas',
+    escolher: 'Escolher arquivos',
+    escolherPasta: 'Escolher pasta',
     importando: 'Importando…',
     progresso: (percentual: number): string => `${percentual}%`,
     concluido: (quantidade: number): string =>

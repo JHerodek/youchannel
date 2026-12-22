@@ -45,6 +45,8 @@ const api: YouChannelApi = {
     ipcRenderer.invoke(IPC_CHANNELS.importarCaminhos, caminhos),
   escolherItensParaImportar: (): Promise<string[]> =>
     ipcRenderer.invoke(IPC_CHANNELS.escolherItensParaImportar),
+  escolherPastaParaImportar: (): Promise<string[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.escolherPastaParaImportar),
   buscarJob: (jobId: number): Promise<JobResumo> =>
     ipcRenderer.invoke(IPC_CHANNELS.buscarJob, jobId),
   listarJobs: (): Promise<ListaDeJobs> => ipcRenderer.invoke(IPC_CHANNELS.listarJobs),
