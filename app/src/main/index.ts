@@ -1,3 +1,4 @@
+import './global-performance'
 import {
   app,
   BrowserWindow,
