@@ -179,6 +179,10 @@ export class GoogleOAuth {
       refresh_token: tokens.refreshToken,
       client_id: this.deps.clientId,
     })
+    // O cofre pode ter mudado durante a espera (reconexão ou desconexão): vale o que está lá agora.
+    const atuais = this.ler()
+    if (!atuais) throw new OAuthError('Nenhuma conta Google conectada.', 'sem_conta')
+    if (atuais.refreshToken !== tokens.refreshToken) return atuais.accessToken
     this.gravar({
       ...tokens,
       accessToken: resposta.access_token,

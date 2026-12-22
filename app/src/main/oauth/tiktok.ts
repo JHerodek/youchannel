@@ -165,6 +165,10 @@ export class TikTokOAuth {
       refresh_expires_in: String(dados.refresh_expires_in),
       open_id: typeof dados.open_id === 'string' ? dados.open_id : atuais.openId,
     })
+    // O cofre pode ter mudado durante a espera (reconexão ou desconexão): vale o que está lá agora.
+    const noCofre = this.ler()
+    if (!noCofre) throw new TikTokOAuthError('Nenhuma conta do TikTok conectada.', 'sem_conta')
+    if (noCofre.refreshToken !== atuais.refreshToken) return noCofre
     this.gravar(novos)
     return novos
   }
