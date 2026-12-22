@@ -84,9 +84,10 @@ def alvos_de_publicacao(
 def _sessao_da_cancelada(
     session: Session, item_id: int, conta: Account
 ) -> tuple[str | None, int | None]:
-    """Sessão, contêiner ou publish_id (e tamanho) da cancelada do mesmo item e conta (R8-2).
+    """Sessão, contêiner ou publish_id da publicação cancelada do mesmo item e conta (R8-2).
 
-    A rede pode ter aceitado aquele envio: o novo confere antes de enviar de novo.
+    A rede pode ter aceitado aquele envio: o novo confere antes de enviar de novo. Vem com o
+    tamanho com que a sessão foi aberta, o único total que ela aceita numa consulta (R9-1).
     """
     if conta.network not in REDES_COM_SESSAO_ANTERIOR:
         return None, None
@@ -120,7 +121,7 @@ def cria_publicacoes(
     final = derivado_final(cast(Engine, session.get_bind()), item_id)
     derivado_id = final.id if final is not None else None
     for conta in contas:
-        sessao, tamanho = _sessao_da_cancelada(session, item_id, conta)
+        sessao_anterior, tamanho_sessao = _sessao_da_cancelada(session, item_id, conta)
         session.add(
             Publication(
                 item_id=item_id,
@@ -129,8 +130,8 @@ def cria_publicacoes(
                 metadata_id=metadados[conta.network].id,
                 network=conta.network,
                 scheduled_for=horario_da_rede[conta.network],
-                previous_upload_url=sessao,
-                upload_size=tamanho,
+                previous_upload_url=sessao_anterior,
+                upload_size=tamanho_sessao,
                 state=ESTADO_AGENDADO,
                 created_at=agora,
                 updated_at=agora,
