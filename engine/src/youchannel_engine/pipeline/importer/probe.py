@@ -19,6 +19,14 @@ from youchannel_engine.pipeline.importer.messages import (
 
 PROBE_TIMEOUT_S = 60.0
 
+# O ffprobe também vê "faixa de vídeo" em texto (tty e arte em texto) e em imagens (RF-01).
+# Além destes, todo demuxer "*_pipe" é de imagem (png_pipe, jpeg_pipe, webp_pipe, svg_pipe…).
+_FORMATOS_SEM_VIDEO = frozenset(
+    {"tty", "bin", "xbin", "adf", "idf", "image2", "image2pipe", "gif", "apng", "ico"}
+)
+# AVIF e HEIC usam o mesmo contêiner do MP4; só a marca principal os distingue.
+_MARCAS_DE_IMAGEM = frozenset({"avif", "avis", "heic", "heix", "mif1", "msf1"})
+
 
 @dataclass(frozen=True, slots=True)
 class MediaInfo:
@@ -81,7 +89,7 @@ def _interpreta(dados: dict[str, Any]) -> MediaInfo:
         if faixa.get("codec_type") == "video"
         and not (faixa.get("disposition") or {}).get("attached_pic")
     ]
-    if not faixas:
+    if not faixas or _e_texto_ou_imagem(formato):
         return MediaInfo(duration_ms=duracao, width=None, height=None, has_video=False)
     primeira = faixas[0]
     largura = _inteiro(primeira.get("width"))
@@ -89,6 +97,13 @@ def _interpreta(dados: dict[str, Any]) -> MediaInfo:
     if largura is not None and altura is not None:
         largura, altura = dimensoes_giradas(largura, altura, rotacao_da_faixa(primeira))
     return MediaInfo(duration_ms=duracao, width=largura, height=altura, has_video=True)
+
+
+def _e_texto_ou_imagem(formato: dict[str, Any]) -> bool:
+    nome = str(formato.get("format_name") or "")
+    if nome in _FORMATOS_SEM_VIDEO or nome.endswith("_pipe"):
+        return True
+    return (formato.get("tags") or {}).get("major_brand") in _MARCAS_DE_IMAGEM
 
 
 def _duracao_ms(valor: object) -> int | None:
