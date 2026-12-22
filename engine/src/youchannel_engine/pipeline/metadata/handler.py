@@ -7,11 +7,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
 
-from sqlalchemy import Engine, delete
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from youchannel_engine.db.models import Item, ItemMetadata, Setting, Transcript
 from youchannel_engine.jobs.errors import TemporaryJobError
+from youchannel_engine.jobs.queue import PAYLOAD_REPETIDO
 from youchannel_engine.jobs.worker import Handler, JobContext
 from youchannel_engine.pipeline.metadata.generate import gerar_metadados
 from youchannel_engine.pipeline.metadata.limits import adjust_to_limits
@@ -24,6 +25,7 @@ from youchannel_engine.pipeline.metadata.types import (
 
 SETTING_METADATA_LANGUAGE = "metadata_language"
 LANGUAGE_AUTO = "auto"
+ITEM_TRANSCRITO = "transcrito"
 
 
 def _redes_do_payload(payload: object) -> list[Network]:
@@ -57,6 +59,14 @@ def criar_handler_metadados(engine: Engine, client_factory: Callable[[], LLMClie
             item = session.get(Item, ctx.item_id)
             if item is None:
                 raise LookupError(f"item {ctx.item_id} não existe")
+            # Retomada após queda num item que já avançou (R12-26): não regenera. Só o
+            # "Repetir" do usuário regenera.
+            repetido = bool(ctx.payload and ctx.payload.get(PAYLOAD_REPETIDO))
+            if not repetido and item.state != ITEM_TRANSCRITO:
+                existentes = select(ItemMetadata.id).where(ItemMetadata.item_id == ctx.item_id)
+                if session.scalars(existentes.limit(1)).first() is not None:
+                    ctx.set_result({"networks": redes, "skipped": True})
+                    return
             transcricao = session.query(Transcript).filter_by(item_id=ctx.item_id).one_or_none()
             if transcricao is None:
                 raise ValueError("item sem transcrição: transcreva antes")
@@ -73,26 +83,26 @@ def criar_handler_metadados(engine: Engine, client_factory: Callable[[], LLMClie
         ctx.report_progress(90)
         with Session(engine) as session:
             # Idempotente: uma retentativa substitui os metadados anteriores das mesmas redes.
-            session.execute(
-                delete(ItemMetadata).where(
-                    ItemMetadata.item_id == ctx.item_id, ItemMetadata.network.in_(redes)
+            # Atualiza a linha em vez de recriá-la: as publicações apontam para o id dela (R12-26).
+            linhas = {
+                linha.network: linha
+                for linha in session.scalars(
+                    select(ItemMetadata).where(ItemMetadata.item_id == ctx.item_id)
                 )
-            )
+            }
             for rede, bruto in resultado.items():
                 ajuste = adjust_to_limits(rede, bruto)
                 meta = ajuste.metadata
-                session.add(
-                    ItemMetadata(
-                        item_id=ctx.item_id,
-                        network=rede,
-                        title=meta.title,
-                        description=meta.description,
-                        hashtags=meta.hashtags,
-                        tags=meta.tags,
-                        adjusted=ajuste.adjusted,
-                        created_at=datetime.now(UTC),
-                    )
-                )
+                linha = linhas.get(rede)
+                if linha is None:
+                    linha = ItemMetadata(item_id=ctx.item_id, network=rede)
+                    session.add(linha)
+                linha.title = meta.title
+                linha.description = meta.description
+                linha.hashtags = meta.hashtags
+                linha.tags = meta.tags
+                linha.adjusted = ajuste.adjusted
+                linha.created_at = datetime.now(UTC)
             session.commit()
         ctx.set_result({"networks": redes, "language": idioma})
 
