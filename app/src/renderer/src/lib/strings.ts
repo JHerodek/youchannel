@@ -137,6 +137,9 @@ export const TEXTOS = {
     excedido: 'Passa do limite da rede. Encurte antes de salvar.',
     salvar: 'Salvar metadados',
     salvando: 'Salvando…',
+    textoNovoDoLlm: (rede: string): string =>
+      `Chegou um texto novo do LLM para ${rede}. O campo mantém o que você digitou: ` +
+      'salve ou aprove para usar o seu texto.',
     textoAprovadoBloqueado: 'O texto aprovado não pode ser editado nesta etapa.',
     textoBloqueado: 'O texto só pode ser editado enquanto o vídeo está pronto para revisão.',
     agendamento: 'Agendar para',

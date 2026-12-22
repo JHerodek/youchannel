@@ -60,6 +60,8 @@ export function ReviewPage() {
   const [erroLista, setErroLista] = useState(false)
   const [revisao, setRevisao] = useState<RevisaoDoVideo | null>(null)
   const [versao, setVersao] = useState(0)
+  // Gravações por rede: o formulário salvo renasce com o que o motor guardou (R12-54).
+  const [gravacoes, setGravacoes] = useState<Record<string, number>>({})
   const [agendandoFaltantes, setAgendandoFaltantes] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [semConta, setSemConta] = useState<string[]>([])
@@ -158,6 +160,10 @@ export function ReviewPage() {
   function registrarPendente(rede: string, pendente: EdicaoPendente | null): void {
     if (pendente) pendentesRef.current.set(rede, pendente)
     else pendentesRef.current.delete(rede)
+  }
+
+  function contarGravacao(rede: string): void {
+    setGravacoes((atual) => ({ ...atual, [rede]: (atual[rede] ?? 0) + 1 }))
   }
 
   async function abrir(videoId: number): Promise<void> {
@@ -265,6 +271,7 @@ export function ReviewPage() {
       const salva = await window.youchannel.editarMetadados(revisao.item.id, rede, edicao)
       if (abertura !== aberturaRef.current) return
       setRevisao(salva)
+      contarGravacao(rede)
       setErro(null)
     } catch (falha) {
       if (abertura === aberturaRef.current) setErro(mensagemDaFalha(falha))
@@ -289,7 +296,10 @@ export function ReviewPage() {
     try {
       for (const [rede, { edicao }] of pendentes) {
         const salva = await window.youchannel.editarMetadados(videoId, rede, edicao)
-        if (abertura === aberturaRef.current) setRevisao(salva)
+        if (abertura === aberturaRef.current) {
+          setRevisao(salva)
+          contarGravacao(rede)
+        }
         Object.assign(impressoes, impressoesDe(salva.metadata.filter((m) => m.network === rede)))
       }
       const aprovada =
@@ -541,9 +551,7 @@ export function ReviewPage() {
             )}
             {formularios.map((linha) => (
               <FormularioDaRede
-                // Texto que muda no motor (LLM que terminou depois) recria o formulário:
-                // ninguém aprova o que não está na tela (R12-43).
-                key={`${versao}-${linha.network}-${somenteLeitura}-${JSON.stringify([linha.title, linha.description, linha.hashtags, linha.tags])}`}
+                key={`${versao}-${linha.network}-${somenteLeitura}-${gravacoes[linha.network] ?? 0}`}
                 linha={linha}
                 onSalvar={(edicao) => salvar(linha.network, edicao)}
                 onPendente={registrarPendente}
@@ -642,6 +650,9 @@ function FormularioDaRede({
   const [hashtags, setHashtags] = useState(textoDaLista(linha.hashtags))
   const [tags, setTags] = useState(textoDaLista(linha.tags))
   const [salvando, setSalvando] = useState(false)
+  // Texto do motor de que os campos partiram, e se outro chegou por cima de edição pendente.
+  const [origem, setOrigem] = useState(() => edicaoDoFormulario(titulo, descricao, hashtags, tags))
+  const [chegouTextoNovo, setChegouTextoNovo] = useState(false)
 
   const edicao = edicaoDoFormulario(titulo, descricao, hashtags, tags)
   const contadores = contadoresDaRede(edicao, linha.limits)
@@ -655,6 +666,21 @@ function FormularioDaRede({
     textoDaLista(linha.tags),
   )
   const alterado = JSON.stringify(edicao) !== JSON.stringify(original)
+
+  // Texto que muda no motor (LLM que terminou depois) aparece no campo sem edição pendente:
+  // ninguém aprova o que não está na tela (R12-43). O que foi digitado fica, com aviso (R12-54).
+  if (JSON.stringify(original) !== JSON.stringify(origem)) {
+    setOrigem(original)
+    if (JSON.stringify(edicao) === JSON.stringify(origem)) {
+      setTitulo(linha.title)
+      setDescricao(linha.description)
+      setHashtags(textoDaLista(linha.hashtags))
+      setTags(textoDaLista(linha.tags))
+      setChegouTextoNovo(false)
+    } else {
+      setChegouTextoNovo(true)
+    }
+  }
 
   useEffect(() => {
     if (!alterado) return
@@ -672,10 +698,18 @@ function FormularioDaRede({
   }
 
   return (
-    // Durante a aprovação nada se digita: o que entrasse depois de salvo se perderia.
-    <fieldset className="space-y-3 rounded-lg border border-neutral-400 p-3" disabled={bloqueado}>
+    // Enquanto salva ou aprova nada se digita: o que entrasse depois do envio se perderia.
+    <fieldset
+      className="space-y-3 rounded-lg border border-neutral-400 p-3"
+      disabled={bloqueado || salvando}
+    >
       <legend className="px-1 font-medium">{rotulo}</legend>
       {linha.adjusted && <p className="text-sm">{textos.ajustado}</p>}
+      {chegouTextoNovo && alterado && (
+        <p role="status" className="text-sm font-semibold">
+          {textos.textoNovoDoLlm(rotulo)}
+        </p>
+      )}
       <ContadorDeCampo
         id={`titulo-${linha.network}`}
         rotulo={textos.tituloCampo}
