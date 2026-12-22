@@ -1,6 +1,9 @@
 """Job `analisar_comentarios`: classifica os comentários novos e atualiza os temas (RF-33, RN-18).
 
-- Só comentários sem classificação entram; sem novos, o LLM não é chamado (análise semanal, RF-33).
+- Só comentários sem classificação entram; sem novos e com os temas em dia, o LLM não é chamado
+  (análise semanal, RF-33).
+- Se a chamada de temas falhou, a próxima execução refaz só os temas (FL-05, RN-06); os da última
+  análise válida ficam até lá.
 - A análise semanal respeita a configuração (ligada por padrão); "Analisar agora" roda sempre.
 - Resposta do LLM inválida vira falha temporária (RN-06), como nos metadados.
 """
@@ -30,6 +33,7 @@ from youchannel_engine.pipeline.metadata.types import InvalidLLMOutputError, LLM
 
 KIND_ANALISAR_COMENTARIOS = "analisar_comentarios"
 SETTING_ANALISE_SEMANAL = "comments_weekly_analysis"
+SETTING_TEMAS_ANALISADOS_EM = "comments_themes_analyzed_at"
 TAMANHO_DO_LOTE = 50
 
 
@@ -41,6 +45,25 @@ def analise_semanal_ligada(session: Session) -> bool:
     """Ligada por padrão; só desliga com o valor "desligada" nas Configurações."""
     registro = session.get(Setting, SETTING_ANALISE_SEMANAL)
     return registro is None or registro.value != "desligada"
+
+
+def temas_pendentes(session: Session) -> bool:
+    """Há pedido de tema classificado depois da última análise de temas concluída?"""
+    ultimo_pedido = session.scalar(
+        select(func.max(ClassificacaoDoComentario.analisado_em)).where(
+            ClassificacaoDoComentario.categoria == CATEGORIA_DE_TEMA
+        )
+    )
+    if ultimo_pedido is None:
+        return False
+    marca = session.get(Setting, SETTING_TEMAS_ANALISADOS_EM)
+    # A marca vale mesmo sem tema nenhum; bancos anteriores a ela só têm a data dos temas.
+    analisados_em = (
+        datetime.fromisoformat(marca.value)
+        if marca is not None
+        else session.scalar(select(func.max(TemaSugerido.analisado_em)))
+    )
+    return analisados_em is None or ultimo_pedido > analisados_em
 
 
 def contagem_por_categoria(session: Session) -> dict[str, int]:
@@ -76,7 +99,8 @@ def criar_handler_analisar_comentarios(
             ).all()
             ids = [c.id for c in pendentes]
             textos = [c.texto for c in pendentes]
-        if not textos:
+            refazer_temas = temas_pendentes(session)
+        if not textos and not refazer_temas:
             ctx.set_result({"classificados": 0, "temas": 0, "contagem": _contagem()})
             return
 
@@ -127,6 +151,9 @@ def criar_handler_analisar_comentarios(
                                 analisado_em=momento,
                             )
                         )
+                    session.merge(
+                        Setting(key=SETTING_TEMAS_ANALISADOS_EM, value=momento.isoformat())
+                    )
                     session.commit()
                 temas_salvos = len(temas)
         except InvalidLLMOutputError as erro:

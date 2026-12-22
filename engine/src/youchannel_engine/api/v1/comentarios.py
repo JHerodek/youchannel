@@ -129,6 +129,6 @@ def ler_analise(
 
 @router.post("/analisar", response_model=AnaliseAceitaOut, status_code=202)
 def analisar_agora(request: Request) -> AnaliseAceitaOut:
-    """ "Analisar agora": enfileira a análise. O LLM só é chamado se houver comentários novos."""
+    """ "Analisar agora": enfileira. O LLM só é chamado com comentário novo ou tema pendente."""
     job_id = request.app.state.queue.enqueue(None, KIND_ANALISAR_COMENTARIOS, None)
     return AnaliseAceitaOut(job_id=job_id)
