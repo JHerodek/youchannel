@@ -66,6 +66,8 @@ class JobOut(BaseModel):
     result: dict[str, Any] | None
     created_at: datetime
     updated_at: datetime
+    # Job `publicar` de publicação cancelada: a Fila não oferece "Repetir" (R18-02).
+    publicacao_cancelada: bool = False
 
 
 class ListaJobs(BaseModel):

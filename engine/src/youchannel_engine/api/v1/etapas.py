@@ -19,6 +19,7 @@ from youchannel_engine.db.models import Item, Job, Publication, Transcript
 from youchannel_engine.jobs.chain import (
     KIND_CORTAR_SILENCIOS,
     KIND_LEGENDAR,
+    KIND_METADADOS,
     KIND_QUADROS,
     KIND_REENQUADRAR,
 )
@@ -35,7 +36,14 @@ from youchannel_engine.scheduler.dispatch import (
 router = APIRouter(prefix="/videos", tags=["etapas"])
 
 # Jobs de edição ainda não terminados: enquanto houver um, a cadeia do item está em andamento.
-_KINDS_DE_EDICAO = (KIND_CORTAR_SILENCIOS, KIND_REENQUADRAR, KIND_LEGENDAR, KIND_QUADROS)
+# `metadados` conta: ao terminar, enfileira os quadros (R18-02).
+KINDS_DA_EDICAO_PENDENTE = (
+    KIND_CORTAR_SILENCIOS,
+    KIND_REENQUADRAR,
+    KIND_LEGENDAR,
+    KIND_METADADOS,
+    KIND_QUADROS,
+)
 _ESTADOS_PENDENTES = (
     JobState.NA_FILA,
     JobState.EM_EXECUCAO,
@@ -45,7 +53,7 @@ _ESTADOS_PENDENTES = (
 _PUBLICACAO_EM_ENVIO = (
     "o vídeo tem publicação enfileirada ou em andamento; aguarde o envio terminar"
 )
-_EDICAO_EM_ANDAMENTO = "já há uma edição em andamento para este vídeo"
+EDICAO_EM_ANDAMENTO = "já há uma edição em andamento para este vídeo"
 # Item encerrado não é limpo de novo (RF-21): refazer a edição deixaria derivados para trás.
 _ESTADOS_ENCERRADOS = (ITEM_CONCLUIDO, ITEM_DESCARTADO)
 
@@ -90,13 +98,13 @@ def gravar(
     if not _transcrito(session, video_id):
         raise HTTPException(status_code=409, detail="o vídeo ainda não foi transcrito")
     if _edicao_pendente(session, video_id):
-        raise HTTPException(status_code=409, detail=_EDICAO_EM_ANDAMENTO)
+        raise HTTPException(status_code=409, detail=EDICAO_EM_ANDAMENTO)
     if _publicacao_ativa(session, video_id) or not _trava_sem_publicacao_ativa(session, video_id):
         raise HTTPException(status_code=409, detail=_PUBLICACAO_EM_ENVIO)
     # De novo, já com a trava de escrita: outra troca pode ter enfileirado a edição depois da
     # primeira leitura (R12-15).
     if _edicao_pendente(session, video_id):
-        raise HTTPException(status_code=409, detail=_EDICAO_EM_ANDAMENTO)
+        raise HTTPException(status_code=409, detail=EDICAO_EM_ANDAMENTO)
     # Também com a trava: o descarte ou a limpeza pode ter encerrado o item (RN-05).
     estado = session.scalar(select(Item.state).where(Item.id == video_id))
     if estado in _ESTADOS_ENCERRADOS:
@@ -148,7 +156,7 @@ def _edicao_pendente(session: Session, video_id: int) -> bool:
         session.scalars(
             select(Job.id).where(
                 Job.item_id == video_id,
-                Job.kind.in_(_KINDS_DE_EDICAO),
+                Job.kind.in_(KINDS_DA_EDICAO_PENDENTE),
                 Job.state.in_(_ESTADOS_PENDENTES),
             )
         ).first()

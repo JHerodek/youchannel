@@ -52,6 +52,7 @@ from youchannel_engine.jobs.chain import (
     KIND_LEGENDAR,
     KIND_QUADROS,
     KIND_REENQUADRAR,
+    arquivo_em_uso_e_temporario,
     depois_da_importacao,
     depois_da_legendagem,
     depois_da_transcricao,
@@ -190,17 +191,21 @@ def handlers_do_pipeline(
     cortar = criar_handler_cortar_silencios(
         engine, settings.data_dir / DERIVADOS_DIRNAME, ffmpeg=settings.ffmpeg
     )
-    cortar = depois_do_corte(fila, cortar)
+    cortar = depois_do_corte(fila, arquivo_em_uso_e_temporario(cortar))
     reenquadrar = depois_do_reenquadramento(
         fila,
-        criar_handler_reenquadrar(
-            engine, settings.data_dir / DERIVADOS_DIRNAME, ffmpeg=settings.ffmpeg
+        arquivo_em_uso_e_temporario(
+            criar_handler_reenquadrar(
+                engine, settings.data_dir / DERIVADOS_DIRNAME, ffmpeg=settings.ffmpeg
+            )
         ),
     )
     legendar = depois_da_legendagem(
         fila,
-        criar_handler_legendar(
-            engine, settings.data_dir / DERIVADOS_DIRNAME, ffmpeg=settings.ffmpeg
+        arquivo_em_uso_e_temporario(
+            criar_handler_legendar(
+                engine, settings.data_dir / DERIVADOS_DIRNAME, ffmpeg=settings.ffmpeg
+            )
         ),
         REDES_DOS_METADADOS,
     )
@@ -215,8 +220,10 @@ def handlers_do_pipeline(
     tipos[KIND_CORTAR_SILENCIOS] = cortar
     tipos[KIND_REENQUADRAR] = reenquadrar
     tipos[KIND_LEGENDAR] = legendar
-    tipos[KIND_QUADROS] = criar_handler_thumbnails(
-        engine, settings.data_dir / DERIVADOS_DIRNAME, ffmpeg=settings.ffmpeg
+    tipos[KIND_QUADROS] = arquivo_em_uso_e_temporario(
+        criar_handler_thumbnails(
+            engine, settings.data_dir / DERIVADOS_DIRNAME, ffmpeg=settings.ffmpeg
+        )
     )
     if settings.fake_pipeline:
         # Métricas de teste, sem rede (RF-26): o job de coleta usa o coletor falso.

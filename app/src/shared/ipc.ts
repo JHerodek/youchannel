@@ -195,6 +195,8 @@ export interface JobResumo {
   attempts: number
   error: string | null
   result: ResultadoDeImportacao | null
+  /** Job de envio de uma publicação cancelada: não pode ser repetido (R18-02). */
+  publicacaoCancelada?: boolean
 }
 
 export interface ListaDeJobs {

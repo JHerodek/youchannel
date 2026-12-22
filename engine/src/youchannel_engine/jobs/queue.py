@@ -10,6 +10,7 @@ import logging
 import random
 import threading
 from collections.abc import Collection
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -267,10 +268,15 @@ class JobQueue:
     def cancel(self, job_id: int, now: datetime | None = None) -> None:
         self._transita(job_id, CANCELAVEIS, JobState.CANCELADO, _agora(now), next_run_at=None)
 
-    def retry(self, job_id: int, now: datetime | None = None) -> None:
-        """Repete um job falho ou cancelado, com as tentativas zeradas."""
+    def retry(
+        self, job_id: int, now: datetime | None = None, conexao: Connection | None = None
+    ) -> None:
+        """Repete um job falho ou cancelado, com as tentativas zeradas.
+
+        Com uma `conexao` já em transação, quem a abriu é quem confirma.
+        """
         moment = _agora(now)
-        with Session(self._engine) as session:
+        with Session(self._engine if conexao is None else conexao) as session:
             payload = _carrega(session, job_id).payload
         marca: dict[str, object] = {}
         if payload is not None:
@@ -284,6 +290,7 @@ class JobQueue:
             error=None,
             progress=0,
             next_run_at=moment,
+            conexao=conexao,
             **marca,
         )
 
@@ -293,10 +300,14 @@ class JobQueue:
         origens: tuple[JobState, ...],
         destino: JobState,
         moment: datetime,
+        conexao: Connection | None = None,
         **valores: object,
     ) -> None:
         """Muda o estado só se o job ainda estiver numa origem válida (atômico com a reserva)."""
-        with self._reserva, Session(self._engine) as session:
+        # Com `conexao`, quem chama já tem a trava de escrita do SQLite: pegar `_reserva` aqui
+        # inverteria a ordem das travas com `claim_next`.
+        trava = self._reserva if conexao is None else nullcontext()
+        with trava, Session(self._engine if conexao is None else conexao) as session:
             resultado = session.execute(
                 update(Job)
                 .where(Job.id == job_id, Job.state.in_(origens))

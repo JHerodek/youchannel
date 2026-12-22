@@ -82,6 +82,7 @@ interface JobJson {
   attempts: number
   error: string | null
   result: { imported?: number; ignored?: { path: string; reason: string }[] } | null
+  publicacao_cancelada?: boolean
 }
 
 interface MetricaJson {
@@ -756,6 +757,7 @@ function paraJob(job: JobJson): JobResumo {
     attempts: job.attempts,
     error: job.error,
     result: job.result ? paraResultado(job.result) : null,
+    ...(job.publicacao_cancelada ? { publicacaoCancelada: true } : {}),
   }
 }
 

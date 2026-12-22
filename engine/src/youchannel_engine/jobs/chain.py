@@ -12,6 +12,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from youchannel_engine.db.models import Job
+from youchannel_engine.jobs.errors import TemporaryJobError
 from youchannel_engine.jobs.queue import JobQueue
 from youchannel_engine.jobs.worker import Handler, JobContext
 
@@ -21,6 +22,20 @@ KIND_METADADOS = "metadados"
 KIND_REENQUADRAR = "reenquadrar"
 KIND_LEGENDAR = "legendar"
 KIND_QUADROS = "gerar_thumbnails"
+
+
+def arquivo_em_uso_e_temporario(handler: Handler) -> Handler:
+    """No Windows, apagar ou trocar um vídeo aberto em outro programa levanta `PermissionError`:
+    o job é tentado de novo em vez de falhar de vez (R18-02).
+    """
+
+    def protegido(ctx: JobContext) -> None:
+        try:
+            handler(ctx)
+        except PermissionError as erro:
+            raise TemporaryJobError(f"arquivo em uso ou sem permissão: {erro}") from erro
+
+    return protegido
 
 
 def depois_da_importacao(engine: Engine, fila: JobQueue, handler: Handler) -> Handler:
