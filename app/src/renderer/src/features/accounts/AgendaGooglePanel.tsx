@@ -11,18 +11,26 @@ export function AgendaGooglePanel() {
 
   useEffect(() => {
     let ativo = true
-    void (async () => {
+    async function ler(): Promise<void> {
       try {
         const estado = await window.youchannel.statusAgendaGoogle()
         if (ativo) setAgenda(estado)
       } catch {
         if (ativo) setAgenda(null)
       }
-    })()
+    }
+    // A agenda apagada é detectada em segundo plano: relê ao voltar para a janela.
+    const aoFocar = (): void => void ler()
+    window.addEventListener('focus', aoFocar)
+    void ler()
     return () => {
       ativo = false
+      window.removeEventListener('focus', aoFocar)
     }
   }, [])
+
+  // Há um ID gravado mas a agenda não responde: ela foi apagada no Google.
+  const ausente = agenda !== null && !agenda.connected && agenda.calendarId !== null
 
   async function conectar(): Promise<void> {
     setOcupado(true)
@@ -42,6 +50,7 @@ export function AgendaGooglePanel() {
         {TEXTOS.agendaGoogle.titulo}
       </h3>
       {erro && <p role="alert">{erro}</p>}
+      {ausente && <p>{TEXTOS.agendaGoogle.ausente(agenda.name)}</p>}
       {agenda?.connected ? (
         <p>{TEXTOS.agendaGoogle.conectada(agenda.name)}</p>
       ) : (
@@ -51,7 +60,7 @@ export function AgendaGooglePanel() {
           onClick={() => void conectar()}
           className="rounded border border-neutral-300 px-3 py-1"
         >
-          {TEXTOS.agendaGoogle.conectar}
+          {ausente ? TEXTOS.agendaGoogle.recriar : TEXTOS.agendaGoogle.conectar}
         </button>
       )}
       <SincronizacaoDaAgenda />
