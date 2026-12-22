@@ -213,6 +213,16 @@ Fontes: https://developers.facebook.com/docs/facebook-login/guides/advanced/manu
 - **Identidade:** "you could retrieve a User's name and ID by using: curl -i -X GET \"https://graph.facebook.com/me?access_token=ACCESS-TOKEN\"" (página Graph API overview). Campos `id` e `name` na referência de usuário (`https://developers.facebook.com/docs/graph-api/reference/user`).
 - **Não confirmado nesta leitura:** o alias `/me` está no overview; o app usa `https://graph.facebook.com/v27.0/me?fields=id,name` e passa o token em `access_token`. A conta profissional do Instagram fica para F3-2.
 
+## Meta: token de longa duração (F3-1-T05, EF-Q44)
+
+Fonte: https://developers.facebook.com/docs/facebook-login/guides/access-tokens/get-long-lived ("Long-lived access tokens - Facebook Login"), conferida em 2026-12-22 (EF v1.6).
+
+- **Troca:** "Query the `GET oauth/access_token` endpoint." Parâmetros do exemplo: `grant_type=fb_exchange_token`, `client_id`, `client_secret` e `fb_exchange_token` (o token de curta duração). O Worker faz a troca na mesma chamada do callback (RN-15), logo após a troca do código.
+- **Validade:** "A long-lived token generally lasts about 60 days." O app grava `expires_in` no cofre como `expiresAt`.
+- **Renovação:** o app não renova por conta própria. A página diz que, para apps de celular, "These tokens are refreshed once per day, when the person using your app makes a request to Facebook's servers", e para os SDKs, renovação automática se a pessoa usou o app nos últimos 90 dias. Essas regras são do SDK e do app nativo; o app do YouChannel não usa SDK, então não conta com renovação automática.
+- **Novo consentimento:** "If the token has expired, your app must send the user through the login flow again to regenerate a new short-lived access token." e "You can not use an expired token to request a long-lived token." Logo, quando vence, a conta vai a `expirado` e o usuário reconecta (FL-02). Não há troca a partir de token vencido.
+- **Conclusão para a RN-15:** a documentação não contradiz a RN-15 v1.6 (a troca usa o segredo do app, feita no Worker, sem gravação). Nenhuma mudança de requisito.
+
 ## TikTok: OAuth, renovação e identidade (F3-1-T04)
 
 Fatos verificados na documentação do TikTok (Login Kit e Content Posting API):
@@ -502,3 +512,14 @@ Decisão do usuário (F2-2-T03): adotar `int8` na produção (`pipeline/transcri
 O pré-requisito de dependências (PyAV `<19`) está no PR #95.
 
 Limites da medição: o áudio é WAV de fala gerada, não um MP4 com vídeo (o adaptador recebe o caminho e o faster-whisper decodifica o áudio); o runner não é o hardware do usuário final.
+
+## Meta: token de longa duração (F3-1-T05, EF-Q44, RF-07, RN-15, RN-08)
+
+Conferido em 2026-12-22 na documentação oficial "Long-lived access tokens - Facebook Login" (`https://developers.facebook.com/docs/facebook-login/guides/access-tokens/get-long-lived`, redirecionada pelo host; índice em `https://developers.facebook.com/documentation/facebook-login/llms.txt`).
+
+- **Troca:** `GET https://graph.facebook.com/{versão}/oauth/access_token` com `grant_type=fb_exchange_token`, `client_id`, `client_secret` e `fb_exchange_token` (o token de curta duração). A doc diz que o segredo do app é necessário e que a chamada nunca deve ser feita do cliente. Implementado no Worker (`services/oauth-callback/src/index.ts`, `trocaMeta`), na mesma chamada do callback.
+- **Validade:** "A long-lived token generally lasts about 60 days." O exemplo da doc traz `expires_in` de 5183944 s. O app guarda `expiresAt` no cofre a partir de `expires_in`.
+- **Renovação:** a doc diz que o token expira após cerca de 60 dias sem uso e que "you can not use an expired token to request a long-lived token"; nesse caso o app precisa mandar o usuário pelo login de novo. Por isso não há refresh automático na Meta: o app pede reconexão quando o token vence (`getAccessToken`, código `expirado`).
+- **Consentimento:** a doc diz que, em geral, a renovação exige novo login. Com SDKs móveis ou JavaScript o token pode ser renovado sozinho se o usuário usou o app nos últimos 90 dias; o YouChannel não usa esses SDKs, então não se aplica.
+- **Conclusão para a RN-15:** a exigência de segredo na troca confirma o que a EF já diz (a troca fica no Worker). Não há contradição com a EF; nenhuma mudança de requisito.
+- **Persistência:** o Worker não grava nada e não loga o token; falha na troca volta ao app como `troca_falhou`, sem detalhe da rede.

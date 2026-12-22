@@ -29,7 +29,18 @@ function respostaJson(corpo: unknown, status = 200): Response {
 function fetchFalso(resposta: Response | Error) {
   return vi.fn(async () => {
     if (resposta instanceof Error) throw resposta;
-    return resposta;
+    return resposta.clone();
+  });
+}
+
+/** Uma resposta por chamada, na ordem: útil para a Meta (troca do código e depois a de longa duração). */
+function fetchSequencia(respostas: Array<Response | Error>) {
+  let i = 0;
+  return vi.fn(async () => {
+    const r = respostas[i++];
+    if (r === undefined) throw new Error("chamada inesperada");
+    if (r instanceof Error) throw r;
+    return r;
   });
 }
 
@@ -39,13 +50,19 @@ afterEach(() => {
 
 describe("callback OAuth (RN-15)", () => {
   it("rn15_troca_meta_com_segredo_e_devolve_ao_loopback", async () => {
-    const fetcher = fetchFalso(
-      respostaJson({
-        access_token: TOKEN_META,
-        token_type: "bearer",
-        expires_in: 5000,
-      }),
-    );
+    // Troca do código (curta) e depois fb_exchange_token (longa), cada uma com resposta própria.
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(
+        respostaJson({ access_token: "EAAB-curto", expires_in: 3600 }),
+      )
+      .mockResolvedValueOnce(
+        respostaJson({
+          access_token: TOKEN_META,
+          token_type: "bearer",
+          expires_in: 5000,
+        }),
+      );
     const r = await tratarRequisicao(
       pedido("/callback/meta", { code: CODIGO, state: ESTADO }),
       ENV,
@@ -69,6 +86,48 @@ describe("callback OAuth (RN-15)", () => {
     expect(chamada.searchParams.get("redirect_uri")).toBe(
       "https://oauth.example.workers.dev/callback/meta",
     );
+  });
+
+  it("rn15_meta_troca_curta_por_longa_na_mesma_chamada", async () => {
+    const fetcher = fetchSequencia([
+      respostaJson({ access_token: "EAAB-curto-sensivel", token_type: "bearer", expires_in: 3600 }),
+      respostaJson({ access_token: TOKEN_META, token_type: "bearer", expires_in: 5183944 }),
+    ]);
+    const r = await tratarRequisicao(
+      pedido("/callback/meta", { code: CODIGO, state: ESTADO }),
+      ENV,
+      fetcher,
+    );
+
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const longa = new URL((fetcher.mock.calls[1] as unknown as [string])[0]);
+    expect(longa.origin + longa.pathname).toBe(
+      "https://graph.facebook.com/v27.0/oauth/access_token",
+    );
+    expect(longa.searchParams.get("grant_type")).toBe("fb_exchange_token");
+    expect(longa.searchParams.get("fb_exchange_token")).toBe("EAAB-curto-sensivel");
+    expect(longa.searchParams.get("client_secret")).toBe(ENV.META_APP_SECRET);
+
+    const destino = new URL(r.headers.get("Location") ?? "");
+    expect(destino.searchParams.get("access_token")).toBe(TOKEN_META);
+    expect(destino.searchParams.get("expires_in")).toBe("5183944");
+  });
+
+  it("rn15_meta_falha_na_longa_devolve_erro_sem_token", async () => {
+    const fetcher = fetchSequencia([
+      respostaJson({ access_token: "EAAB-curto-sensivel", expires_in: 3600 }),
+      respostaJson({ error: { message: "segredo inválido" } }, 400),
+    ]);
+    const r = await tratarRequisicao(
+      pedido("/callback/meta", { code: CODIGO, state: ESTADO }),
+      ENV,
+      fetcher,
+    );
+
+    const destino = new URL(r.headers.get("Location") ?? "");
+    expect(destino.searchParams.get("erro")).toBe("troca_falhou");
+    expect(destino.searchParams.get("access_token")).toBeNull();
+    expect(destino.toString()).not.toContain("EAAB-curto-sensivel");
   });
 
   it("rn15_troca_tiktok_com_segredo_em_formulario", async () => {
