@@ -64,9 +64,17 @@ class AgendaFalsaDoGoogle:
     def inserir(self, corpo: dict[str, Any]) -> dict[str, Any]:
         self.avancar()
         self._contador += 1
-        evento_id = f"evento{self._contador}"
+        # Como o Google: aceita o ID enviado e recusa o repetido, mesmo de evento apagado.
+        evento_id = str(corpo.get("id") or f"evento{self._contador}")
+        if evento_id in self._eventos:
+            raise ErroHttpDaAgenda(409)
         self._eventos[evento_id] = {**corpo, "id": evento_id, "status": "confirmed"}
         self._marcar(evento_id)
+        return dict(self._eventos[evento_id])
+
+    def obter(self, evento_id: str) -> dict[str, Any]:
+        if evento_id not in self._eventos:
+            raise ErroHttpDaAgenda(404)
         return dict(self._eventos[evento_id])
 
     def atualizar(self, evento_id: str, corpo: dict[str, Any]) -> dict[str, Any]:

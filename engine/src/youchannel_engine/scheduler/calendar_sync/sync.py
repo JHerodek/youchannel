@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta
+from hashlib import sha256
 from pathlib import Path
 from typing import Any, Protocol, TypeGuard, cast
 from zoneinfo import ZoneInfo
@@ -48,12 +49,16 @@ FUSO_PADRAO = settings_store.DEFAULTS["timezone"]
 ESTADO_AGENDADO = "agendado"
 ESTADO_CANCELADO_COMPROMISSO = "cancelado"
 ESTADO_CANCELADO_PUBLICACAO = "cancelado"
+# Cada evento apagado no Google deixa o ID ocupado; a recriação usa a versão seguinte (R12-22).
+MAX_VERSOES_DO_EVENTO = 1000
 
 
 class ClienteRemoto(Protocol):
     def listar(self, sync_token: str | None) -> tuple[list[dict[str, Any]], str]: ...
 
     def inserir(self, corpo: dict[str, Any]) -> dict[str, Any]: ...
+
+    def obter(self, evento_id: str) -> dict[str, Any]: ...
 
     def atualizar(self, evento_id: str, corpo: dict[str, Any]) -> dict[str, Any]: ...
 
@@ -207,6 +212,33 @@ def _e_o_evento_vinculado(
     return link is not None and link.google_event_id == str(evento.get("id"))
 
 
+def _vincular_orfao(
+    session: Session,
+    evento: dict[str, Any],
+    compromisso_id: int | None = None,
+    publicacao_id: int | None = None,
+) -> None:
+    """Evento inserido pelo app sem vínculo (resposta perdida) de um registro já cancelado:
+    vincula para o envio do ciclo apagá-lo (R12-22). Cópias têm outro ID e ficam de fora.
+    """
+    chave = _chave_do_app(evento)
+    evento_id = str(evento.get("id"))
+    if evento.get("status") == "cancelled" or chave is None:
+        return
+    texto = f"{chave[0]}:{chave[1]}"
+    if all(evento_id != _id_do_evento(texto, v) for v in range(MAX_VERSOES_DO_EVENTO)):
+        return
+    session.add(
+        CalendarLink(
+            appointment_id=compromisso_id,
+            publication_id=publicacao_id,
+            google_event_id=evento_id,
+            remote_etag=evento.get("etag"),
+            synced_at=None,
+        )
+    )
+
+
 def _criar_compromisso_do_remoto(
     session: Session,
     evento: dict[str, Any],
@@ -255,6 +287,9 @@ def _remoto_do_compromisso(
     if compromisso is None:
         return
     link = _link_do_compromisso(session, ident)
+    if link is None and compromisso.state == ESTADO_CANCELADO_COMPROMISSO:
+        _vincular_orfao(session, evento, compromisso_id=ident)
+        return
     if evento.get("status") == "cancelled":
         if not _e_o_evento_vinculado(link, evento):
             return  # evento antigo, que a listagem completa devolve de novo
@@ -298,6 +333,9 @@ def _remoto_da_publicacao(
     if publicacao is None:
         return
     link = _link_da_publicacao(session, ident)
+    if link is None and publicacao.state == ESTADO_CANCELADO_PUBLICACAO:
+        _vincular_orfao(session, evento, publicacao_id=ident)
+        return
     if evento.get("status") == "cancelled":
         # Só vale o evento hoje vinculado: a exclusão feita pelo próprio app (cancelamento) ou a
         # de um evento antigo ou copiado não pergunta nem mexe no vínculo.
@@ -473,11 +511,12 @@ def _enviar_locais(
     session.commit()  # encerra a transação de leitura antes da rede
     for envio in envios:
         evento: dict[str, Any] = {}
+        ja_inserido = False
         if envio.acao == "apagar":
             assert envio.evento_id is not None
             _apagar(remoto, envio.evento_id)
         elif envio.acao == "inserir":
-            evento = remoto.inserir(envio.corpo)
+            evento, ja_inserido = _inserir(remoto, envio.corpo)
         else:
             assert envio.evento_id is not None
             try:
@@ -488,13 +527,49 @@ def _enviar_locais(
                 # O evento não existe mais no Google: o vínculo fica, para o ciclo seguinte ver o
                 # evento como cancelado, e os envios seguintes não ficam travados (R12-18).
                 continue
-        _gravar_envio(session, envio, evento, agora)
+        # Evento achado de um POST anterior: o vínculo nasce pendente, e o ciclo seguinte envia
+        # o conteúdo local atual.
+        _gravar_envio(session, envio, evento, None if ja_inserido else agora)
         session.commit()
-        if envio.conta:
+        if envio.conta and not ja_inserido:
             resultado.enviados += 1
 
 
-def _gravar_envio(session: Session, envio: _Envio, evento: dict[str, Any], agora: datetime) -> None:
+def _id_do_evento(chave: str, versao: int) -> str:
+    """ID estável do evento no Google; o hexadecimal cabe no base32hex exigido (a-v e 0-9)."""
+    return sha256(f"youchannel:{chave}:{versao}".encode()).hexdigest()
+
+
+def _inserir(remoto: ClienteRemoto, corpo: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    """Insere com ID determinístico (R12-22). O segundo valor indica que o evento já existia.
+
+    409 com o evento ativo: um POST anterior chegou e a resposta se perdeu. Com o evento
+    apagado, o ID segue ocupado no Google e a versão seguinte é usada.
+    """
+    chave = corpo["extendedProperties"]["private"]["youchannel_id"]
+    for versao in range(MAX_VERSOES_DO_EVENTO):
+        evento_id = _id_do_evento(chave, versao)
+        try:
+            return remoto.inserir({**corpo, "id": evento_id}), False
+        except ErroHttpDaAgenda as erro:
+            if erro.status != 409:
+                raise
+        try:
+            existente = remoto.obter(evento_id)
+        except ErroHttpDaAgenda as erro:
+            if erro.status not in {404, 410}:
+                raise
+            continue
+        if existente.get("status") != "cancelled" and _chave_do_app(existente) == _chave_do_app(
+            corpo
+        ):
+            return existente, True
+    raise ErroDaAgenda("O Google Agenda recusou todos os IDs deste evento.")
+
+
+def _gravar_envio(
+    session: Session, envio: _Envio, evento: dict[str, Any], agora: datetime | None
+) -> None:
     if envio.acao == "inserir":
         session.add(
             CalendarLink(
