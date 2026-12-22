@@ -12,15 +12,18 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from youchannel_engine.pipeline.edit.silence import (
+    MENSAGEM_TEMPO_ESGOTADO,
     SilenceError,
     interpreta_duracao,
     limite_de_tempo,
+    limite_do_corte,
     saida_atomica,
 )
 
@@ -33,7 +36,6 @@ FPS_DETECCAO = 2.0
 JANELA_SUAVIZACAO = 5
 CONFIANCA_MINIMA = 0.5
 DETECCAO_TIMEOUT_S = 600.0
-REFRAME_TIMEOUT_S = 3600.0
 
 _VIDEO_SIZE = re.compile(r"Stream #\d+:\d+.*?: Video:.*?(\d{2,5})x(\d{2,5})")
 _AUDIO = re.compile(r"Stream #\d+:\d+.*?: Audio:")
@@ -85,19 +87,20 @@ def _ffprobe_ao_lado(ffmpeg: str) -> str:
 
 def _le_rotacao(video: Path, ffmpeg: str) -> float:
     """Rotação da faixa de vídeo em graus: display matrix ou, na falta dela, a tag `rotate`."""
-    resultado = subprocess.run(
-        [
-            _ffprobe_ao_lado(ffmpeg), "-v", "error", "-select_streams", "v:0",
-            "-show_entries", "stream_tags=rotate:stream_side_data=rotation",
-            "-print_format", "json", str(video),
-        ],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=DETECCAO_TIMEOUT_S,
-        check=False,
-    )  # fmt: skip
+    with limite_de_tempo("ler a rotação do vídeo"):
+        resultado = subprocess.run(
+            [
+                _ffprobe_ao_lado(ffmpeg), "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "stream_tags=rotate:stream_side_data=rotation",
+                "-print_format", "json", str(video),
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=DETECCAO_TIMEOUT_S,
+            check=False,
+        )  # fmt: skip
     if resultado.returncode != 0:
         raise SilenceError(f"ffprobe falhou ao ler a rotação: {resultado.stderr[-300:]}")
     for faixa in json.loads(resultado.stdout).get("streams", []):
@@ -234,29 +237,46 @@ def _amostra_rostos(
         min_detection_confidence=CONFIANCA_MINIMA,
     )
     resultados: list[tuple[float, float | None]] = []
-    with vision.FaceDetector.create_from_options(opcoes) as detector:
-        indice = 0
-        while True:
-            bruto = processo.stdout.read(tamanho_quadro)
-            if len(bruto) < tamanho_quadro:
-                break
-            quadro = np.frombuffer(bruto, dtype=np.uint8).reshape(
-                altura_amostra, AMOSTRA_LARGURA, 3
-            )
-            imagem = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(quadro))
-            resposta = detector.detect(imagem)
-            centro: float | None = None
-            if resposta.detections:
-                caixa = max((d.bounding_box for d in resposta.detections), key=lambda b: b.width)
-                centro = (caixa.origin_x + caixa.width / 2) / AMOSTRA_LARGURA
-            resultados.append((indice * intervalo_s, centro))
-            indice += 1
-    with limite_de_tempo("amostrar os quadros"):
-        try:
-            processo.wait(timeout=DETECCAO_TIMEOUT_S)
-        except subprocess.TimeoutExpired:
-            processo.kill()
-            raise
+    # O `read` do pipe não tem timeout: o relógio mata o FFmpeg e a leitura chega ao fim.
+    estourou = threading.Event()
+
+    def interrompe() -> None:
+        estourou.set()
+        processo.kill()
+
+    relogio = threading.Timer(limite_do_corte(cabecalho.duracao), interrompe)
+    relogio.daemon = True
+    try:
+        relogio.start()
+        with vision.FaceDetector.create_from_options(opcoes) as detector:
+            indice = 0
+            while True:
+                bruto = processo.stdout.read(tamanho_quadro)
+                if len(bruto) < tamanho_quadro:
+                    break
+                quadro = np.frombuffer(bruto, dtype=np.uint8).reshape(
+                    altura_amostra, AMOSTRA_LARGURA, 3
+                )
+                imagem = mp.Image(
+                    image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(quadro)
+                )
+                resposta = detector.detect(imagem)
+                centro: float | None = None
+                if resposta.detections:
+                    caixa = max(
+                        (d.bounding_box for d in resposta.detections), key=lambda b: b.width
+                    )
+                    centro = (caixa.origin_x + caixa.width / 2) / AMOSTRA_LARGURA
+                resultados.append((indice * intervalo_s, centro))
+                indice += 1
+        processo.wait()
+    finally:
+        relogio.cancel()
+        processo.kill()  # sem efeito se o FFmpeg já terminou
+        processo.wait()
+        processo.stdout.close()
+    if estourou.is_set():
+        raise SilenceError(MENSAGEM_TEMPO_ESGOTADO.format(acao="amostrar os quadros"))
     if processo.returncode != 0:
         raise SilenceError("ffmpeg falhou ao amostrar quadros")
     return resultados
@@ -294,7 +314,7 @@ def reenquadrar(video: Path, destino: Path, ffmpeg: str = "ffmpeg") -> Reenquadr
             subprocess.run(
                 comando,
                 check=True,
-                timeout=REFRAME_TIMEOUT_S,
+                timeout=limite_do_corte(cabecalho.duracao),
                 capture_output=True,
                 text=True,
                 encoding="utf-8",

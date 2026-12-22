@@ -19,12 +19,12 @@ from typing import Any
 from youchannel_engine.pipeline.edit.silence import (
     SilenceError,
     limite_de_tempo,
+    limite_do_corte,
     saida_atomica,
 )
 
 MAX_PALAVRAS = 6
 PAUSA_QUEBRA_S = 0.8
-CAPTIONS_TIMEOUT_S = 3600.0
 FONTE = "Arial"
 TAMANHO_FONTE = 72
 # Formato ASS usa &HAABBGGRR. Branco e amarelo (destaque) com contorno preto.
@@ -125,9 +125,18 @@ def gera_ass(blocos: list[Bloco], largura: int = 1080, altura: int = 1920) -> st
 
 
 def queima_legendas(
-    video: Path, blocos: list[Bloco], destino: Path, ffmpeg: str = "ffmpeg"
+    video: Path,
+    blocos: list[Bloco],
+    destino: Path,
+    ffmpeg: str = "ffmpeg",
+    duracao_s: float | None = None,
 ) -> None:
-    """Grava `destino` com as legendas queimadas; o áudio é copiado sem reencode."""
+    """Grava `destino` com as legendas queimadas; o áudio é copiado sem reencode.
+
+    O limite de tempo cresce com `duracao_s`; sem ela, vale o fim da última fala.
+    """
+    if duracao_s is None:
+        duracao_s = blocos[-1].fim if blocos else 0.0
     pasta = destino.parent
     pasta.mkdir(parents=True, exist_ok=True)
     # Nome por destino (um por item) e só com caracteres seguros para o filtro `ass`.
@@ -145,7 +154,7 @@ def queima_legendas(
                 comando,
                 cwd=pasta,
                 check=True,
-                timeout=CAPTIONS_TIMEOUT_S,
+                timeout=limite_do_corte(duracao_s),
                 capture_output=True,
                 text=True,
                 encoding="utf-8",

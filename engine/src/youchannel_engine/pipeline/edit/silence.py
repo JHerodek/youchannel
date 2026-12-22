@@ -19,7 +19,8 @@ from pathlib import Path
 from typing import Any
 
 DETECT_TIMEOUT_S = 300.0
-# Corte: piso fixo mais uma margem por minuto de mídia, para vídeo longo não estourar o limite.
+# Corte, reenquadramento, amostragem e legendas: piso fixo mais uma margem por minuto de mídia,
+# para vídeo longo não estourar o limite.
 CUT_TIMEOUT_BASE_S = 1800.0
 CUT_TIMEOUT_S_POR_MINUTO = 300.0
 MENSAGEM_TEMPO_ESGOTADO = "o processamento do vídeo passou do tempo limite ao {acao}"

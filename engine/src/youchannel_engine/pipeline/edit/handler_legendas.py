@@ -7,7 +7,7 @@ from pathlib import Path
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
-from youchannel_engine.db.models import Derivative
+from youchannel_engine.db.models import Derivative, Item
 from youchannel_engine.jobs.errors import TemporaryJobError
 from youchannel_engine.jobs.worker import Handler, JobContext
 from youchannel_engine.pipeline.edit.captions import (
@@ -51,7 +51,7 @@ def criar_handler_legendar(
         destino = pasta_derivados / f"item-{ctx.item_id}-legendado.mp4"
         ctx.report_progress(10)
         try:
-            queima_legendas(origem, blocos, destino, ffmpeg)
+            queima_legendas(origem, blocos, destino, ffmpeg, _duracao_s(engine, ctx.item_id))
         except SilenceError as erro:
             raise TemporaryJobError(str(erro)) from erro
 
@@ -70,6 +70,15 @@ def criar_handler_legendar(
         ctx.set_result({"legendado": True, "blocos": len(blocos)})
 
     return legendar
+
+
+def _duracao_s(engine: Engine, item_id: int) -> float | None:
+    """Duração do bruto medida na importação: teto para o vídeo de entrada (o corte só encurta)."""
+    with Session(engine) as session:
+        item = session.get(Item, item_id)
+        if item is None or item.duration_ms is None:
+            return None
+        return item.duration_ms / 1000
 
 
 def _remove_derivados(engine: Engine, item_id: int) -> None:
