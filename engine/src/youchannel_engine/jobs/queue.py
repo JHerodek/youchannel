@@ -26,6 +26,8 @@ logger = logging.getLogger(__name__)
 
 # Tem horário marcado (RN-07): os workers o pegam antes do restante e há um reservado a ele.
 KIND_PRIORITARIO = "publicar"
+# Marca no payload o job que o usuário mandou repetir, distinto da retomada após queda.
+PAYLOAD_REPETIDO = "manual_retry"
 
 
 class JobState(StrEnum):
@@ -233,6 +235,11 @@ class JobQueue:
     def retry(self, job_id: int, now: datetime | None = None) -> None:
         """Repete um job falho ou cancelado, com as tentativas zeradas."""
         moment = _agora(now)
+        with Session(self._engine) as session:
+            payload = _carrega(session, job_id).payload
+        marca: dict[str, object] = {}
+        if payload is not None:
+            marca["payload"] = {**payload, PAYLOAD_REPETIDO: True}
         self._transita(
             job_id,
             REPETIVEIS,
@@ -242,6 +249,7 @@ class JobQueue:
             error=None,
             progress=0,
             next_run_at=moment,
+            **marca,
         )
 
     def _transita(
