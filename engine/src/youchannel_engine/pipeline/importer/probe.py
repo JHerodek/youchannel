@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from youchannel_engine.pipeline.edit.reframe import dimensoes_giradas, rotacao_da_faixa
 from youchannel_engine.pipeline.importer.messages import (
     MOTIVO_NAO_E_MIDIA,
     MOTIVO_TEMPO_ESGOTADO,
@@ -82,12 +83,11 @@ def _interpreta(dados: dict[str, Any]) -> MediaInfo:
     if not faixas:
         return MediaInfo(duration_ms=duracao, width=None, height=None, has_video=False)
     primeira = faixas[0]
-    return MediaInfo(
-        duration_ms=duracao,
-        width=_inteiro(primeira.get("width")),
-        height=_inteiro(primeira.get("height")),
-        has_video=True,
-    )
+    largura = _inteiro(primeira.get("width"))
+    altura = _inteiro(primeira.get("height"))
+    if largura is not None and altura is not None:
+        largura, altura = dimensoes_giradas(largura, altura, rotacao_da_faixa(primeira))
+    return MediaInfo(duration_ms=duracao, width=largura, height=altura, has_video=True)
 
 
 def _duracao_ms(valor: object) -> int | None:
