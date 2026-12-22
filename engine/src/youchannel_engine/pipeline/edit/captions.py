@@ -19,6 +19,7 @@ from typing import Any
 
 from youchannel_engine.pipeline.edit.reframe import _ffprobe_ao_lado
 from youchannel_engine.pipeline.edit.silence import (
+    FILTRO_DIMENSOES_PARES,
     SilenceError,
     limite_de_tempo,
     limite_do_corte,
@@ -189,22 +190,32 @@ def queima_legendas(
     try:
         audio = _argumentos_de_audio(video, ffmpeg)
         with limite_de_tempo("queimar as legendas"), saida_atomica(destino) as parcial:
-            comando = [
-                ffmpeg, "-y", "-v", "error", "-i", str(video.resolve()),
-                "-vf", f"ass={ass.name}",
-                "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast",
-                "-crf", "23", *audio, "-movflags", "+faststart", parcial.name,
-            ]  # fmt: skip
-            subprocess.run(
-                comando,
-                cwd=pasta,
-                check=True,
-                timeout=limite_do_corte(duracao_s),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-            )
+
+            def queima(filtro: str) -> None:
+                comando = [
+                    ffmpeg, "-y", "-v", "error", "-i", str(video.resolve()),
+                    "-vf", filtro,
+                    "-map", "0:v:0", "-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast",
+                    "-crf", "23", *audio, "-movflags", "+faststart", parcial.name,
+                ]  # fmt: skip
+                subprocess.run(
+                    comando,
+                    cwd=pasta,
+                    check=True,
+                    timeout=limite_do_corte(duracao_s),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                )
+
+            try:
+                queima(f"ass={ass.name}")
+            except subprocess.CalledProcessError as erro:
+                if "not divisible by 2" not in erro.stderr:
+                    raise
+                # Dimensão ímpar: o codificador recusa ao abrir; corta antes de desenhar o texto.
+                queima(f"{FILTRO_DIMENSOES_PARES},ass={ass.name}")
     except subprocess.CalledProcessError as erro:
         raise SilenceError(f"ffmpeg falhou ao queimar legendas: {erro.stderr[-300:]}") from erro
     finally:
