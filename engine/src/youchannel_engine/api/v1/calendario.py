@@ -2,7 +2,8 @@
 
 A agenda é criada uma vez; chamar de novo devolve a mesma (idempotente). Se ela foi apagada no
 Google, o estado vira `connected: false` com o `calendar_id` antigo, e só um novo pedido do
-usuário cria outra (R10-6). O token vem na chamada e não é gravado (RN-08).
+usuário cria outra (R10-6). Com o token revogado, o app marca `requires_action` até reconectar
+(R14-03, FL-04). O token vem na chamada e não é gravado (RN-08).
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ router = APIRouter(prefix="/calendario", tags=["calendário"])
 
 CHAVE_DA_AGENDA = "google_calendar_id"
 CHAVE_DA_AUSENCIA = "google_calendar_missing"
+CHAVE_DE_REQUER_ACAO = "google_calendar_requires_action"
 MODOS_DE_SINCRONIZACAO = Literal["tudo", "compromissos", "publicacoes"]
 
 
@@ -42,6 +44,8 @@ class AgendaOut(BaseModel):
     calendar_id: str | None
     name: str = NOME_DA_AGENDA
     sync: MODOS_DE_SINCRONIZACAO = "tudo"
+    # Só vai na resposta quando verdadeiro: o app precisa que o usuário reconecte.
+    requires_action: bool = Field(default=False, exclude_if=lambda valor: not valor)
 
 
 class SincronizacaoIn(BaseModel):
@@ -68,14 +72,19 @@ def _saida(session: Session) -> AgendaOut:
     if registro is None:
         return AgendaOut(connected=False, calendar_id=None, sync=sync)  # type: ignore[arg-type]
     conectada = session.get(Setting, CHAVE_DA_AUSENCIA) is None
-    return AgendaOut(connected=conectada, calendar_id=registro.value, sync=sync)  # type: ignore[arg-type]
+    return AgendaOut(
+        connected=conectada,
+        calendar_id=registro.value,
+        sync=sync,  # type: ignore[arg-type]
+        requires_action=session.get(Setting, CHAVE_DE_REQUER_ACAO) is not None,
+    )
 
 
-def _marcar_ausencia(session: Session, ausente: bool) -> None:
-    registro = session.get(Setting, CHAVE_DA_AUSENCIA)
-    if ausente and registro is None:
-        session.add(Setting(key=CHAVE_DA_AUSENCIA, value="1"))
-    elif not ausente and registro is not None:
+def _marcar(session: Session, chave: str, ligado: bool) -> None:
+    registro = session.get(Setting, chave)
+    if ligado and registro is None:
+        session.add(Setting(key=chave, value="1"))
+    elif not ligado and registro is not None:
         session.delete(registro)
     session.commit()
 
@@ -100,10 +109,12 @@ def ler_agenda(session: SessionDep) -> AgendaOut:
 def criar_agenda(corpo: AgendaIn, request: Request, session: SessionDep) -> AgendaOut:
     registro = session.get(Setting, CHAVE_DA_AGENDA)
     if registro is not None and session.get(Setting, CHAVE_DA_AUSENCIA) is None:
+        _marcar(session, CHAVE_DE_REQUER_ACAO, False)
         return _saida(session)
     try:
         if registro is not None and not _agenda_sumiu(request, corpo.access_token, registro.value):
-            _marcar_ausencia(session, False)
+            _marcar(session, CHAVE_DA_AUSENCIA, False)
+            _marcar(session, CHAVE_DE_REQUER_ACAO, False)
             return _saida(session)
         calendario_id: str = request.app.state.criar_agenda(corpo.access_token)
     except ErroDaAgenda as erro:
@@ -117,7 +128,16 @@ def criar_agenda(corpo: AgendaIn, request: Request, session: SessionDep) -> Agen
         chaves = (CHAVE_SYNC_TOKEN, CHAVE_EVENTOS_APAGADOS)
         session.execute(delete(Setting).where(Setting.key.in_(chaves)))
         session.execute(delete(CalendarLink))
-    _marcar_ausencia(session, False)
+    _marcar(session, CHAVE_DA_AUSENCIA, False)
+    _marcar(session, CHAVE_DE_REQUER_ACAO, False)
+    return _saida(session)
+
+
+@router.post("/requer-acao", response_model=AgendaOut)
+def marcar_requer_acao(session: SessionDep) -> AgendaOut:
+    """O app perdeu o token do Google (revogado ou expirado): pede reconexão (R14-03, FL-04)."""
+    if session.get(Setting, CHAVE_DA_AGENDA) is not None:
+        _marcar(session, CHAVE_DE_REQUER_ACAO, True)
     return _saida(session)
 
 
@@ -161,7 +181,8 @@ def sincronizar_agenda(
     except ErroDaAgenda as erro:
         session.rollback()
         raise HTTPException(status_code=502, detail=str(erro)) from None
-    _marcar_ausencia(session, resultado.agenda_ausente)
+    _marcar(session, CHAVE_DA_AUSENCIA, resultado.agenda_ausente)
+    _marcar(session, CHAVE_DE_REQUER_ACAO, False)
     return SincronizacaoAgendaOut(
         enviados=resultado.enviados,
         recebidos=resultado.recebidos,

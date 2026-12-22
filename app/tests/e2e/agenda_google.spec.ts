@@ -38,10 +38,12 @@ test('rf31_escolher_sincronizacao: a escolha do que sincronizar fica salva na te
     const window = await app.firstWindow()
     await expect(window.getByText('Motor pronto', { exact: true })).toBeVisible({ timeout: 30_000 })
     const painel = window.getByRole('region', { name: 'Google Agenda' })
-    await painel.getByRole('button', { name: 'Conectar Google Agenda' }).click()
-    await expect(painel.getByText('Conectado. Agenda "YouChannel" pronta.')).toBeVisible({
-      timeout: 15_000,
-    })
+    // O teste anterior usa o mesmo perfil: espera o painel ler o motor e só conecta se preciso.
+    const conectar = painel.getByRole('button', { name: 'Conectar Google Agenda' })
+    const conectada = painel.getByText('Conectado. Agenda "YouChannel" pronta.')
+    await expect(conectar.or(conectada)).toBeVisible({ timeout: 15_000 })
+    if (await conectar.isVisible()) await conectar.click()
+    await expect(conectada).toBeVisible({ timeout: 15_000 })
     const escolha = painel.getByLabel('O que sincronizar')
     await escolha.selectOption('publicacoes')
     await expect(escolha).toHaveValue('publicacoes', { timeout: 15_000 })

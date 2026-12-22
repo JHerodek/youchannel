@@ -23,6 +23,7 @@ export interface OAuthDaSincronizacao {
 export interface MotorDaSincronizacao {
   statusAgendaGoogle(): Promise<AgendaGoogle>
   sincronizarAgendaGoogle(accessToken: string): Promise<ResultadoDaSincronizacaoAgenda>
+  marcarAgendaRequerAcao?(): Promise<void>
 }
 
 export interface OpcoesDoSincronizador {
@@ -64,16 +65,25 @@ export class SincronizadorDaAgenda {
       return resultado
     } catch (erro) {
       this.opcoes.registrar(`falha ao sincronizar a agenda: ${String(erro)}`)
-      if (renovacaoPerdida(erro) && !this.tokenPerdidoAvisado) {
-        // Só avisa: nada é revogado nem desconectado, a concessão pode ser a mesma do YouTube (R5-B5).
-        this.tokenPerdidoAvisado = true
-        const t = TEXTOS_MAIN.agendaGoogle
-        this.opcoes.notificar?.({ titulo: t.tituloTokenPerdido, mensagem: t.mensagemTokenPerdido })
-      }
+      if (renovacaoPerdida(erro)) await this.tratarTokenPerdido()
       return null
     } finally {
       this.emCurso = false
     }
+  }
+
+  /** Só marca e avisa: nada é revogado, a concessão pode ser a mesma do YouTube (R5-B5). */
+  private async tratarTokenPerdido(): Promise<void> {
+    try {
+      // Repete a cada ciclo: se o motor falhar agora, o próximo marca.
+      await this.opcoes.motor().marcarAgendaRequerAcao?.()
+    } catch (erro) {
+      this.opcoes.registrar(`falha ao marcar a agenda como requer_acao: ${String(erro)}`)
+    }
+    if (this.tokenPerdidoAvisado) return
+    this.tokenPerdidoAvisado = true
+    const t = TEXTOS_MAIN.agendaGoogle
+    this.opcoes.notificar?.({ titulo: t.tituloTokenPerdido, mensagem: t.mensagemTokenPerdido })
   }
 
   private avisar(resultado: ResultadoDaSincronizacaoAgenda): void {

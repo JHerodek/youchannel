@@ -253,6 +253,8 @@ export interface AgendaGoogle {
   calendarId: string | null
   name: string
   sync: ModoDeSincronizacao
+  /** Token revogado ou expirado: o usuário precisa reconectar (FL-04). */
+  requiresAction?: boolean
 }
 
 export const TIPOS_DE_COMPROMISSO = ['gravacao', 'reuniao', 'parceria', 'prazo', 'outro'] as const
