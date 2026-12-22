@@ -123,14 +123,17 @@ export function ReviewPage() {
     const rede = carregada.redesDaRegra[0]
     if (!rede) return
     try {
-      const pico = await window.youchannel.lerProximoPico(rede)
+      // Só o item aprovado tem publicações próprias, que não ocupam o horário dele (R12-11).
+      const pico =
+        carregada.item.state === 'aprovado'
+          ? await window.youchannel.lerProximoPico(rede, carregada.item.id)
+          : await window.youchannel.lerProximoPico(rede)
       if (!pico.momentoUtc) return
       const local = utcParaHorarioLocal(pico.momentoUtc, pico.fuso)
       if (local === null) return
       setHorarioLocal(local)
       setSugestaoDePico(
-        TEXTOS.revisao.proximoPicoSugerido(
-          rotuloDaRede(rede),
+        TEXTOS.revisao.proximoHorarioSugerido(
           new Date(pico.momentoUtc).toLocaleString('pt-BR', { timeZone: pico.fuso }),
         ),
       )

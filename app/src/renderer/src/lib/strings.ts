@@ -138,8 +138,7 @@ export const TEXTOS = {
     salvar: 'Salvar metadados',
     salvando: 'Salvando…',
     agendamento: 'Agendar para',
-    proximoPicoSugerido: (rede: string, quando: string): string =>
-      `Próximo pico sugerido (${rede}): ${quando}`,
+    proximoHorarioSugerido: (quando: string): string => `Próximo horário sugerido: ${quando}`,
     agendamentoAjuda: 'Use o seu horário local. O app guarda em UTC.',
     aprovar: 'Aprovar e agendar',
     semConta: (redes: string[]): string =>

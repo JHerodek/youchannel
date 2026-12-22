@@ -13,10 +13,10 @@ from sqlalchemy import select
 
 from youchannel_engine import settings_store
 from youchannel_engine.api.v1.deps import SessionDep
-from youchannel_engine.db.models import Account
+from youchannel_engine.db.models import Account, Item
 from youchannel_engine.pipeline.automatico import (
     ESTADO_CONTA_CONECTADA,
-    proximo_pico_livre,
+    proximo_horario_livre,
     regra_ativa,
 )
 from youchannel_engine.scheduler import peaks
@@ -106,21 +106,41 @@ def restaurar(rede: str, request: Request) -> RedeOut:
 
 
 @router.get("/{rede}/proximo", response_model=ProximoOut)
-def proximo(rede: str, request: Request, session: SessionDep) -> ProximoOut:
-    """Próximo pico da rede livre nas contas em que a Revisão agendaria (R12-8)."""
+def proximo(
+    rede: str, request: Request, session: SessionDep, item_id: int | None = None
+) -> ProximoOut:
+    """Próximo pico livre nas contas em que a Revisão agendaria (R12-8).
+
+    Para a primeira rede da regra, escolhe como o modo automático (média dos picos da regra);
+    com `item_id`, as publicações do próprio item não ocupam o horário (R12-11).
+    """
     _rede_conhecida(rede)
     engine = request.app.state.engine
     fuso = settings_store.valor(engine, "timezone")
+    if item_id is not None and session.get(Item, item_id) is None:
+        raise HTTPException(status_code=404, detail=f"item {item_id} não existe")
     regra = regra_ativa(session)
+    base = None
     # A primeira rede da regra é a base da Revisão: as demais saem a partir do mesmo horário.
     if rede != regra.redes[0]:
-        regra = Regra(nome=rede, redes=(rede,))
+        regra = base = Regra(nome=rede, redes=(rede,))
     contas = session.scalars(
         select(Account).where(
             Account.network.in_(regra.redes), Account.state == ESTADO_CONTA_CONECTADA
         )
     ).all()
-    momento = proximo_pico_livre(
-        engine, session, rede, regra, list(contas), datetime.now(UTC), fuso
-    )
+    try:
+        momento: datetime | None = proximo_horario_livre(
+            engine,
+            session,
+            regra,
+            list(contas),
+            datetime.now(UTC),
+            fuso,
+            base=base,
+            ignorar_item=item_id,
+            exige_pico=True,
+        )
+    except LookupError:
+        momento = None
     return ProximoOut(rede=rede, fuso=fuso, momento_utc=momento)

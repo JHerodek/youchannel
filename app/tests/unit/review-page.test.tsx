@@ -92,7 +92,7 @@ describe('tela Revisão (RF-05, RN-03)', () => {
     })
     await abrirVideo()
     await waitFor(() => expect(api.lerProximoPico).toHaveBeenCalledWith('youtube'))
-    const sugestao = await screen.findByText(/Próximo pico sugerido \(YouTube\)/)
+    const sugestao = await screen.findByText(/Próximo horário sugerido/)
     expect(sugestao.textContent).toContain('22/12/2026')
     await waitFor(() =>
       expect((screen.getByLabelText('Agendar para') as HTMLInputElement).value).toBe(
@@ -122,7 +122,7 @@ describe('tela Revisão (RF-05, RN-03)', () => {
     render(<ReviewPage />)
     const seletor = await screen.findByRole('combobox', { name: 'Vídeo a revisar' })
     fireEvent.change(seletor, { target: { value: '7' } })
-    await screen.findByText(/Próximo pico sugerido \(YouTube\)/)
+    await screen.findByText(/Próximo horário sugerido/)
     expect(api.lerProximoPico).toHaveBeenCalledTimes(1)
     expect(api.lerProximoPico).toHaveBeenCalledWith('youtube')
   })
@@ -135,7 +135,7 @@ describe('tela Revisão (RF-05, RN-03)', () => {
     })
     await abrirVideo()
     expect((screen.getByLabelText('Agendar para') as HTMLInputElement).value).toBe('')
-    expect(screen.queryByText(/Próximo pico sugerido/)).toBeNull()
+    expect(screen.queryByText(/Próximo horário sugerido/)).toBeNull()
   })
 
   it('fc1_t13_aprova_no_fuso_das_configuracoes', async () => {

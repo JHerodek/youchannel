@@ -421,7 +421,7 @@ export interface YouChannelApi {
   escolherMiniatura: (videoId: number, derivadoId: number) => Promise<ListaDeMiniaturas>
   listarEtapas: (videoId: number) => Promise<EtapasDoVideo>
   salvarEtapas: (videoId: number, mudancas: MudancasDeEtapas) => Promise<EtapasDoVideo>
-  lerProximoPico: (rede: string) => Promise<ProximoPico>
+  lerProximoPico: (rede: string, itemId?: number) => Promise<ProximoPico>
   /** Caminho real de um arquivo ou pasta arrastado (Electron `webUtils`; não passa pelo IPC). */
   caminhoDoArquivo: (arquivo: File) => string
   lerConfiguracoes: () => Promise<ConfiguracoesDoUsuario>
@@ -593,12 +593,14 @@ export function validaVideoDaRevisao(args: readonly unknown[], canal: string): n
   return videoId
 }
 
-/** Valida `review:next-peak`: só o nome da rede. */
-export function validaRedeDoPico(args: readonly unknown[]): string {
-  if (args.length !== 1) throw new Error('review:next-peak espera a rede')
-  const [rede] = args
+/** Valida `review:next-peak`: o nome da rede e, se houver, o ID do item (R12-11). */
+export function validaRedeDoPico(args: readonly unknown[]): { rede: string; itemId?: number } {
+  if (args.length < 1 || args.length > 2) throw new Error('review:next-peak espera a rede')
+  const [rede, itemId] = args
   if (typeof rede !== 'string' || !/^[a-z_]{1,32}$/.test(rede)) throw new Error('rede inválida')
-  return rede
+  if (args.length === 1) return { rede }
+  if (!idValido(itemId)) throw new Error('ID de vídeo inválido')
+  return { rede, itemId }
 }
 
 /** Valida `review:choose-thumbnail`: ID do vídeo e ID do quadro ou da capa escolhida. */

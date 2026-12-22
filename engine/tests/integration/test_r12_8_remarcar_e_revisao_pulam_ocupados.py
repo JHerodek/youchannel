@@ -140,9 +140,13 @@ def test_r12_8_sugestao_olha_as_outras_redes_da_regra_com_base_na_primeira(app: 
             CrosspostRule(name="duas", networks=["youtube", "instagram"], interval_minutes=60)
         )
         session.commit()
-    _publicacao(app, instagram, "agendado", domingo + timedelta(hours=1), "instagram")
+    # Base da sugestão é a média dos picos das duas redes, como no modo automático (R12-11).
+    reels = peaks.proximo_pico(app.state.engine, "instagram", datetime.now(UTC), FUSO)
+    assert reels is not None
+    media = domingo + (reels - domingo) / 2
+    _publicacao(app, instagram, "agendado", media + timedelta(hours=1), "instagram")
 
-    assert _sugestao(app) == domingo + SEMANA
+    assert _sugestao(app) == peaks.proximo_pico(app.state.engine, "youtube", media, FUSO)
 
 
 def test_r12_8_horario_explicito_do_usuario_continua_o_escolhido(app: FastAPI) -> None:
