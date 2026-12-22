@@ -58,9 +58,10 @@ from youchannel_engine.jobs.chain import (
     depois_do_corte,
     depois_do_reenquadramento,
 )
+from youchannel_engine.jobs.cleanup import KINDS_DE_EDICAO, limpar_apos_edicao
 from youchannel_engine.jobs.errors import TemporaryJobError
 from youchannel_engine.jobs.metricas import KIND_COLETAR_METRICAS, criar_handler_coletar_metricas
-from youchannel_engine.jobs.queue import JobQueue
+from youchannel_engine.jobs.queue import ClaimedJob, JobQueue
 from youchannel_engine.jobs.rotinas import KIND_ANALISAR_COMENTARIOS_SEMANAL, enfileira_rotinas
 from youchannel_engine.jobs.worker import Handler, JobContext, WorkerPool
 from youchannel_engine.pipeline.automatico import aplica_modo_automatico
@@ -316,7 +317,13 @@ def create_app(
         fila: JobQueue = app.state.queue
         fila.recover_interrupted()
         apagar_parciais_orfaos(settings.data_dir / DERIVADOS_DIRNAME)
-        pool = WorkerPool(fila, tipos)
+
+        def limpeza_adiada(job: ClaimedJob) -> None:
+            # R17-02: a limpeza que esperava a edição roda quando o último job dela termina.
+            if job.kind in KINDS_DE_EDICAO and job.item_id is not None:
+                limpar_apos_edicao(engine, job.item_id)
+
+        pool = WorkerPool(fila, tipos, ao_terminar=limpeza_adiada)
         pool.start()
         if settings.fake_pipeline:
             # Publicação de teste para o e2e do Calendário (F3-3-T03); fora do modo de teste não há.
