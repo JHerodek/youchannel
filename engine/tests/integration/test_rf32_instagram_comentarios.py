@@ -206,3 +206,45 @@ def test_r6_3_instagram_pendencia_recusada_de_vez_nao_trava_a_coleta(engine: Eng
     assert "ig-m3" in _ids(engine)
     with Session(engine) as session:
         assert not session.scalars(select(Setting)).all()
+
+
+class Morte(BaseException):
+    """O processo morre no meio da coleta: nenhum `except Exception` é executado."""
+
+
+def test_r10_1_instagram_midia_recusada_nao_impede_as_seguintes(engine: Engine) -> None:
+    graph = GraphFalsa(
+        {
+            "/ig-user-1/media": (200, (PASTA / "midias.json").read_bytes()),
+            "/m1/comments": (400, b'{"error": {"code": 100}}'),
+            "/m3/comments": (200, _corpo("ig-m3")),
+        }
+    )
+
+    _handler(engine, graph)(_contexto(engine))
+
+    assert _ids(engine) == {"ig-m3"}
+
+
+def test_r10_1_instagram_morte_entre_paginas_retoma_da_pagina_certa(engine: Engine) -> None:
+    graph = _graph_paginado((200, _corpo("ig-antigo")))
+
+    def morre_na_pagina_2(
+        metodo: str, url: str, cabecalhos: dict[str, str], corpo: bytes, timeout: float
+    ) -> tuple[int, dict[str, str], bytes]:
+        if "after=PAG2" in url:
+            raise Morte
+        return graph(metodo, url, cabecalhos, corpo, timeout)
+
+    with pytest.raises(Morte):
+        _handler(engine, morre_na_pagina_2)(_contexto(engine))  # type: ignore[arg-type]
+    assert _ids(engine) == {"ig-novo-2", "ig-novo-1"}
+    with Session(engine) as session:
+        guardado = " ".join(s.value for s in session.scalars(select(Setting)).all())
+    assert "after=PAG2" in guardado
+    assert TOKEN not in guardado
+
+    _handler(engine, _graph_paginado((200, _corpo("ig-antigo"))))(_contexto(engine))
+    assert _ids(engine) == {"ig-novo-2", "ig-novo-1", "ig-antigo", "ig-m3"}
+    with Session(engine) as session:
+        assert not session.scalars(select(Setting)).all()
