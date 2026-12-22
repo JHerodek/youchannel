@@ -90,8 +90,9 @@ def proximo_horario_livre(
 
     Com a média dos picos livre, vale a média (FC1-T24). Ocupada, a base passa a ser os picos
     da primeira rede da regra que tem tabela (sem nenhuma, as horas cheias), pois a média das
-    semanas seguintes cairia fora de qualquer pico (R12-2c). Sem limite: as publicações são
-    finitas, então sempre há um horário livre.
+    semanas seguintes cairia fora de qualquer pico (R12-2c). A busca parte da média, nunca
+    antes dela (R12-10). Sem limite: as publicações são finitas, então sempre há um horário
+    livre.
     """
     ocupados = {
         (conta_id, horario)
@@ -104,7 +105,7 @@ def proximo_horario_livre(
         ).all()
     }
     horario = proximo_horario(engine, regra, agora, fuso)
-    desde = agora
+    desde = horario
     while True:
         da_rede = dict(horarios(regra, horario))
         if not any((conta.id, da_rede[conta.network]) in ocupados for conta in contas):
