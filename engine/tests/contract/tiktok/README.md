@@ -16,6 +16,7 @@ Confirmado na leitura da doc (resumo da página de referência, não cópia lite
 NÃO confirmado (a página de consulta de estado respondeu 404; decisão de F3-2-T02):
 - endpoint `POST /v2/post/publish/status/fetch/` e o corpo `publish_id`;
 - os valores de `data.status` (`PROCESSING_UPLOAD`, `PUBLISH_COMPLETE`, `FAILED`) e `fail_reason`;
+- `data.uploaded_bytes` (a retomada usa para saber se o envio completou; sem ele, não reenvia);
 - a exigência de `privacy_level` estar entre as opções de "Query Creator Info" (não implementada).
 
 Antes de fechar F3-2 com conta de teste, conferir esses pontos e substituir pelas respostas reais,
