@@ -26,8 +26,10 @@ from youchannel_engine.publishers.google_calendar import (
 from youchannel_engine.scheduler.calendar_sync.sync import (
     CHAVE_DA_SINCRONIZACAO,
     CHAVE_EVENTOS_APAGADOS,
+    CHAVE_RECORRENTES,
     CHAVE_SYNC_TOKEN,
     MODO_TUDO,
+    eventos_recorrentes,
     sincronizar,
 )
 
@@ -36,6 +38,7 @@ router = APIRouter(prefix="/calendario", tags=["calendário"])
 CHAVE_DA_AGENDA = "google_calendar_id"
 CHAVE_DA_AUSENCIA = "google_calendar_missing"
 CHAVE_DE_REQUER_ACAO = "google_calendar_requires_action"
+CHAVE_DO_ULTIMO_CICLO = "google_calendar_last_sync"
 MODOS_DE_SINCRONIZACAO = Literal["tudo", "compromissos", "publicacoes"]
 
 
@@ -46,6 +49,10 @@ class AgendaOut(BaseModel):
     sync: MODOS_DE_SINCRONIZACAO = "tudo"
     # Só vai na resposta quando verdadeiro: o app precisa que o usuário reconecte.
     requires_action: bool = Field(default=False, exclude_if=lambda valor: not valor)
+    # Último ciclo que terminou sem falha (UTC, ISO 8601); ausente se nunca houve.
+    last_sync_at: str | None = Field(default=None, exclude_if=lambda valor: valor is None)
+    # Títulos dos eventos recorrentes do Google, dos quais só a primeira ocorrência entra.
+    recurring: list[str] = Field(default_factory=list, exclude_if=lambda valor: not valor)
 
 
 class SincronizacaoIn(BaseModel):
@@ -72,11 +79,14 @@ def _saida(session: Session) -> AgendaOut:
     if registro is None:
         return AgendaOut(connected=False, calendar_id=None, sync=sync)  # type: ignore[arg-type]
     conectada = session.get(Setting, CHAVE_DA_AUSENCIA) is None
+    ultimo = session.get(Setting, CHAVE_DO_ULTIMO_CICLO)
     return AgendaOut(
         connected=conectada,
         calendar_id=registro.value,
         sync=sync,  # type: ignore[arg-type]
         requires_action=session.get(Setting, CHAVE_DE_REQUER_ACAO) is not None,
+        last_sync_at=ultimo.value if ultimo is not None else None,
+        recurring=sorted(eventos_recorrentes(session).values()),
     )
 
 
@@ -125,7 +135,12 @@ def criar_agenda(corpo: AgendaIn, request: Request, session: SessionDep) -> Agen
         # O syncToken, os vínculos e as exclusões tratadas são da agenda apagada: sem eles, tudo
         # é enviado à nova.
         registro.value = calendario_id
-        chaves = (CHAVE_SYNC_TOKEN, CHAVE_EVENTOS_APAGADOS)
+        chaves = (
+            CHAVE_SYNC_TOKEN,
+            CHAVE_EVENTOS_APAGADOS,
+            CHAVE_RECORRENTES,
+            CHAVE_DO_ULTIMO_CICLO,
+        )
         session.execute(delete(Setting).where(Setting.key.in_(chaves)))
         session.execute(delete(CalendarLink))
     _marcar(session, CHAVE_DA_AUSENCIA, False)
@@ -183,6 +198,9 @@ def sincronizar_agenda(
         raise HTTPException(status_code=502, detail=str(erro)) from None
     _marcar(session, CHAVE_DA_AUSENCIA, resultado.agenda_ausente)
     _marcar(session, CHAVE_DE_REQUER_ACAO, False)
+    if not resultado.agenda_ausente and resultado.falha is None:
+        session.merge(Setting(key=CHAVE_DO_ULTIMO_CICLO, value=datetime.now(UTC).isoformat()))
+        session.commit()
     return SincronizacaoAgendaOut(
         enviados=resultado.enviados,
         recebidos=resultado.recebidos,
