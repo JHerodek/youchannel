@@ -57,7 +57,7 @@ export function avisosDasMudancas(
 export function mensagemDoAviso(aviso: AvisoDePublicacao): { title: string; body: string } {
   const textos = TEXTOS_MAIN.publicacoes
   const rede = textos.redes[aviso.network] ?? aviso.network
-  const item = aviso.itemName || `Publicação ${aviso.publicacaoId}`
+  const item = aviso.itemName || textos.itemSemNome
   const bloco = textos[aviso.tipo]
   let mensagem = aviso.conexaoPerdida ? textos.requer_acao.mensagemConexaoPerdida : bloco.mensagem
   if (aviso.tipo === 'concluida' && aviso.network === 'tiktok') {

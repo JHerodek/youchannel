@@ -3,6 +3,7 @@
 // token a cada chamada (`getAccessToken`) e o refresh_token nunca sai do main.
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { TEXTOS_MAIN } from '../textos'
 import type { VaultLike } from '../vault/vault'
 import { criarPkce, criarState } from './pkce'
 
@@ -258,7 +259,7 @@ function esperarRetorno(servidor: Server, state: string, timeoutMs: number): Pro
       const erro = url.searchParams.get('error')
       const estadoOk = url.searchParams.get('state') === state
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' })
-      res.end('Pode fechar esta aba e voltar ao YouChannel.')
+      res.end(TEXTOS_MAIN.oauth.paginaRetorno)
       if (url.pathname !== '/') return
       clearTimeout(timer)
       if (erro) reject(new OAuthError('O consentimento foi negado.', 'negado'))

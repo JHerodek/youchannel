@@ -24,6 +24,8 @@ export const TEXTOS_MAIN = {
       string,
       string
     >,
+    /** Usado quando o item chega sem nome: o ID interno não diz nada ao usuário (R12-7). */
+    itemSemNome: 'Um vídeo',
     concluida: {
       titulo: 'Publicação concluída',
       mensagem: (item: string, rede: string): string => `${item} foi publicado no ${rede}.`,
@@ -49,6 +51,10 @@ export const TEXTOS_MAIN = {
       mensagemConexaoPerdida: (item: string, rede: string): string =>
         `${item} não foi publicado no ${rede} porque a conexão com a conta expirou ou foi revogada. Reconecte a conta em Contas e remarque a publicação.`,
     },
+  },
+  /** Página exibida no navegador ao voltar do consentimento (RF-07). */
+  oauth: {
+    paginaRetorno: 'Pode fechar esta aba e voltar ao YouChannel.',
   },
   agendaGoogle: {
     tituloPergunta: 'Google Agenda: confirmação necessária',
