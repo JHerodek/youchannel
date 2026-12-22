@@ -4,12 +4,15 @@
   (análise semanal, RF-33).
 - Se a chamada de temas falhou, a próxima execução refaz só os temas (FL-05, RN-06); os da última
   análise válida ficam até lá.
+- Uma análise por vez: a segunda espera e só vê o que a primeira deixou sem classificar, para
+  não repetir chamadas ao LLM.
 - A análise semanal respeita a configuração (ligada por padrão); "Analisar agora" roda sempre.
 - Resposta do LLM inválida vira falha temporária (RN-06), como nos metadados.
 """
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -35,6 +38,8 @@ KIND_ANALISAR_COMENTARIOS = "analisar_comentarios"
 SETTING_ANALISE_SEMANAL = "comments_weekly_analysis"
 SETTING_TEMAS_ANALISADOS_EM = "comments_themes_analyzed_at"
 TAMANHO_DO_LOTE = 50
+# Compartilhada pelos handlers manual e semanal: os workers são threads do mesmo processo.
+_UMA_ANALISE_POR_VEZ = threading.Lock()
 
 
 def _agora_utc() -> datetime:
@@ -83,6 +88,10 @@ def criar_handler_analisar_comentarios(
     semanal: bool = False,
 ) -> Handler:
     def analisar(ctx: JobContext) -> None:
+        with _UMA_ANALISE_POR_VEZ:
+            _analisar(ctx)
+
+    def _analisar(ctx: JobContext) -> None:
         momento = agora()
         with Session(engine) as session:
             if semanal and not analise_semanal_ligada(session):
