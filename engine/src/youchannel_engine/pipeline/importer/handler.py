@@ -8,7 +8,11 @@ from typing import Any
 from sqlalchemy import Engine
 
 from youchannel_engine.jobs.worker import Handler, JobContext
-from youchannel_engine.pipeline.importer.importar import Sonda, importar_caminhos
+from youchannel_engine.pipeline.importer.importar import (
+    ITENS_POR_CAMINHO,
+    Sonda,
+    importar_caminhos,
+)
 from youchannel_engine.pipeline.importer.probe import probe_media
 
 
@@ -24,11 +28,12 @@ def criar_handler_importar(
             # 0 a 100 com a importação: a conclusão grava 100 ao final.
             ctx.report_progress(100 if total == 0 else min(100, feitos * 100 // total))
 
-        resultado = importar_caminhos(engine, caminhos, sonda_efetiva, progresso)
+        resultado = importar_caminhos(engine, caminhos, sonda_efetiva, progresso, job_id=ctx.job_id)
         ctx.set_result(
             {
                 "imported": len(resultado.item_ids),
                 "item_ids": resultado.item_ids,
+                ITENS_POR_CAMINHO: resultado.itens_por_caminho,
                 "ignored": [
                     {"path": ignorado.caminho, "reason": ignorado.motivo}
                     for ignorado in resultado.ignorados

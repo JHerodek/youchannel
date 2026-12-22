@@ -355,6 +355,18 @@ def agenda_redes_faltantes(
     return [rede for rede in regra.redes if rede in metadados and rede not in com_conta]
 
 
+def _sem_o_mesmo_video(session: Session, item: Item, contas: list[Account]) -> list[Account]:
+    """Das `contas`, as sem publicação ativa de outro item com o mesmo arquivo (RN-11)."""
+    ocupadas = set(
+        session.scalars(
+            select(Publication.account_id)
+            .join(Item, Item.id == Publication.item_id)
+            .where(Item.file_hash == item.file_hash, Publication.state != "cancelado")
+        )
+    )
+    return [conta for conta in contas if conta.id not in ocupadas]
+
+
 def aplica_modo_automatico(engine: Engine, item_id: int, agora: datetime) -> bool:
     """Aprova e agenda o item nas redes da regra (RF-06, RF-12). Devolve se agendou."""
     with trava_de_agendamento, Session(engine) as session:
@@ -367,6 +379,8 @@ def aplica_modo_automatico(engine: Engine, item_id: int, agora: datetime) -> boo
         # Só agenda numa rede com conta conectada e metadados gerados para ela.
         contas, metadados = alvos_de_publicacao(session, item_id, regra)
         contas = contas_que_faltam(session, item_id, regra, contas)
+        # Reimportado: não publica sozinho o mesmo vídeo de novo; fica para a revisão.
+        contas = _sem_o_mesmo_video(session, item, contas)
         if not contas:
             return False
         fuso = settings_store.valor(engine, "timezone")
