@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator } from '@playwright/test'
@@ -38,6 +38,19 @@ export function pastaComVideoSintetico(identificador?: string): string {
   )
   writeFileSync(join(pasta, 'notas.txt'), 'não é vídeo')
   return pasta
+}
+
+// Perfil limpo por teste: o motor guarda o banco, e o Electron o cofre e a trava de instância,
+// dentro do HOME (XDG_CONFIG_HOME, se definido, aponta para fora dele). `remover` apaga tudo.
+export function perfilTemporario(): { env: Record<string, string>; remover: () => void } {
+  const home = mkdtempSync(join(tmpdir(), 'yc-e2e-perfil-'))
+  const env: Record<string, string> = {}
+  for (const [chave, valor] of Object.entries(process.env)) {
+    if (valor !== undefined) env[chave] = valor
+  }
+  env.HOME = home
+  env.XDG_CONFIG_HOME = join(home, '.config')
+  return { env, remover: () => rmSync(home, { recursive: true, force: true, maxRetries: 3 }) }
 }
 
 export interface JobDaFila {
