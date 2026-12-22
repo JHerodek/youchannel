@@ -29,8 +29,8 @@ from youchannel_engine.comments.coleta import (
     KIND_COLETAR_COMENTARIOS,
     FonteDoInstagram,
     canal_do_youtube,
-    conta_conectada,
     criar_handler_coletar_comentarios,
+    ig_user_id_conectado,
 )
 from youchannel_engine.comments.instagram import ColetorDeComentariosInstagram
 from youchannel_engine.comments.youtube import ColetorDeComentariosYouTube
@@ -227,6 +227,7 @@ def handlers_do_pipeline(
         tipos[KIND_COLETAR_METRICAS] = criar_handler_coletar_metricas(
             engine, YouTubePublisher(), segredos.token_de
         )
+        resolvedor_instagram = InstagramPublisher()
         tipos[KIND_COLETAR_COMENTARIOS] = criar_handler_coletar_comentarios(
             engine,
             ColetorDeComentariosYouTube(),
@@ -235,7 +236,9 @@ def handlers_do_pipeline(
             instagram=FonteDoInstagram(
                 ColetorDeComentariosInstagram(),
                 segredos.token_de,
-                lambda: conta_conectada(engine, "instagram"),
+                lambda: ig_user_id_conectado(
+                    engine, segredos.token_de, resolvedor_instagram.ig_user_id
+                ),
             ),
         )
         tipos[KIND_ANALISAR_COMENTARIOS_SEMANAL] = criar_handler_analisar_comentarios(

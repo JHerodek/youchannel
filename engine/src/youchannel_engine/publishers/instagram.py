@@ -137,7 +137,7 @@ class InstagramPublisher:
         tamanho = arquivo.stat().st_size
         if tamanho == 0:
             raise PublisherRejectedError("arquivo de vídeo vazio")
-        ig_id = self._ig_user_id(token)
+        ig_id = self.ig_user_id(token)
         self._confere_teto(token, ig_id)
         conteiner, publicado = self._prepara_conteiner(
             token, ig_id, pedido, arquivo, tamanho, retomada
@@ -175,7 +175,8 @@ class InstagramPublisher:
             return EstadoPublicacao(existe=False)
         raise _erro(status, dados)
 
-    def _ig_user_id(self, token: str) -> str:
+    def ig_user_id(self, token: str) -> str:
+        """IG User ID da conta profissional do token; usado também pela coleta (RF-32)."""
         chave = hashlib.sha256(token.encode("utf-8")).hexdigest()
         if chave in self._ig_ids:
             return self._ig_ids[chave]
