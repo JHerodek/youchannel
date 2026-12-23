@@ -13,6 +13,6 @@ Corrija a issue `$ARGUMENTS` com teste de regressão e leve a correção à `mai
 4. **Reproduza:** escreva primeiro o teste de regressão e confirme que ele falha.
 5. **Corrija a causa**, sem refatorar nem mudar nada fora da issue.
 6. **Verifique:** teste novo, `make test`, `make lint` (no máximo 2 tentativas).
-7. **Entregue na `main`:** commit `fix(<escopo>): ... (closes #$ARGUMENTS)`, `git push -u origin <branch>`, PR com `--base main` (causa, correção, teste e resultado), CI verde e merge com merge commit, como em "Entrega na `main`" (`.claude/rules/plan-status.md`). Se o merge não acontecer, informe o motivo e deixe o PR aberto.
+7. **Entregue:** commit `fix(<escopo>): ... (closes #$ARGUMENTS)`, `git push -u origin <branch>`, PR como rascunho com base na `main` ou no topo da pilha (`.claude/rules/pr-stack.md`), com causa, correção, teste e resultado. Não faça merge: o merge é do `/implantar`.
 
 Nunca: force push, push direto na `main`, merge com verificação ou CI vermelho, publicação real em rede social, ler `.env*`.

@@ -577,9 +577,9 @@ Datas de 2026-12-22, salvo indicação. Escolhas do usuário, pela caixa de perg
 
 ### Tarefas (R19)
 
-- [~] FC19-T01 — Regra de cross-posting cadastrável no app: rota no motor e seção em Configurações (R19-V1). Grav.: grave. — PR #338 (merge pendente: PR em rascunho; o merge fica com o coordenador)
-- [~] FC19-T02 — Configuração de limpeza gravável pelo app (R19-V4). Grav.: média. — PR #339 (merge pendente: PR em rascunho; o merge fica com o coordenador)
-- [~] FC19-T03 — Limiar e duração mínima do silêncio configuráveis pelo app (R19-V5). Grav.: média. — PR #341 (merge pendente: PR em rascunho; o merge fica com o coordenador)
+- [x] FC19-T01 — Regra de cross-posting cadastrável no app: rota no motor e seção em Configurações (R19-V1). Grav.: grave. — concluída (PR #338, merge em 2026-12-23)
+- [x] FC19-T02 — Configuração de limpeza gravável pelo app (R19-V4). Grav.: média. — concluída (PR #339, merge em 2026-12-23)
+- [x] FC19-T03 — Limiar e duração mínima do silêncio configuráveis pelo app (R19-V5). Grav.: média. — concluída (PR #341, merge em 2026-12-23)
 - [x] FC19-T04 — Capa escolhida na Revisão enviada ao YouTube na publicação (R19-V6). Grav.: média. — concluída (PR #342, merge em 2026-12-23)
 
 ### Corrigidos (R19)
