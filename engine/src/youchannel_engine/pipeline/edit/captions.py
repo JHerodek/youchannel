@@ -175,10 +175,38 @@ def _ajuste_de_fonte(bloco: Bloco) -> str:
     return f"{{\\fs{int(TAMANHO_FONTE * LARGURA_LINHA / largura)}}}"
 
 
+def _intervalos_cs(blocos: list[Bloco]) -> list[tuple[int, int]]:
+    """Início e fim de cada evento em centésimos, sempre com fim > início.
+
+    Bloco de duração zero sumiria do vídeo: ganha 1 cs, tirado do bloco anterior (ou do
+    seguinte, quando está no começo do vídeo).
+    """
+    inicios = [_centesimos(b.inicio) for b in blocos]
+    fins = [_centesimos(b.fim) for b in blocos]
+    ajustados: set[int] = set()
+    # De trás para a frente: o anterior que ficar sem duração também é ajustado.
+    for i in reversed(range(len(blocos))):
+        if fins[i] > inicios[i]:
+            continue
+        inicios[i] = max(0, fins[i] - 1)
+        fins[i] = inicios[i] + 1
+        ajustados.add(i)
+        if i > 0:
+            fins[i - 1] = min(fins[i - 1], inicios[i])
+    # No começo do vídeo não há de onde recuar: quem vem depois cede o tempo.
+    for i in range(1, len(blocos)):
+        if i - 1 in ajustados and inicios[i] < fins[i - 1]:
+            inicios[i] = fins[i - 1]
+            fins[i] = max(fins[i], inicios[i] + 1)
+            ajustados.add(i)
+    return list(zip(inicios, fins, strict=True))
+
+
 def gera_ass(blocos: list[Bloco], largura: int = LARGURA_TELA, altura: int = ALTURA_TELA) -> str:
     """Conteúdo do arquivo ASS: um evento por bloco, com `\\k` por palavra (duração em cs).
 
     Cada `\\k` vai do início da palavra ao da próxima (na última, ao fim do bloco).
+    Todo evento dura ao menos 1 cs (palavra de duração zero isolada continua visível).
     """
     cabecalho = [
         "[Script Info]",
@@ -199,17 +227,24 @@ def gera_ass(blocos: list[Bloco], largura: int = LARGURA_TELA, altura: int = ALT
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
     eventos: list[str] = []
-    for bloco in blocos:
+    for bloco, (inicio_bloco, fim_bloco) in zip(blocos, _intervalos_cs(blocos), strict=True):
         partes: list[str] = []
-        # Diferença entre instantes já arredondados: a soma não acumula erro de arredondamento.
-        limites = [_centesimos(p.inicio) for p in bloco.palavras] + [_centesimos(bloco.fim)]
-        for palavra, (inicio_cs, fim_cs) in zip(bloco.palavras, pairwise(limites), strict=True):
-            duracao_cs = max(0, fim_cs - inicio_cs)
-            partes.append(f"{{\\k{duracao_cs}}}{_texto_ass(palavra.texto)}")
+        if bloco.palavras:  # bloco sem palavras gera um evento de texto vazio
+            # Diferença entre instantes já arredondados: a soma não acumula erro de arredondamento.
+            limites = [
+                inicio_bloco,
+                *(
+                    min(max(_centesimos(p.inicio), inicio_bloco), fim_bloco)
+                    for p in bloco.palavras[1:]
+                ),
+                fim_bloco,
+            ]
+            for palavra, (inicio_cs, fim_cs) in zip(bloco.palavras, pairwise(limites), strict=True):
+                duracao_cs = max(0, fim_cs - inicio_cs)
+                partes.append(f"{{\\k{duracao_cs}}}{_texto_ass(palavra.texto)}")
         eventos.append(
-            f"Dialogue: 0,{_tempo_ass(bloco.inicio)},{_tempo_ass(bloco.fim)},Padrao,,0,0,0,,"
-            + _ajuste_de_fonte(bloco)
-            + " ".join(partes)
+            f"Dialogue: 0,{_tempo_ass(inicio_bloco / 100)},{_tempo_ass(fim_bloco / 100)},"
+            "Padrao,,0,0,0,," + _ajuste_de_fonte(bloco) + " ".join(partes)
         )
     return "\n".join(cabecalho + eventos) + "\n"
 
