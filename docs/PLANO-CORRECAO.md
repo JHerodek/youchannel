@@ -567,3 +567,39 @@ Datas de 2026-12-22, salvo indicação. Escolhas do usuário, pela caixa de perg
 ## Rodadas
 - R1: em andamento (registro em `docs/FC1-registro-r1`).
 - R5 a R18: registradas acima em 2026-12-22. FC-T00 concluída sem rodada limpa, por decisão do usuário.
+- R19 (validação FV-T01, 2026-12-23): registrada abaixo. FC-T00 reaberta.
+
+## Rodada 19 (validação FV-T01, 2026-12-23)
+
+Origem: `/validar-e-limpar`, linha de base sobre `origin/main` 82983c0 (`make test`, `make lint` e `make build` passam após instalar `libegl1` no contêiner). Leitura dos critérios P0 e P1 da EF (`docs/ESPECIFICACAO-FUNCIONAL.md`) contra testes e código. Decisão da caixa (2026-12-23): reabrir FC-T00 e seguir com `/corrigir continuar`.
+
+### Tabela de achados
+
+| ID | Tipo | Local | Gravidade | Status |
+|---|---|---|---|---|
+| R19-V1 | critério da EF (RF-12) | `publishers/falso.py:200` é o único lugar que grava `CrosspostRule`; `pipeline/automatico.py:25,163-166` usa `REGRA_PADRAO = ("youtube",)` sem regra | grave | confirmado (grep) |
+| R19-V2 | critério da EF (RF-09, RF-10) | consequência de R19-V1: `review.py:101-103,287` e `automatico.py` usam `regra_ativa`; Instagram e TikTok não são criados no app real | grave | confirmado pelo caminho de código; `/corrigir` valida |
+| R19-V3 | critério da EF (RF-22) | `SettingsPage.tsx` (~285-292) mostra limpeza, picos e regras como "em breve"; `work_folder` é gravado e não usado pelo motor | alta | relatado por leitura; `/corrigir` confirma |
+| R19-V4 | critério da EF (RF-21, RN-05) | `cleanup_*` fora de `CHAVES_DE_CONFIGURACAO` (`shared/ipc.ts`); a opção de Lixeira não pode ser ligada no app | média | relatado por leitura; `/corrigir` confirma |
+| R19-V5 | critério da EF (RF-18) | `silence_threshold_db` e `silence_min_duration_s` fora de `ConfiguracoesIn` (`api/v1/settings.py:26-45`) e da tela | média | relatado por leitura; `/corrigir` confirma |
+| R19-V6 | critério da EF (RF-20) | `definir_capa` (`publishers/youtube.py:263`) só é chamada por testes; a capa escolhida não é enviada | média | relatado por leitura; `/corrigir` confirma |
+| R19-V7 | critério da EF (RF-15) | ícone da bandeja não indica o resultado (`main/bandeja/bandeja.ts:22-27,80-82`) | média | relatado por leitura; `/corrigir` confirma |
+| R19-V8 | critério da EF (RF-11) | tabela de picos editável só pela API (`api/v1/peaks.py:91-105`), sem IPC nem tela | média | relatado por leitura; `/corrigir` confirma |
+| R19-V9 | critério da EF (RF-29) | sem tela "Sobre" com o logo em `app/src` (a conferir: pode ser o item de tela que falta, não o logo) | baixa | a confirmar pelo `/corrigir`; pode virar dúvida |
+
+Parciais, sem tarefa própria por ora: RF-07 (token da Meta não é renovado automaticamente, `main/oauth/meta.ts:109-115`); RF-27 (TikTok reinicia o envio se cair antes da última parte, `publishers/tiktok.py:17-21`).
+
+Lacunas só de teste, não bloqueiam: RNF-02 (sem teste com 1.000 publicações), RNF-12 (sem teste com vídeo de 2 GB), RN-14 (coberto por teste de outro nome), RNF-10 (gate de cobertura em `engine/pyproject.toml` e `vitest.config`).
+
+Controles de segurança e privacidade: RNF-06, RN-08, RN-15 e os logs sem segredo têm implementação e teste. Divergências de texto, sem tarefa de código: RN-08 diz que o motor não guarda o token, mas ele fica em memória (`core/segredos.py`); logs não redigem token solto nem `code=`; RNF-07 (sem telemetria) não tem teste dedicado.
+
+### Tarefas
+
+A criar pelo `/corrigir continuar` como `FC19-Txx`, conforme a caixa acima. Nenhuma tarefa FC19 foi criada nesta validação.
+
+### Pendências da validação (FV-T01)
+
+- Inventário de código morto e banco (FV-T02 e FV-T04): não concluído, o agente parou por limite de uso e não foi retomado a tempo.
+- Inventário de documentos e organização: concluído, mas adiado. Os achados vão para a próxima rodada de limpeza, depois do `/corrigir`.
+- Varredura de dependências: `pnpm audit --prod` do app tem 1 achado moderado (`semver` 7.8.x, via `electron-updater`); motor tem `pillow` 13.0.0 com CVE-2026-137940 pelo `pip-audit`; Worker sem achados.
+- Licenças: pacotes do motor e do app sem copyleft forte; `certifi` e `tqdm` com MPL-2.0; FFmpeg GPL já decidido em 2026-12-15.
