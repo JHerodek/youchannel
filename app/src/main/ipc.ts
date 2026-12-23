@@ -49,6 +49,10 @@ import {
   ListaDeSugestoesPico,
   SugestaoDePico,
   validaDecisaoDeSugestao,
+  type JanelaDePico,
+  type TabelaDePico,
+  validaJanelasDePico,
+  validaRedeDaTabelaDePico,
   Compromisso,
   ListaDeCompromissos,
   ListaDeLembretes,
@@ -172,6 +176,24 @@ export function registerAgendaHandlers(ipc: IpcMainLike, handlers: AgendaHandler
   handleWithoutArguments(ipc, IPC_CHANNELS.conectarAgendaGoogle, () => handlers.conectar())
   ipc.handle(IPC_CHANNELS.definirSincronizacaoAgenda, (_event, ...args) =>
     handlers.sincronizar(validaModoDeSincronizacao(args)),
+  )
+}
+
+export interface PeakTableHandlers {
+  ler: () => Promise<TabelaDePico[]>
+  gravar: (rede: string, janelas: JanelaDePico[]) => Promise<TabelaDePico>
+  restaurar: (rede: string) => Promise<TabelaDePico>
+}
+
+/** Canais da tabela de horários de pico (RF-11). A entrada é validada antes de chegar ao motor. */
+export function registerPeakTableHandlers(ipc: IpcMainLike, handlers: PeakTableHandlers): void {
+  handleWithoutArguments(ipc, IPC_CHANNELS.lerTabelaDePicos, () => handlers.ler())
+  ipc.handle(IPC_CHANNELS.gravarJanelasDePico, (_event, ...args) => {
+    const { rede, janelas } = validaJanelasDePico(args)
+    return handlers.gravar(rede, janelas)
+  })
+  ipc.handle(IPC_CHANNELS.restaurarPicoPadrao, (_event, ...args) =>
+    handlers.restaurar(validaRedeDaTabelaDePico(args)),
   )
 }
 

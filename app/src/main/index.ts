@@ -36,6 +36,7 @@ import {
   registerCommentsHandlers,
   registerMetricsHandlers,
   registerPeakSuggestionHandlers,
+  registerPeakTableHandlers,
   registerPublicationHandlers,
 } from './ipc'
 import { EngineHttp } from './engine/http'
@@ -453,6 +454,11 @@ void app.whenReady().then(() => {
     status: () => motorPronto().statusAgendaGoogle(),
     conectar: () => contaAgenda().conectar(),
     sincronizar: (modo) => motorPronto().definirSincronizacaoAgenda(modo),
+  })
+  registerPeakTableHandlers(ipcMain, {
+    ler: () => motorPronto().lerTabelaDePicos(),
+    gravar: (rede, janelas) => motorPronto().gravarJanelasDePico(rede, janelas),
+    restaurar: (rede) => motorPronto().restaurarPicoPadrao(rede),
   })
   registerPeakSuggestionHandlers(ipcMain, {
     listar: () => motorPronto().listarSugestoesPico(),

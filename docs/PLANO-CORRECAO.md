@@ -588,6 +588,7 @@ Datas de 2026-12-22, salvo indicação. Escolhas do usuário, pela caixa de perg
 - R19-V5 (média, FC19-T03): o handler do corte lia `silence_threshold_db` e `silence_min_duration_s`, mas a rota, o main e a tela não os aceitavam. Agora as duas chaves são gravadas pela rota e pelo app (faixas já validadas pelo motor: -90 a 0 dB e 0,1 a 60 s) e têm campos em Configurações, junto das etapas de edição. Testes: `test_rf18_*` (motor) e `rf18_*` em `fc19-t03-silencio-configuracoes.test.tsx` (app).
 - R19-V6 (média, FC19-T04): o despacho não chamava `definir_capa`. Agora, depois do envio ao YouTube e antes da limpeza, a imagem marcada na Revisão é enviada com o ID do vídeo; sem escolha nada é enviado, e a falha da capa só gera aviso no log (a publicação continua `publicado`). A capa só é enviada depois de `processingStatus` = `succeeded` (até 12 consultas com 10 s; sem isso, aviso no log e capa não enviada). Testes: `test_rf20_*` em `test_fc19_t04_capa_youtube.py` e em `contract/youtube/test_youtube_contrato.py`.
 - R19-V3 (alta, FC19-T05): `work_folder` era gravado e o motor usava sempre `data_dir/derivados`. Agora cada job lê a pasta e grava em `<pasta>/derivados` (sem pasta, em `data_dir/derivados`), sem reiniciar; os antigos ficam onde estão e continuam saindo na limpeza, no descarte e na reedição; a pasta precisa existir e ser gravável; a subida só apaga temporários com nomes gerados pelo app. Teste: `engine/tests/integration/test_rf22_pasta_de_trabalho.py`.
+- R19-V8 (média, FC19-T06): a tabela de horários de pico só era editável pela API. Agora a seção "Horários de pico por rede" das Configurações mostra cada rede com a fonte (título, período e link), permite editar as janelas, salvar e restaurar o padrão, com validação no main; o grupo "Em breve" saiu. Testes: `rf11_*` em `fc19-t06-tabela-de-picos.test.tsx` e `settings-page.test.tsx`.
 
 ### Decisões tomadas (R19)
 - 2026-12-23, R19-V1, como cadastrar a regra: tela em Configurações e rota no motor (Recomendado, escolha do usuário).
@@ -653,6 +654,7 @@ Linha de base sobre `origin/main` (f57cf24): motor 1175, app 615, Worker 30; `li
 - 2026-12-23, R19-V3: usar a pasta de trabalho, derivados novos em `<pasta>/derivados` (Recomendado).
 - 2026-12-23, R19-V7: trocar o ícone e a dica (Recomendado).
 - 2026-12-23, FC19-T05 (pasta indisponível na hora do job): falhar e repetir, sem cair para a pasta de dados (Recomendado, escolha do usuário).
+- 2026-12-23, FC19-T06 (fonte da tabela de picos): texto, não link clicável (Recomendado, escolha do usuário).
 - 2026-12-23, FC19-T05 (pasta digitada inexistente): criar a pasta ao salvar, se o caminho for absoluto e puder ser criado (escolha do usuário; a recomendação era recusar).
 - 2026-12-23, R19-V9: criar a seção "Sobre" agora (Recomendado).
 - 2026-12-23, RF-07: token da Meta fica como problema conhecido (Recomendado).

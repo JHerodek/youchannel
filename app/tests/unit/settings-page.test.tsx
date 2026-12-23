@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { YouChannelApi } from '../../src/shared/ipc'
+import { TEXTOS } from '../../src/renderer/src/lib/strings'
 import { SettingsPage } from '../../src/renderer/src/features/settings/SettingsPage'
 
 afterEach(() => {
@@ -112,10 +113,11 @@ describe('tela Configurações (RF-22)', () => {
     await waitFor(() => expect(api.baixarModeloTranscricao).toHaveBeenCalledWith('small'))
   })
 
-  it('rf22_campos_fora_desta_fase_aparecem_desligados', async () => {
+  it('rf11_horarios_de_pico_saem_do_grupo_em_breve', async () => {
     instalar()
     render(<SettingsPage />)
-    const picos = await screen.findByRole('checkbox', { name: /Horários de pico/ })
-    expect((picos as HTMLInputElement).disabled).toBe(true)
+    await screen.findByRole('button', { name: TEXTOS.configuracoes.salvar })
+    expect(screen.queryByRole('checkbox', { name: /Horários de pico/ })).toBeNull()
+    expect(screen.queryByText('Em breve')).toBeNull()
   })
 })
