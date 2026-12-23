@@ -17,6 +17,7 @@ from youchannel_engine.pipeline.edit.etapas import (
     etapa_ativa,
     mesmo_arquivo,
     preparar_pasta,
+    recusar_sobrescrever_bruto,
     remove_derivados,
     video_de_entrada,
 )
@@ -43,6 +44,7 @@ def criar_handler_reenquadrar(
         origem = video_de_entrada(engine, ctx.item_id, ETAPA_REENQUADRAMENTO)
         preparar_pasta(pasta_derivados)
         destino = pasta_derivados / f"item-{ctx.item_id}-9x16.mp4"
+        recusar_sobrescrever_bruto(engine, ctx.item_id, destino)
         ctx.report_progress(10)
         try:
             resultado = reenquadrar(origem, destino, ffmpeg)

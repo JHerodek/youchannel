@@ -131,6 +131,23 @@ def mesmo_arquivo(caminho: Path, outro: Path) -> bool:
         return caminho.resolve() == outro.resolve()
 
 
+def recusar_sobrescrever_bruto(engine: Engine, item_id: int, destino: Path) -> None:
+    """Falha definitiva se a saída da etapa for o próprio vídeo bruto do item (RN-05)."""
+    with Session(engine) as session:
+        item = session.get(Item, item_id)
+        if item is None:
+            raise LookupError(f"item {item_id} não existe")
+        # Os brutos de todos os itens contam: um derivado antigo importado como outro item
+        # não pode ser sobrescrito pela etapa de um item diferente (RN-05, R2-B3).
+        brutos = [Path(caminho) for caminho in session.scalars(select(Item.source_path))]
+    for bruto in brutos:
+        if mesmo_arquivo(bruto, destino):
+            raise ValueError(
+                f"a etapa gravaria por cima do vídeo original ({bruto}); "
+                "mova ou renomeie o arquivo e importe de novo"
+            )
+
+
 def remove_derivados(
     session: Session,
     derivados: Iterable[Derivative],

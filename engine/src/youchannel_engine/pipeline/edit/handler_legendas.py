@@ -22,6 +22,7 @@ from youchannel_engine.pipeline.edit.etapas import (
     etapa_ativa,
     mesmo_arquivo,
     preparar_pasta,
+    recusar_sobrescrever_bruto,
     remove_derivados,
     segmentos_da_edicao,
     video_de_entrada,
@@ -56,6 +57,7 @@ def criar_handler_legendar(
         origem = video_de_entrada(engine, ctx.item_id, ETAPA_LEGENDAS)
         preparar_pasta(pasta_derivados)
         destino = pasta_derivados / f"item-{ctx.item_id}-legendado.mp4"
+        recusar_sobrescrever_bruto(engine, ctx.item_id, destino)
         ctx.report_progress(10)
         try:
             queima_legendas(origem, blocos, destino, ffmpeg, _duracao_s(engine, ctx.item_id))
