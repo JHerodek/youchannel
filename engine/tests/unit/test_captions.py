@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import re
+from itertools import pairwise
+
 from youchannel_engine.pipeline.edit.captions import (
     MAX_PALAVRAS,
     Palavra,
@@ -48,3 +51,57 @@ def test_rf17_ass_tem_destaque_por_palavra_em_centesimos() -> None:
 def test_rf17_escapa_chaves_no_texto() -> None:
     ass = gera_ass(blocos_de_legenda([Palavra(0.0, 0.5, "{x}")]))
     assert "\\{x\\}" in ass
+
+
+def test_fc22_t02_legenda_cabe_na_largura() -> None:
+    # Larguras em px no 1080x1920 (Arial Bold, fonte 72), medidas na Liberation Sans Bold.
+    larguras = {
+        "Hoje": 144, "vamos": 211, "falar": 147, "sobre": 179,
+        "planejamento": 434, "financeiro": 315,
+    }  # fmt: skip
+    espaco = 18
+    disponivel = 1080 - 60 - 60
+    palavras = [Palavra(i * 0.5, i * 0.5 + 0.5, texto) for i, texto in enumerate(larguras)]
+
+    blocos = blocos_de_legenda(palavras)
+
+    assert [p for b in blocos for p in b.palavras] == palavras
+    for bloco in blocos:
+        textos = [p.texto for p in bloco.palavras]
+        largura = sum(larguras[t] for t in textos) + espaco * (len(textos) - 1)
+        assert largura <= disponivel, textos
+
+
+def test_fc22_t02_palavra_maior_que_a_linha_reduz_a_fonte_so_no_evento_dela() -> None:
+    palavra = "W" * 17  # 17 x 944/1000 em x 64,45 px = 1034 px na fonte 72
+    largura_na_fonte_72 = 17 * 944 / 1000 * 72 * 2048 / (1854 + 434)
+    disponivel = 1080 - 2 * (60 + 5)
+    palavras = [Palavra(0.0, 0.5, "oi"), Palavra(2.0, 2.5, palavra)]
+
+    eventos = [e for e in gera_ass(blocos_de_legenda(palavras)).splitlines() if "Dialogue" in e]
+
+    assert "\\fs" not in eventos[0]
+    reducao = re.search(r",,\{\\fs(\d+)\}\{\\k50\}" + palavra + "$", eventos[1])
+    assert reducao, eventos[1]
+    tamanho = int(reducao.group(1))
+    assert tamanho < 72
+    assert largura_na_fonte_72 * tamanho / 72 <= disponivel
+
+
+def test_fc22_t02_segmento_sem_words_vira_palavras_com_tempo_proporcional() -> None:
+    frase = "hoje vamos falar sobre planejamento financeiro para quem quer guardar dinheiro"
+    palavras = palavras_da_transcricao([{"start": 10.0, "end": 16.0, "text": f" {frase} "}])
+
+    assert [p.texto for p in palavras] == frase.split()
+    assert palavras[0].inicio == 10.0 and palavras[-1].fim == 16.0
+    assert all(10.0 <= p.inicio < p.fim <= 16.0 for p in palavras)
+    assert all(a.inicio < b.inicio and a.fim <= b.inicio for a, b in pairwise(palavras))
+    por_caractere = 6.0 / len(frase.replace(" ", ""))
+    for p in palavras:
+        assert abs((p.fim - p.inicio) - len(p.texto) * por_caractere) < 1e-9
+    assert "\\fs" not in gera_ass(blocos_de_legenda(palavras))
+
+
+def test_fc22_t02_legenda_normal_nao_muda_o_tamanho_da_fonte() -> None:
+    ass = gera_ass(blocos_de_legenda(_palavras(MAX_PALAVRAS * 2 + 1)))
+    assert "\\fs" not in ass

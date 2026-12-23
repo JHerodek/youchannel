@@ -1,8 +1,11 @@
 """Legendas dinâmicas queimadas no vídeo com destaque da palavra falada (RF-17).
 
 A transcrição (palavras com tempo) vira blocos de até MAX_PALAVRAS numa linha, separados
-também por pausas longas. Cada bloco vai para um arquivo ASS com `\\k` (destaque por palavra),
-e o FFmpeg queima com o filtro `ass` (libass). O arquivo ASS fica ao lado do destino e o FFmpeg
+também por pausas longas e pela largura estimada do texto (o bloco tem de caber na tela). Cada
+bloco vai para um arquivo ASS com `\\k` (destaque por palavra); palavra que sozinha é mais larga
+que a linha ganha um `\\fs` menor só no evento dela (o texto nunca é cortado). Segmento sem tempo
+por palavra é dividido em palavras, com o tempo dele repartido pelo número de caracteres.
+O FFmpeg queima com o filtro `ass` (libass). O arquivo ASS fica ao lado do destino e o FFmpeg
 roda com esse diretório como cwd, para não escapar caminhos do Windows no filtro. O nome do ASS
 deriva do destino (um por item, sem colisão entre workers) e o arquivo é apagado no fim.
 Sem chamada de rede; lista de argumentos e timeout (code-style.md).
@@ -13,6 +16,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -30,6 +34,24 @@ MAX_PALAVRAS = 6
 PAUSA_QUEBRA_S = 0.8
 FONTE = "Arial"
 TAMANHO_FONTE = 72
+LARGURA_TELA, ALTURA_TELA = 1080, 1920  # PlayRes do ASS
+MARGEM_LATERAL = 60
+CONTORNO = 5
+LARGURA_LINHA = LARGURA_TELA - 2 * (MARGEM_LATERAL + CONTORNO)
+# Larguras da Arial Bold em milésimos de em. Caractere fora da tabela conta como 1 em (folga).
+_LARGURAS_ARIAL_BOLD = {
+    caractere: largura
+    for largura, caracteres in (
+        (238, "'"), (278, " ijlI,./\\‘’"), (280, "|"), (333, "ft!()-:;[]`"), (365, "º"),
+        (370, "ª"), (389, "r*{}"), (400, "°"), (474, '"'), (500, "z“”"),
+        (556, "aceksvxyJ0123456789#$_–€«»"), (584, "+<=>^~"), (611, "bdghnopquFLTZ?ß"),
+        (667, "EPSVXY"), (722, "ABCDHKNRU&"), (778, "wGOQ"), (833, "M"), (889, "m%"),
+        (944, "W"), (975, "@"),
+    )
+    for caractere in caracteres
+}  # fmt: skip
+# No libass o tamanho da fonte é a altura da célula (ascendente + descendente), não o em.
+_PIXELS_POR_EM = TAMANHO_FONTE * 2048 / (1854 + 434)
 # Formato ASS usa &HAABBGGRR. Branco e amarelo (destaque) com contorno preto.
 COR_FALADA = "&H0000FFFF"  # amarelo: palavra já falada (PrimaryColour)
 COR_A_FALAR = "&H00FFFFFF"  # branco: ainda não falada (SecondaryColour)
@@ -56,8 +78,27 @@ class Bloco:
     palavras: tuple[Palavra, ...]
 
 
+def _divide_segmento(inicio: float, fim: float, texto: str) -> list[Palavra]:
+    """Palavras do texto, com o tempo do segmento repartido pelo número de caracteres."""
+    termos = texto.split()
+    total = sum(len(termo) for termo in termos)
+    palavras: list[Palavra] = []
+    antes = 0
+    for termo in termos:
+        depois = antes + len(termo)
+        palavras.append(
+            Palavra(
+                inicio + (fim - inicio) * antes / total,
+                inicio + (fim - inicio) * depois / total,
+                termo,
+            )
+        )
+        antes = depois
+    return palavras
+
+
 def palavras_da_transcricao(segmentos: list[dict[str, Any]]) -> list[Palavra]:
-    """Palavras com tempo, em ordem. Segmento sem `words` vira uma palavra com o tempo dele."""
+    """Palavras com tempo, em ordem. Segmento sem `words` é dividido em palavras."""
     palavras: list[Palavra] = []
     for segmento in segmentos:
         if segmento.get("words"):
@@ -68,18 +109,36 @@ def palavras_da_transcricao(segmentos: list[dict[str, Any]]) -> list[Palavra]:
         else:
             texto = str(segmento.get("text", "")).strip()
             if texto:
-                palavras.append(Palavra(float(segmento["start"]), float(segmento["end"]), texto))
+                inicio, fim = float(segmento["start"]), float(segmento["end"])
+                palavras.extend(_divide_segmento(inicio, fim, texto))
     return sorted(palavras, key=lambda p: p.inicio)
 
 
+def _largura_estimada(palavras: list[Palavra]) -> float:
+    """Largura em pixels da linha com as palavras, na tela de LARGURA_TELA."""
+    texto = unicodedata.normalize("NFD", " ".join(p.texto for p in palavras))
+    return (
+        _PIXELS_POR_EM
+        / 1000
+        * sum(_LARGURAS_ARIAL_BOLD.get(c, 1000) for c in texto if not unicodedata.combining(c))
+    )
+
+
 def blocos_de_legenda(palavras: list[Palavra]) -> list[Bloco]:
-    """Agrupa palavras em blocos de até MAX_PALAVRAS, quebrando também em pausas longas."""
+    """Agrupa palavras em blocos de até MAX_PALAVRAS que caibam numa linha.
+
+    Quebra também em pausas longas.
+    """
     blocos: list[Bloco] = []
     atual: list[Palavra] = []
     for palavra in palavras:
         if atual:
             pausa = palavra.inicio - atual[-1].fim
-            if len(atual) >= MAX_PALAVRAS or pausa > PAUSA_QUEBRA_S:
+            if (
+                len(atual) >= MAX_PALAVRAS
+                or pausa > PAUSA_QUEBRA_S
+                or _largura_estimada([*atual, palavra]) > LARGURA_LINHA
+            ):
                 blocos.append(Bloco(atual[0].inicio, atual[-1].fim, tuple(atual)))
                 atual = []
         atual.append(palavra)
@@ -101,7 +160,15 @@ def _texto_ass(texto: str) -> str:
     return texto.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}").replace("\n", " ")
 
 
-def gera_ass(blocos: list[Bloco], largura: int = 1080, altura: int = 1920) -> str:
+def _ajuste_de_fonte(bloco: Bloco) -> str:
+    """Override `\\fs` para o bloco que não cabe na linha (palavra longa demais); senão, vazio."""
+    largura = _largura_estimada(list(bloco.palavras))
+    if largura <= LARGURA_LINHA:
+        return ""
+    return f"{{\\fs{int(TAMANHO_FONTE * LARGURA_LINHA / largura)}}}"
+
+
+def gera_ass(blocos: list[Bloco], largura: int = LARGURA_TELA, altura: int = ALTURA_TELA) -> str:
     """Conteúdo do arquivo ASS: um evento por bloco, com `\\k` por palavra (duração em cs)."""
     cabecalho = [
         "[Script Info]",
@@ -115,7 +182,8 @@ def gera_ass(blocos: list[Bloco], largura: int = 1080, altura: int = 1920) -> st
         "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
         "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
         f"Style: Padrao,{FONTE},{TAMANHO_FONTE},{COR_FALADA},{COR_A_FALAR},{COR_CONTORNO},"
-        "&H00000000,-1,0,0,0,100,100,0,0,1,5,0,2,60,60,200,1",
+        "&H00000000,-1,0,0,0,100,100,0,0,1,"
+        f"{CONTORNO},0,2,{MARGEM_LATERAL},{MARGEM_LATERAL},200,1",
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -128,6 +196,7 @@ def gera_ass(blocos: list[Bloco], largura: int = 1080, altura: int = 1920) -> st
             partes.append(f"{{\\k{duracao_cs}}}{_texto_ass(palavra.texto)}")
         eventos.append(
             f"Dialogue: 0,{_tempo_ass(bloco.inicio)},{_tempo_ass(bloco.fim)},Padrao,,0,0,0,,"
+            + _ajuste_de_fonte(bloco)
             + " ".join(partes)
         )
     return "\n".join(cabecalho + eventos) + "\n"
