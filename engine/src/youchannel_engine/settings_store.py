@@ -50,6 +50,15 @@ DEFAULTS: dict[str, str] = {
 }
 
 
+# IDs OAuth por tela (FP-T03): o main usa estes valores quando não estão vazios.
+CHAVES_DOS_IDS_OAUTH = (
+    "oauth_google_client_id",
+    "oauth_meta_app_id",
+    "oauth_tiktok_client_key",
+    "oauth_callback_url",
+)
+
+
 def _numero(valor: str, nome: str) -> float:
     try:
         return float(valor.strip().replace(",", "."))
@@ -138,6 +147,14 @@ def valida(chave: str, valor: str) -> str:
         if valor not in VISIBILIDADES_YOUTUBE:
             raise ValueError(f"visibilidade do YouTube desconhecida: {valor!r}")
         return valor
+    if chave in CHAVES_DOS_IDS_OAUTH:
+        # IDs públicos dos apps nas redes (não são segredo). Vazio = usa o do build.
+        ajustado = valor.strip()
+        if len(ajustado) > 200:
+            raise ValueError("ID OAuth muito longo (máximo 200 caracteres)")
+        if chave == "oauth_callback_url" and ajustado and not ajustado.startswith("https://"):
+            raise ValueError("a URL de callback precisa começar com https://")
+        return ajustado
     if chave == "silence_threshold_db":
         limiar = _numero(valor, "limiar de silêncio")
         if not -90 <= limiar <= 0:

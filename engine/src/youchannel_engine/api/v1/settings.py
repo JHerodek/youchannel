@@ -47,6 +47,10 @@ class ConfiguracoesIn(BaseModel):
     cleanup_enabled: bool | None = None
     cleanup_raw_to_trash: bool | None = None
     youtube_visibility: str | None = None
+    oauth_google_client_id: str | None = None
+    oauth_meta_app_id: str | None = None
+    oauth_tiktok_client_key: str | None = None
+    oauth_callback_url: str | None = None
 
 
 class ConfiguracoesOut(BaseModel):

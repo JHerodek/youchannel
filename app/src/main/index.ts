@@ -69,7 +69,7 @@ import {
   migrarChaveDaAgenda,
   type FetchLike,
 } from './oauth/google'
-import { idsOAuth } from './oauth/ids'
+import { idsOAuth, mesclaIds, type IdsOAuth } from './oauth/ids'
 import { Vault } from './vault/vault'
 import { TEXTOS_MAIN } from './textos'
 import { mensagemDoAviso, type AvisoDePublicacao } from './notifications/avisos'
@@ -94,7 +94,12 @@ protocol.registerSchemesAsPrivileged([
   { scheme: PROTOCOLO_DO_VIDEO, privileges: { standard: true, secure: true, stream: true } },
 ])
 
-const ids = idsOAuth()
+// IDs do build (padrão, R15-09) e os usados de fato: a tela Configurações (motor) sobrescreve.
+const idsDoBuild = idsOAuth()
+const ids: IdsOAuth = { ...idsDoBuild }
+function aplicaIdsDoMotor(valores: Record<string, string>): void {
+  Object.assign(ids, mesclaIds(idsDoBuild, valores))
+}
 const engineStatus = new EngineStatusStore()
 const ciclo = new CicloDeVida()
 const ocultoAoIniciar = abreOcultoAoIniciar(process.argv)
@@ -365,6 +370,16 @@ async function sincronizarInicioComWindows(logs: AppLog): Promise<void> {
 }
 
 /** Ao subir o motor, entrega a chave salva do provedor escolhido (RN-08: só em memória). */
+/** Ao subir o motor, lê os IDs digitados na tela Configurações (sobrescrevem os do build). */
+async function aplicarIdsNoInicio(logs: AppLog): Promise<void> {
+  try {
+    const { values } = await motorPronto().lerConfiguracoes()
+    aplicaIdsDoMotor(values)
+  } catch (erro) {
+    logs.escrever('erro', `IDs OAuth da tela não aplicados: ${String(erro)}`)
+  }
+}
+
 async function entregarChaveNoInicio(logs: AppLog): Promise<void> {
   try {
     const { values } = await motorPronto().lerConfiguracoes()
@@ -396,6 +411,7 @@ async function startMotor(logs: AppLog): Promise<void> {
             token: handle.token,
           })
           engineStatus.set({ state: 'ready' })
+          await aplicarIdsNoInicio(logs)
           await entregarChaveNoInicio(logs)
           if (primeiraSubida) {
             primeiraSubida = false
@@ -489,6 +505,7 @@ void app.whenReady().then(() => {
     ler: () => motorPronto().lerConfiguracoes(),
     gravar: async (mudancas) => {
       const atual = await motorPronto().gravarConfiguracoes(mudancas)
+      aplicaIdsDoMotor(atual.values)
       if (typeof mudancas.start_with_windows === 'boolean' && app.isPackaged) {
         app.setLoginItemSettings(opcoesDeInicio(mudancas.start_with_windows))
       }

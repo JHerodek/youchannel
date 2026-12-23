@@ -128,6 +128,35 @@ export function SettingsPage() {
       </fieldset>
 
       <fieldset className="space-y-3">
+        <legend className="font-semibold">{textos.grupos.redes}</legend>
+        <p className="text-sm text-neutral-500">{textos.idsDasRedes.dica}</p>
+        <CampoTexto
+          id="oauth-google"
+          rotulo={textos.idsDasRedes.google}
+          valor={String(valores.oauth_google_client_id ?? '')}
+          onMudar={(v) => mudar('oauth_google_client_id', v)}
+        />
+        <CampoTexto
+          id="oauth-meta"
+          rotulo={textos.idsDasRedes.meta}
+          valor={String(valores.oauth_meta_app_id ?? '')}
+          onMudar={(v) => mudar('oauth_meta_app_id', v)}
+        />
+        <CampoTexto
+          id="oauth-tiktok"
+          rotulo={textos.idsDasRedes.tiktok}
+          valor={String(valores.oauth_tiktok_client_key ?? '')}
+          onMudar={(v) => mudar('oauth_tiktok_client_key', v)}
+        />
+        <CampoTexto
+          id="oauth-callback"
+          rotulo={textos.idsDasRedes.callback}
+          valor={String(valores.oauth_callback_url ?? '')}
+          onMudar={(v) => mudar('oauth_callback_url', v)}
+        />
+      </fieldset>
+
+      <fieldset className="space-y-3">
         <legend className="font-semibold">{textos.grupos.llm}</legend>
         <CampoSelect
           id="provedor"

@@ -845,6 +845,10 @@ export const CHAVES_DE_CONFIGURACAO = [
   'cleanup_enabled',
   'cleanup_raw_to_trash',
   'youtube_visibility',
+  'oauth_google_client_id',
+  'oauth_meta_app_id',
+  'oauth_tiktok_client_key',
+  'oauth_callback_url',
 ] as const
 export type ChaveDeConfiguracao = (typeof CHAVES_DE_CONFIGURACAO)[number]
 
