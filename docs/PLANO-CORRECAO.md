@@ -590,6 +590,7 @@ Datas de 2026-12-22, salvo indicação. Escolhas do usuário, pela caixa de perg
 - R19-V3 (alta, FC19-T05): `work_folder` era gravado e o motor usava sempre `data_dir/derivados`. Agora cada job lê a pasta e grava em `<pasta>/derivados` (sem pasta, em `data_dir/derivados`), sem reiniciar; os antigos ficam onde estão e continuam saindo na limpeza, no descarte e na reedição; a pasta precisa existir e ser gravável; a subida só apaga temporários com nomes gerados pelo app. Teste: `engine/tests/integration/test_rf22_pasta_de_trabalho.py`.
 - R19-V8 (média, FC19-T06): a tabela de horários de pico só era editável pela API. Agora a seção "Horários de pico por rede" das Configurações mostra cada rede com a fonte (título, período e link), permite editar as janelas, salvar e restaurar o padrão, com validação no main; o grupo "Em breve" saiu. Testes: `rf11_*` em `fc19-t06-tabela-de-picos.test.tsx` e `settings-page.test.tsx`.
 - R19-V7 (média, FC19-T07): o ícone da bandeja não mudava com o resultado da publicação. Agora publicação concluída ou falha definitiva troca o ícone (visto verde ou X vermelho) e a dica até a janela ser aberta. Teste: `rf15_*` em `fc19-t07-icone-da-bandeja.test.ts`.
+- R19-V9 (baixa, FC19-T08): o app não tinha "Sobre". Agora a seção "Sobre", no fim da tela, mostra o logo completo na variante do tema, o nome do app e a versão. Teste: `test_rf29_*` em `fc19-t08-sobre.test.tsx`.
 
 ### Decisões tomadas (R19)
 - 2026-12-23, R19-V1, como cadastrar a regra: tela em Configurações e rota no motor (Recomendado, escolha do usuário).
