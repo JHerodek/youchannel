@@ -10,7 +10,7 @@ App desktop (Windows) que recebe vídeos brutos por arrastar e soltar, processa 
 - **Distribuição (= produção):** instalador `.exe` (electron-builder) publicado no GitHub Releases pelo CI em runner Windows, disparado pela tag `v*`; auto-update com electron-updater.
 
 ## Comandos (raiz; cada um entra em `engine/`, `app/` e `services/oauth-callback/`)
-Conferidos na nuvem Linux em 2026-12-23: `install`, `test`, `lint` e `build` passam; `test` dá motor 1152 testes, app 597, Worker 30. Os testes de reenquadramento exigem `libEGL.so.1` (instale `libegl1` no contêiner). `dev`, `build` e `dist`: não verificados aqui.
+Conferidos na nuvem Linux em 2026-12-23: `install`, `test`, `lint` e `build` passam; `test` dá motor 1235 testes, app 639, Worker 30. Os testes de reenquadramento exigem `libEGL.so.1` e `libGLESv2.so.2` (instale `libegl1` e `libgles2` no contêiner). `dev`, `build` e `dist`: não verificados aqui.
 - `make install` — `uv sync` (engine) e `pnpm install` (app e Worker)
 - `make dev` — app Electron em modo dev, subindo o motor Python
 - `make api` — exporta o OpenAPI do motor e gera o cliente do renderer (`lib/api/schema.ts`, fora do git); `test`, `lint` e `build` já o rodam
@@ -37,7 +37,6 @@ Detalhes e árvore de pastas: `.claude/rules/project-structure.md`.
 - Publicação real numa rede, com conta real, só com confirmação explícita do usuário. Testes usam adaptadores com mocks; veja `.claude/rules/platform-integrations.md`.
 - Segredos (chave do LLM, client secrets OAuth) só em variáveis de ambiente; nunca leia nem edite `.env*` (o `.env.example` pode).
 - Tudo entra na `main` por PR. Cada tarefa vira um PR empilhado sobre o anterior (`.claude/rules/pr-stack.md`); só o `/implantar` faz merge, de baixo para cima, com CI verde.
-- Dúvidas e conflitos vão pela caixa de perguntas (`AskUserQuestion`), todos antes de cada subfase; veja `.claude/rules/asking-questions.md`.
 - Nunca: force push, push direto na `main`, merge, tag, release ou operação em produção fora do `/implantar`; segredo em arquivo.
 - Economia: uma sessão por fluxo (`/clear` entre eles); leitura mínima e saída de comandos enxuta; veja `.claude/rules/economy.md`.
 - Processamento pesado (FFmpeg, Whisper) nunca roda no processo main nem no renderer: sempre na fila do motor.

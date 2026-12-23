@@ -1,11 +1,11 @@
 ---
 name: fix-issue
-description: Corrige uma issue do GitHub do YouChannel com teste de regressão e leva a correção à main por PR. Use quando o usuário pedir para corrigir ou resolver uma issue pelo número.
+description: Corrige uma issue do GitHub do YouChannel com teste de regressão e entrega a correção em PR (o merge é do /implantar). Use quando o usuário pedir para corrigir ou resolver uma issue pelo número.
 disable-model-invocation: true
 argument-hint: "<número-da-issue>"
 ---
 
-Corrija a issue `$ARGUMENTS` com teste de regressão e leve a correção à `main` por PR. Siga os passos na ordem.
+Corrija a issue `$ARGUMENTS` com teste de regressão e entregue a correção em PR. Siga os passos na ordem.
 
 1. **Leia a issue:** `gh issue view $ARGUMENTS --comments`. Se ela pedir funcionalidade nova ou mudar requisito, não corrija: diga que o caminho é `/especificar mudanca` e pare.
 2. **Confira a EF** (`docs/ESPECIFICACAO-FUNCIONAL.md`): o comportamento esperado está lá? Se a issue contradiz a EF ou é ambígua, pergunte pela caixa de perguntas (`.claude/rules/asking-questions.md`).

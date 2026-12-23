@@ -8,7 +8,7 @@ paths:
 
 # Integrações com redes sociais e LLM
 
-- Cada rede tem um adaptador em `engine/src/youchannel_engine/publishers/` com a mesma interface (`upload`, `schedule`, `status`, `metrics`, `refresh_token`). Lógica específica da rede não vaza para o scheduler.
+- Cada rede tem um adaptador em `engine/src/youchannel_engine/publishers/` com a mesma interface (`Publisher` em `base.py`: `upload`, `schedule`, `status`). A coleta de métricas fica em `jobs/metricas.py` e a renovação de token, no main do Electron (`app/src/main/oauth/`). Lógica específica da rede não vaza para o scheduler.
 - **Só APIs oficiais.** Nada de automação de navegador ou endpoints não documentados. Rede sem API oficial confirmada (ex.: Kwai) não é implementada sem decisão registrada na EF.
 - **Publicação real exige confirmação do usuário.** O Claude nunca dispara upload real com conta real, nem em script de teste. Testes usam respostas gravadas (`engine/tests/contract/`). Um teste manual com conta real só acontece depois de pergunta pela caixa de perguntas.
 - Tokens OAuth: guardados pelo main do Electron no cofre do sistema (`safeStorage`); o motor recebe o token por chamada e não o persiste. Nunca em log, SQLite ou arquivo.
