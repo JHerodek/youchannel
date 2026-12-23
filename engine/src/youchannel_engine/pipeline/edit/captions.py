@@ -2,9 +2,10 @@
 
 A transcrição (palavras com tempo) vira blocos de até MAX_PALAVRAS numa linha, separados
 também por pausas longas e pela largura estimada do texto (o bloco tem de caber na tela). Cada
-bloco vai para um arquivo ASS com `\\k` (destaque por palavra); palavra que sozinha é mais larga
-que a linha ganha um `\\fs` menor só no evento dela (o texto nunca é cortado). Segmento sem tempo
-por palavra é dividido em palavras, com o tempo dele repartido pelo número de caracteres.
+bloco vai para um arquivo ASS com `\\k` (destaque por palavra, que dura até a palavra seguinte
+começar, pausa incluída); palavra que sozinha é mais larga que a linha ganha um `\\fs` menor só no
+evento dela (o texto nunca é cortado). Segmento sem tempo por palavra é dividido em palavras, com
+o tempo dele repartido pelo número de caracteres.
 O FFmpeg queima com o filtro `ass` (libass). O arquivo ASS fica ao lado do destino e o FFmpeg
 roda com esse diretório como cwd, para não escapar caminhos do Windows no filtro. O nome do ASS
 deriva do destino (um por item, sem colisão entre workers) e o arquivo é apagado no fim.
@@ -18,6 +19,7 @@ import re
 import subprocess
 import unicodedata
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -147,9 +149,14 @@ def blocos_de_legenda(palavras: list[Palavra]) -> list[Bloco]:
     return blocos
 
 
+def _centesimos(segundos: float) -> int:
+    """Instante em centésimos de segundo, a precisão que o ASS usa."""
+    return round(max(0.0, segundos) * 100)
+
+
 def _tempo_ass(segundos: float) -> str:
-    """H:MM:SS.cc, a precisão que o ASS usa."""
-    centesimos = round(max(0.0, segundos) * 100)
+    """H:MM:SS.cc."""
+    centesimos = _centesimos(segundos)
     horas, resto = divmod(centesimos, 360000)
     minutos, resto = divmod(resto, 6000)
     return f"{horas}:{minutos:02d}:{resto // 100:02d}.{resto % 100:02d}"
@@ -169,7 +176,10 @@ def _ajuste_de_fonte(bloco: Bloco) -> str:
 
 
 def gera_ass(blocos: list[Bloco], largura: int = LARGURA_TELA, altura: int = ALTURA_TELA) -> str:
-    """Conteúdo do arquivo ASS: um evento por bloco, com `\\k` por palavra (duração em cs)."""
+    """Conteúdo do arquivo ASS: um evento por bloco, com `\\k` por palavra (duração em cs).
+
+    Cada `\\k` vai do início da palavra ao da próxima (na última, ao fim do bloco).
+    """
     cabecalho = [
         "[Script Info]",
         "ScriptType: v4.00+",
@@ -191,8 +201,10 @@ def gera_ass(blocos: list[Bloco], largura: int = LARGURA_TELA, altura: int = ALT
     eventos: list[str] = []
     for bloco in blocos:
         partes: list[str] = []
-        for palavra in bloco.palavras:
-            duracao_cs = max(1, round((palavra.fim - palavra.inicio) * 100))
+        # Diferença entre instantes já arredondados: a soma não acumula erro de arredondamento.
+        limites = [_centesimos(p.inicio) for p in bloco.palavras] + [_centesimos(bloco.fim)]
+        for palavra, (inicio_cs, fim_cs) in zip(bloco.palavras, pairwise(limites), strict=True):
+            duracao_cs = max(0, fim_cs - inicio_cs)
             partes.append(f"{{\\k{duracao_cs}}}{_texto_ass(palavra.texto)}")
         eventos.append(
             f"Dialogue: 0,{_tempo_ass(bloco.inicio)},{_tempo_ass(bloco.fim)},Padrao,,0,0,0,,"
