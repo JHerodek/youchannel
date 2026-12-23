@@ -254,7 +254,6 @@ export const TEXTOS = {
     emBreve: [
       'Limpeza do bruto e envio para a Lixeira (fase 3)',
       'Horários de pico por rede (fase 3)',
-      'Regras de cross-posting (fase 3)',
       'Etapas de edição ligadas (fase 4)',
     ],
     rotulosDeOpcao: {
@@ -266,6 +265,26 @@ export const TEXTOS = {
       en: 'Inglês',
       es: 'Espanhol',
     } as Record<string, string>,
+  },
+  regraCrosspost: {
+    titulo: 'Regra de cross-posting',
+    aviso:
+      'Escolha as redes em que cada vídeo é publicado e o intervalo entre elas. Vale para os agendamentos feitos depois de salvar.',
+    redes: 'Redes',
+    nomes: { youtube: 'YouTube', instagram: 'Instagram', tiktok: 'TikTok' } as Record<
+      string,
+      string
+    >,
+    ordem: (redes: string) => `Ordem de publicação: ${redes}.`,
+    ajudaOrdem: 'A ordem é a da marcação: desmarque e marque de novo para mudar.',
+    intervalo: 'Intervalo entre redes (minutos)',
+    ajudaIntervalo: (maximo: number) =>
+      `0 publica em todas ao mesmo tempo. Máximo: ${maximo} minutos.`,
+    salvar: 'Salvar regra',
+    salva: 'Regra de cross-posting salva.',
+    carregando: 'Carregando a regra…',
+    erroCarregar: 'Não foi possível carregar a regra de cross-posting.',
+    erroSalvar: 'Não foi possível salvar a regra de cross-posting.',
   },
   calendario: {
     titulo: 'Calendário',

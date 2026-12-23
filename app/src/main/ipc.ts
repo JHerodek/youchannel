@@ -5,6 +5,8 @@ import {
   type AnaliseDeComentarios,
   validaModoDeSincronizacao,
   validaPeriodoDeComentarios,
+  type RegraDeCrosspost,
+  validaRegraDeCrosspost,
 } from '../shared/ipc'
 import {
   type AppVersionResult,
@@ -298,6 +300,19 @@ export function registerSettingsHandlers(ipc: IpcMainLike, handlers: SettingsHan
     const { modelo } = validaDownloadDeModelo(args)
     return handlers.baixarModelo(modelo)
   })
+}
+
+export interface CrosspostHandlers {
+  ler: () => Promise<RegraDeCrosspost>
+  gravar: (regra: RegraDeCrosspost) => Promise<RegraDeCrosspost>
+}
+
+/** Canais da regra de cross-posting (RF-12). A regra é validada aqui antes de chegar ao motor. */
+export function registerCrosspostHandlers(ipc: IpcMainLike, handlers: CrosspostHandlers): void {
+  handleWithoutArguments(ipc, IPC_CHANNELS.lerRegraCrosspost, () => handlers.ler())
+  ipc.handle(IPC_CHANNELS.gravarRegraCrosspost, (_event, ...args) =>
+    handlers.gravar(validaRegraDeCrosspost(args)),
+  )
 }
 
 export interface AccountHandlers {

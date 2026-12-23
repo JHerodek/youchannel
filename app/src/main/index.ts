@@ -27,6 +27,7 @@ import {
   registerReviewHandlers,
   registerVideoHandlers,
   registerSettingsHandlers,
+  registerCrosspostHandlers,
   registerAccountHandlers,
   registerIpcHandlers,
   registerLogsHandlers,
@@ -464,6 +465,10 @@ void app.whenReady().then(() => {
   registerMetricsHandlers(ipcMain, {
     listar: () => motorPronto().listarMetricas(),
     coletar: () => motorPronto().coletarMetricas(),
+  })
+  registerCrosspostHandlers(ipcMain, {
+    ler: () => motorPronto().lerRegraCrosspost(),
+    gravar: (regra) => motorPronto().gravarRegraCrosspost(regra),
   })
   registerSettingsHandlers(ipcMain, {
     ler: () => motorPronto().lerConfiguracoes(),

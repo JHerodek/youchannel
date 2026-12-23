@@ -16,6 +16,7 @@ from youchannel_engine.api.v1 import (
     miniaturas,
     peaks,
     publicacoes,
+    regras_crosspost,
     revisao,
     settings,
     sugestoes_pico,
@@ -38,4 +39,5 @@ api_router.include_router(sugestoes_pico.router)
 api_router.include_router(appointments.router)
 api_router.include_router(calendario.router)
 api_router.include_router(publicacoes.router)
+api_router.include_router(regras_crosspost.router)
 api_router.include_router(comentarios.router)

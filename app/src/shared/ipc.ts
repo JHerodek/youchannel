@@ -28,6 +28,8 @@ export const IPC_CHANNELS = {
   gravarConfiguracoes: 'settings:save',
   salvarChaveLlm: 'settings:save-llm-key',
   baixarModeloTranscricao: 'settings:download-transcription-model',
+  lerRegraCrosspost: 'crosspost:get',
+  gravarRegraCrosspost: 'crosspost:save',
   listarContas: 'accounts:list',
   conectarContaYoutube: 'accounts:connect-youtube',
   conectarContaInstagram: 'accounts:connect-instagram',
@@ -466,6 +468,8 @@ export interface YouChannelApi {
   gravarConfiguracoes: (mudancas: MudancasDeConfiguracao) => Promise<ConfiguracoesDoUsuario>
   salvarChaveLlm: (provedor: string, modelo: string | null, chave: string) => Promise<void>
   baixarModeloTranscricao: (modelo: string) => Promise<ImportacaoAceita>
+  lerRegraCrosspost: () => Promise<RegraDeCrosspost>
+  gravarRegraCrosspost: (regra: RegraDeCrosspost) => Promise<RegraDeCrosspost>
   listarContas: () => Promise<ContaDaRede[]>
   conectarContaYoutube: () => Promise<ContaDaRede>
   conectarContaInstagram: () => Promise<ContaDaRede>
@@ -797,6 +801,19 @@ export interface ConfiguracoesDoUsuario {
 export type MudancasDeConfiguracao = Partial<Record<ChaveDeConfiguracao, string | boolean>>
 
 export const PROVEDORES_DE_LLM = ['anthropic', 'openai', 'gemini'] as const
+/** Redes com adaptador de publicação, as únicas que entram na regra de cross-posting (RF-12). */
+export const REDES_DE_CROSSPOST = ['youtube', 'instagram', 'tiktok'] as const
+
+/** Mesmo teto do motor: 7 dias. */
+export const INTERVALO_MAXIMO_ENTRE_REDES_MIN = 7 * 24 * 60
+
+export interface RegraDeCrosspost {
+  /** Redes na ordem de publicação. */
+  redes: string[]
+  /** Minutos entre uma rede e a seguinte; 0 publica em todas ao mesmo tempo (RN-10). */
+  intervaloMinutos: number
+}
+
 export const MODELOS_DE_TRANSCRICAO = ['tiny', 'base', 'small', 'medium', 'large-v3'] as const
 
 export interface ContaDaRede {
@@ -891,4 +908,32 @@ export function validaModoDeSincronizacao(args: readonly unknown[]): ModoDeSincr
     throw new Error('modo de sincronização inválido')
   }
   return modo as ModoDeSincronizacao
+}
+
+/** Valida `crosspost:save`: redes conhecidas, sem repetição, e intervalo inteiro (RF-12, RN-10). */
+export function validaRegraDeCrosspost(args: readonly unknown[]): RegraDeCrosspost {
+  if (args.length !== 1) throw new Error('crosspost:save espera a regra')
+  const [regra] = args
+  if (!objetoSimples(regra)) throw new Error('regra de cross-posting inválida')
+  const { redes, intervaloMinutos } = regra
+  if (
+    !Array.isArray(redes) ||
+    redes.length === 0 ||
+    new Set(redes).size !== redes.length ||
+    !redes.every(
+      (rede): rede is string =>
+        typeof rede === 'string' && (REDES_DE_CROSSPOST as readonly string[]).includes(rede),
+    )
+  ) {
+    throw new Error('redes da regra inválidas')
+  }
+  if (
+    typeof intervaloMinutos !== 'number' ||
+    !Number.isInteger(intervaloMinutos) ||
+    intervaloMinutos < 0 ||
+    intervaloMinutos > INTERVALO_MAXIMO_ENTRE_REDES_MIN
+  ) {
+    throw new Error('intervalo entre redes inválido')
+  }
+  return { redes, intervaloMinutos }
 }
