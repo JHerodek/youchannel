@@ -1,44 +1,25 @@
-# Configuração de implantação — YouChannel
+# Configuração de implantação do YouChannel
 
-Sem segredos neste arquivo. Valores desconhecidos ficam `[PREENCHER]`.
+Confirmado no projeto (`CLAUDE.md`, `.github/workflows/`, `app/electron-builder.yml`):
 
-## Plataforma
-- **Produção:** GitHub Releases do repositório `JHerodek/youchannel` (releases públicas).
-- **Artefatos:** instalador NSIS `.exe` (electron-builder, Windows x64), `latest.yml` e `.blockmap` (usados pelo electron-updater).
-- **Auto-update:** electron-updater com provider `github`.
-- **Homologação:** não há (decisão do usuário). Pré-releases `vX.Y.Z-beta.N` podem ser adotadas depois.
-- **Sistemas:** só Windows nesta versão.
+- **Tipo de entrega:** aplicativo desktop Windows. Instalador `.exe` (electron-builder, alvo NSIS, `publish: github`), auto-update com electron-updater.
+- **Release:** GitHub Releases, criada pelo `release.yml` (runner Windows) na tag `v*`. Pré-release (`-beta.N`) é o canal de teste.
+- **Motor:** empacotado com PyInstaller (`engine/youchannel_engine.spec`) pelo mesmo build.
+- **Serviço de callback OAuth:** Cloudflare Worker em `services/oauth-callback/`, deploy pelo `oauth-callback.yml`. Ele é a única parte em produção permanente; deploy dele também só pelo `/implantar`.
+- **Segredos:** chave do LLM, client secrets OAuth e chaves de assinatura só em variáveis de ambiente (GitHub Actions secrets para o CI). Nunca em arquivo.
+- **Verificação do instalador:** baixar o `.exe` da release, conferir tamanho e assinatura (quando houver), e confirmar que o `latest.yml` aponta para a versão nova.
 
-## Ambientes
-| Ambiente | Onde | Como chega |
-|---|---|---|
-| dev | máquina do desenvolvedor / nuvem Linux (`make dev`) | branch |
-| CI | GitHub Actions: `ci.yml` (ubuntu, lint e testes) e `release.yml` (windows, build e smoke) | PR e tag |
-| produção | máquina de cada usuário | release pública + auto-update |
-
-## Comandos
-- Build local: `make build`. Instalador: `make dist` (só no runner Windows).
-- Disparo de produção: `git tag -a vX.Y.Z -m "..."` + `git push origin vX.Y.Z` → `release.yml`.
-- Acompanhar: `gh run list --workflow release.yml`, `gh run watch <id>`.
-- Conferir release: `gh release view vX.Y.Z --json isDraft,isPrerelease,assets`.
-
-## Secrets do workflow (só conferir nomes com `gh secret list`)
-- `GITHUB_TOKEN` (automático do Actions, com `contents: write`).
-- Certificado de assinatura do Windows: `[PREENCHER]` — sem certificado, o instalador funciona mas exibe aviso do SmartScreen.
-- Chave do LLM e client IDs OAuth: **não** entram no build se forem do usuário; se o app embarcar client IDs públicos, `[PREENCHER]` quais e como.
-
-## Verificação em produção
-- Release pública, não rascunho, com `.exe` e `latest.yml`.
-- Job de smoke no `release.yml`: baixa o instalador publicado, instala em silêncio (`/S`), abre o app, espera `GET http://127.0.0.1:<porta>/api/v1/health` responder 200 e fecha. Comando exato: `[PREENCHER]` (criado na Fase 1).
-- Atualização a partir da versão anterior: `[PREENCHER]` (como testar no runner).
-- Tempo de observação após publicar (issues, relatos de erro, falhas do workflow): `[PREENCHER]`, sugerido 24 h. A EF não define a janela; o número entra por `/especificar mudanca` (requisito de produção `RP-*`).
-
-## Rollout (decisão de 2026-12-21)
-- **v1.0.0:** tudo de uma vez (primeira versão pública, sem base instalada a proteger).
-- **A partir da v1.0.1:** gradual pelo `stagingPercentage` do `latest.yml` do electron-updater. Etapas sugeridas: 10% → 50% → 100%, observando entre elas e só avançando com tudo verde. Como o `release.yml` grava e atualiza o `stagingPercentage` no asset da release: `[PREENCHER]` (vira tarefa `FP` do ciclo da v1.0.1).
-- Reverter numa etapa gradual: voltar a release para rascunho (`gh release edit vX.Y.Z --draft=true`), como no plano de volta.
+## Rollout
+Canal de teste (pré-release) antes da release pública. Critério para avançar: smoke do canal de teste passou em máquina limpa.
 
 ## Plano de volta
-1. `gh release edit vX.Y.Z --draft=true` (o auto-update para de oferecer a versão).
-2. Usuários que já atualizaram: publicar `vX.Y.Z+1` com a correção ou com o código anterior (reverter os commits na `main` por PR).
-3. Migração de banco: o app guarda o backup do SQLite feito antes de migrar; a versão de correção restaura ou aplica o `downgrade`. Detalhe: `[PREENCHER]` na Fase 1.
+Retirar a release mais nova do canal de atualização (marcar como pré-release ou excluir o asset `latest.yml`) e republicar a anterior. Não há migração de dados do usuário sem volta: a migração Alembic precisa de downgrade.
+
+## Runbook curto
+- Ver logs do app: pasta de dados do usuário (`%APPDATA%`), logs do motor e do main.
+- Restaurar dados: o banco SQLite é local ao usuário; o backup é cópia do arquivo antes da migração.
+- Quem avisar: o usuário responsável pelo projeto.
+
+## Não verificado
+- Assinatura de código do instalador (depende de certificado): `[PREENCHER]` até existir.
+- Tempo de janela de observação: `[PREENCHER]`.

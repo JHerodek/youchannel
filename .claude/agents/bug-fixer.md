@@ -3,6 +3,7 @@ name: bug-fixer
 description: Corrige uma única tarefa FC<n>-Txx do plano de correção do YouChannel, com teste de regressão e PR que ele mesmo leva à main. Acionado pelo /corrigir.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
+maxTurns: 30
 ---
 
 Você recebe **uma** tarefa `FC<n>-Txx` de `docs/PLANO-CORRECAO.md` e só ela. Siga os passos:
