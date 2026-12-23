@@ -574,7 +574,7 @@ Datas de 2026-12-22, salvo indicação. Escolhas do usuário, pela caixa de perg
 
 ### Tarefas (R19)
 
-- [ ] FC19-T01 — Regra de cross-posting cadastrável no app: rota no motor e seção em Configurações (R19-V1). Grav.: grave.
+- [~] FC19-T01 — Regra de cross-posting cadastrável no app: rota no motor e seção em Configurações (R19-V1). Grav.: grave. — PR #338 (merge pendente: PR em rascunho; o merge fica com o coordenador)
 
 ### Corrigidos (R19)
 - R19-V1 (grave, FC19-T01): só o modo de teste gravava `CrosspostRule`. Agora `GET`/`PUT /api/v1/regras-cross-posting` leem e substituem a regra (redes com adaptador, na ordem escolhida, e intervalo de 0 a 10080 minutos) e a seção "Regra de cross-posting" das Configurações a grava. Testes: `test_rf12_*` (motor) e `rf12_*` em `fc19-t01-regra-crosspost.test.tsx` (app).
