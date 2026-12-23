@@ -59,10 +59,20 @@ jobs:
       - name: Lint e testes
         run: |
           make lint
-          # DIAGNÓSTICO TEMPORÁRIO (FP-T03): a saída completa do pytest vai ao artefato.
-          cd engine && uv run pytest -rfE --tb=short -p no:cacheprovider > ../pytest-win.log 2>&1; rc=$?
-          tail -60 ../pytest-win.log; [ $rc -eq 0 ] || exit $rc
-          cd .. && make test
+          make test
+        shell: bash
+
+      # DIAGNÓSTICO TEMPORÁRIO (FP-T03): só se os testes falharem, roda de novo os três
+      # arquivos de integração que falharam no Windows, com o traceback completo.
+      - name: Diagnóstico dos testes de integração
+        if: failure()
+        run: |
+          cd engine
+          uv run pytest --no-cov -p no:cacheprovider -rfE --tb=long \
+            tests/integration/test_r7_2_edicao_sem_truncado.py \
+            tests/integration/test_rf18_corte_silencio.py \
+            tests/integration/test_rf22_pasta_de_trabalho.py > ../pytest-win.log 2>&1
+          cat ../pytest-win.log | tail -400
         shell: bash
 
       - uses: actions/upload-artifact@v4
