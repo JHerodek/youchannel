@@ -762,6 +762,8 @@ export const CHAVES_DE_CONFIGURACAO = [
   'review_mode',
   'start_with_windows',
   'silence_cut_enabled',
+  'silence_threshold_db',
+  'silence_min_duration_s',
   'reframe_enabled',
   'captions_enabled',
   'thumbnails_enabled',
@@ -781,6 +783,20 @@ export const CHAVES_BOOLEANAS: readonly string[] = [
   'cleanup_enabled',
   'cleanup_raw_to_trash',
 ]
+
+/** Chaves numéricas, com a mesma faixa que o motor valida (RF-18). */
+export const FAIXAS_NUMERICAS: Readonly<Record<string, { min: number; max: number }>> = {
+  silence_threshold_db: { min: -90, max: 0 },
+  silence_min_duration_s: { min: 0.1, max: 60 },
+}
+
+/** Número decimal com ponto ou vírgula, dentro da faixa. */
+function numeroNaFaixa(texto: string, faixa: { min: number; max: number }): boolean {
+  const normalizado = texto.trim().replace(',', '.')
+  if (!/^-?\d+(\.\d+)?$/.test(normalizado)) return false
+  const numero = Number(normalizado)
+  return numero >= faixa.min && numero <= faixa.max
+}
 
 /** Etapas de edição escolhíveis por vídeo na Revisão (RF-22, F4-T06). */
 export const ETAPAS_DA_EDICAO = ['corte', 'reenquadramento', 'legendas', 'quadros'] as const
@@ -850,6 +866,10 @@ export function validaMudancasDeConfiguracao(args: readonly unknown[]): Mudancas
     if (CHAVES_BOOLEANAS.includes(chave)) {
       if (typeof valor !== 'boolean') throw new Error(`${chave} precisa ser booleano`)
     } else if (!aceitaTexto) {
+      throw new Error(`valor inválido para ${chave}`)
+    }
+    const faixa = FAIXAS_NUMERICAS[chave]
+    if (faixa && !numeroNaFaixa(valor as string, faixa)) {
       throw new Error(`valor inválido para ${chave}`)
     }
     ;(aceitas as Record<string, unknown>)[chave] = valor

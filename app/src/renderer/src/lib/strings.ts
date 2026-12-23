@@ -248,6 +248,11 @@ export const TEXTOS = {
     etapasEdicaoAjuda:
       'Cada vídeo pode mudar essas etapas na tela Revisão. Quadros e capa rodam depois dos metadados.',
     etapaCorte: 'Cortar silêncios',
+    limiarSilencio: 'Limiar do silêncio (dB)',
+    limiarSilencioAjuda:
+      'De -90 a 0. Áudio abaixo desse volume conta como silêncio; quanto mais perto de 0, mais trechos são cortados.',
+    duracaoSilencio: 'Duração mínima do silêncio (segundos)',
+    duracaoSilencioAjuda: 'De 0,1 a 60. Pausas mais curtas que isso são mantidas.',
     etapaReenquadramento: 'Reenquadrar para 9:16',
     etapaLegendas: 'Legendas queimadas',
     etapaQuadros: 'Quadros e capa',

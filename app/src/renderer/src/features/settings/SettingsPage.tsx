@@ -279,6 +279,20 @@ export function SettingsPage() {
               {rotulo}
             </label>
           ))}
+          <CampoTexto
+            id="limiar-silencio"
+            rotulo={textos.limiarSilencio}
+            ajuda={textos.limiarSilencioAjuda}
+            valor={String(valores.silence_threshold_db ?? '')}
+            onMudar={(v) => mudar('silence_threshold_db', v)}
+          />
+          <CampoTexto
+            id="duracao-silencio"
+            rotulo={textos.duracaoSilencio}
+            ajuda={textos.duracaoSilencioAjuda}
+            valor={String(valores.silence_min_duration_s ?? '')}
+            onMudar={(v) => mudar('silence_min_duration_s', v)}
+          />
         </fieldset>
         <fieldset className="space-y-2">
           <legend className="font-semibold">{textos.limpeza}</legend>
