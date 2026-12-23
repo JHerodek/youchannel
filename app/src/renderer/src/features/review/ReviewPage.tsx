@@ -9,6 +9,7 @@ import type {
   RevisaoDoVideo,
   VideoResumo,
 } from '../../../../shared/ipc'
+import { AvisosDoItem } from '../../lib/AvisosDoItem'
 import { TEXTOS } from '../../lib/strings'
 import { EVENTO_CONFIGURACOES_SALVAS } from '../settings/eventoDeConfiguracoes'
 import { EVENTO_PICOS_MUDARAM } from '../settings/eventoDePicos'
@@ -571,6 +572,7 @@ export function ReviewPage() {
               fuso &&
               ` · ${textos.agendadoPara(new Date(revisao.item.scheduledFor).toLocaleString('pt-BR', { timeZone: fuso }))}`}
           </p>
+          <AvisosDoItem avisos={revisao.item.warnings} />
           {video && (
             <div>
               <h3 className="font-semibold">{textos.videoTitulo}</h3>

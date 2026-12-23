@@ -48,7 +48,7 @@ describe('cliente HTTP do motor (main)', () => {
       progress: 100,
       attempts: 1,
       error: null,
-      result: { imported: 1, ignored: [{ path: '/x.txt', reason: 'não é vídeo' }] },
+      result: { imported: 1, ignored: [{ path: '/x.txt', reason: 'não é vídeo' }], itemIds: [1] },
     })
   })
 

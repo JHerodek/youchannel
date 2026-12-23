@@ -67,6 +67,8 @@ export interface VideoResumo {
   state: string
   durationMs: number | null
   scheduledFor: string | null
+  /** Códigos de aviso da importação (vídeo longo ou grande, RF-01). */
+  warnings?: string[]
 }
 
 export interface ListaDeVideos {
@@ -134,6 +136,8 @@ export interface ItemDaRevisao {
   durationMs: number | null
   approvedAt: string | null
   scheduledFor: string | null
+  /** Códigos de aviso da importação (vídeo longo ou grande, RF-01). */
+  warnings?: string[]
 }
 
 /** Revisão de um vídeo: transcrição, metadados por rede e estado da aprovação (RF-05). */
@@ -188,6 +192,8 @@ export interface IgnoradoNaImportacao {
 export interface ResultadoDeImportacao {
   imported: number
   ignored: IgnoradoNaImportacao[]
+  /** Ids dos itens criados por esta importação. */
+  itemIds?: number[]
 }
 
 /** Visão de um job da fila, sem os campos internos que o renderer não usa. */

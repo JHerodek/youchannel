@@ -1,5 +1,6 @@
 import { type DragEvent, useEffect, useState } from 'react'
-import type { JobResumo } from '../../../../shared/ipc'
+import type { JobResumo, VideoResumo } from '../../../../shared/ipc'
+import { AvisosDoItem } from '../../lib/AvisosDoItem'
 import { TEXTOS } from '../../lib/strings'
 import { caminhosArrastados, jobEstaConcluido } from './importacao'
 
@@ -123,6 +124,7 @@ function Resultado({ fase }: { fase: Fase }) {
   return (
     <div className="space-y-2">
       <p role="status">{TEXTOS.importar.concluido(job.result?.imported ?? 0)}</p>
+      <AvisosDosImportados itemIds={job.result?.itemIds ?? []} />
       <h3 className="font-medium">{TEXTOS.importar.ignorados}</h3>
       {ignorados.length === 0 ? (
         <p>{TEXTOS.importar.nenhumIgnorado}</p>
@@ -137,4 +139,31 @@ function Resultado({ fase }: { fase: Fase }) {
       )}
     </div>
   )
+}
+
+/** O resultado do job só traz os ids: os avisos de cada item vêm da lista de vídeos (RF-01). */
+function AvisosDosImportados({ itemIds }: { itemIds: number[] }) {
+  const [videos, setVideos] = useState<VideoResumo[]>([])
+  const chave = itemIds.join(',')
+
+  useEffect(() => {
+    if (chave === '') return
+    let ativo = true
+    const ids = new Set(chave.split(',').map(Number))
+    void window.youchannel
+      .listarVideos()
+      .then((lista) => {
+        if (ativo) setVideos(lista.items.filter((video) => ids.has(video.id)))
+      })
+      // Sem a lista, o aviso ainda aparece ao abrir o item na Revisão.
+      .catch(() => undefined)
+    return () => {
+      ativo = false
+      setVideos([])
+    }
+  }, [chave])
+
+  return videos.map((video) => (
+    <AvisosDoItem key={video.id} avisos={video.warnings} origem={video.sourcePath} />
+  ))
 }

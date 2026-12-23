@@ -780,10 +780,14 @@ Vulnerabilidades (`pnpm audit --prod` e `pip-audit`), sem correção nesta rodad
 
 ### Tarefas (R22)
 
-- [ ] FC22-T01 — RF-01, aviso de vídeo longo na tela (R22-V1). Grav.: crítica. Correção: o app lê `warnings` do item e mostra o aviso na Revisão/Importação. Aceite: teste `test_rf01_aviso_de_video_longo_aparece` no app.
+- [~] FC22-T01 — (PR aberto) — RF-01, aviso de vídeo longo na tela (R22-V1). Grav.: crítica. Correção: o app lê `warnings` do item e mostra o aviso na Revisão/Importação. Aceite: teste `test_rf01_aviso_de_video_longo_aparece` no app.
 - [ ] FC22-T02 — RF-17, legenda dentro da área segura em 9:16 (R22-V2). Grav.: alta. Correção: quebrar também pela largura estimada, ou reduzir a fonte. Decisão de `WrapStyle` (que muda "uma linha") vai para a caixa. Aceite: nenhum pixel de texto nas colunas da margem; teste com "Hoje vamos falar sobre planejamento financeiro" em 1080x1920.
 - [ ] FC22-T03 — RF-17, destaque por palavra até o início da próxima (R22-V3). Grav.: média. Aceite: teste com pausa de 0,5 a 0,8 s.
 - [ ] FC22-T04 — privacidade, nenhum texto do usuário em log nem em `Job.error` (R22-V4). Grav.: média. Correção: `hide_parameters=True` no `create_engine`; `Job.error` sem `{exc}` bruto. Aceite: teste de regressão no log.
+
+### Corrigidos (R22)
+
+- R22-V1 (crítica, FC22-T01): o motor gravava `Item.warnings` e a API devolvia o campo, mas o main o descartava (`paraVideo`, `paraRevisao`) e nenhuma tela o mostrava. Agora o aviso aparece na Importação, para os itens recém-importados (ids em `result.item_ids` do job), e na Revisão do item, com textos em `TEXTOS.avisosDoItem`. Teste: `test_rf01_aviso_de_video_longo_aparece` em `app/tests/unit/fc22-t01-aviso-video-longo.test.tsx`.
 
 ### Decisões tomadas (R22)
 

@@ -84,7 +84,11 @@ interface JobJson {
   progress: number
   attempts: number
   error: string | null
-  result: { imported?: number; ignored?: { path: string; reason: string }[] } | null
+  result: {
+    imported?: number
+    item_ids?: number[]
+    ignored?: { path: string; reason: string }[]
+  } | null
   publicacao_cancelada?: boolean
 }
 
@@ -803,6 +807,7 @@ function paraResultado(bruto: NonNullable<JobJson['result']>): ResultadoDeImport
   return {
     imported: bruto.imported ?? 0,
     ignored: (bruto.ignored ?? []).map((i) => ({ path: i.path, reason: i.reason })),
+    ...(bruto.item_ids ? { itemIds: bruto.item_ids } : {}),
   }
 }
 
@@ -814,6 +819,7 @@ interface ItemJson {
   duration_ms: number | null
   approved_at: string | null
   scheduled_for: string | null
+  warnings?: string[]
 }
 
 interface MiniaturasJson {
@@ -889,6 +895,7 @@ function paraVideo(item: ItemJson): VideoResumo {
     state: item.state,
     durationMs: item.duration_ms,
     scheduledFor: item.scheduled_for,
+    ...(item.warnings?.length ? { warnings: item.warnings } : {}),
   }
 }
 
@@ -901,6 +908,7 @@ function paraRevisao(dados: RevisaoJson): RevisaoDoVideo {
       durationMs: dados.item.duration_ms,
       approvedAt: dados.item.approved_at,
       scheduledFor: dados.item.scheduled_for,
+      ...(dados.item.warnings?.length ? { warnings: dados.item.warnings } : {}),
     },
     transcript: dados.transcript,
     redesSemConta: dados.networks_without_account ?? [],
