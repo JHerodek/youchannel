@@ -213,3 +213,46 @@ def test_rf21_put_aceita_chaves_de_limpeza(app: FastAPI) -> None:
         assert resposta.status_code == 200, resposta.text
         assert resposta.json()["values"]["cleanup_enabled"] == "0"
         assert resposta.json()["values"]["cleanup_raw_to_trash"] == "1"
+
+
+def test_rf18_put_grava_limiar_e_duracao_do_silencio(app: FastAPI) -> None:
+    with _cliente(app) as cliente:
+        padrao = cliente.get("/api/v1/settings", headers=AUTH).json()["values"]
+        assert padrao["silence_threshold_db"] == "-35"
+        assert padrao["silence_min_duration_s"] == "0.5"
+        resposta = cliente.put(
+            "/api/v1/settings",
+            headers=AUTH,
+            json={"silence_threshold_db": "-42", "silence_min_duration_s": "0,8"},
+        )
+        assert resposta.status_code == 200, resposta.text
+        valores = cliente.get("/api/v1/settings", headers=AUTH).json()["values"]
+        assert valores["silence_threshold_db"] == "-42"
+        assert valores["silence_min_duration_s"] == "0.8"
+        numeros = {"silence_threshold_db": -30.5, "silence_min_duration_s": 2}
+        resposta = cliente.put("/api/v1/settings", headers=AUTH, json=numeros)
+        assert resposta.status_code == 200, resposta.text
+        assert resposta.json()["values"]["silence_threshold_db"] == "-30.5"
+        assert resposta.json()["values"]["silence_min_duration_s"] == "2"
+
+
+@pytest.mark.parametrize(
+    ("campo", "valor"),
+    [
+        ("silence_threshold_db", 5),
+        ("silence_threshold_db", -120),
+        ("silence_threshold_db", "nan"),
+        ("silence_min_duration_s", -1),
+        ("silence_min_duration_s", 120),
+        ("silence_min_duration_s", "muito"),
+    ],
+)
+def test_rf18_silencio_fora_da_faixa_e_recusado_sem_gravar(
+    app: FastAPI, campo: str, valor: float | str
+) -> None:
+    resposta = _cliente(app).put("/api/v1/settings", json={campo: valor}, headers=AUTH)
+    assert resposta.status_code == 422
+    # A recusa vem da validação da faixa, não de campo desconhecido.
+    assert "silêncio" in resposta.text
+    with Session(app.state.engine) as session:
+        assert session.get(Setting, campo) is None

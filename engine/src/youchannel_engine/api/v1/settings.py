@@ -38,6 +38,9 @@ class ConfiguracoesIn(BaseModel):
     review_mode: str | None = None
     start_with_windows: bool | None = None
     silence_cut_enabled: bool | None = None
+    # Texto ou número: a faixa é validada no settings_store, que aceita vírgula decimal (RF-18).
+    silence_threshold_db: float | str | None = None
+    silence_min_duration_s: float | str | None = None
     reframe_enabled: bool | None = None
     captions_enabled: bool | None = None
     thumbnails_enabled: bool | None = None
