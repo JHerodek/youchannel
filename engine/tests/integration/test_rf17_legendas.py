@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 
 from youchannel_engine.pipeline.edit.captions import (
+    Palavra,
     blocos_de_legenda,
     palavras_da_transcricao,
     queima_legendas,
@@ -33,11 +34,11 @@ SEGMENTOS = [
 ]
 
 
-def _video_preto(caminho: Path) -> Path:
+def _video_preto(caminho: Path, largura: int = LARGURA, altura: int = ALTURA) -> Path:
     subprocess.run(
         [
             "ffmpeg", "-y", "-v", "error",
-            "-f", "lavfi", "-i", f"color=c=black:s={LARGURA}x{ALTURA}:d=4:r=10",
+            "-f", "lavfi", "-i", f"color=c=black:s={largura}x{altura}:d=4:r=10",
             "-c:v", "mpeg4", "-pix_fmt", "yuv420p", str(caminho),
         ],
         check=True, timeout=120, capture_output=True,
@@ -45,7 +46,9 @@ def _video_preto(caminho: Path) -> Path:
     return caminho
 
 
-def _quadro(video: Path, instante: float) -> np.ndarray:
+def _quadro(
+    video: Path, instante: float, largura: int = LARGURA, altura: int = ALTURA
+) -> np.ndarray:
     saida = subprocess.run(
         [
             "ffmpeg", "-v", "error", "-ss", f"{instante:.3f}", "-i", str(video),
@@ -53,7 +56,7 @@ def _quadro(video: Path, instante: float) -> np.ndarray:
         ],
         check=True, timeout=120, capture_output=True,
     )  # fmt: skip
-    return np.frombuffer(saida.stdout, dtype=np.uint8).reshape(ALTURA, LARGURA, 3)
+    return np.frombuffer(saida.stdout, dtype=np.uint8).reshape(altura, largura, 3)
 
 
 def _pixels_amarelos(quadro: np.ndarray) -> int:
@@ -80,6 +83,25 @@ def test_rf17_legenda_no_quadro(tmp_path: Path) -> None:
     assert _pixels_brancos(sem_legenda) == 0
     assert not list(tmp_path.glob("*.ass"))  # o ASS temporário foi apagado
     assert video.exists()  # o bruto não muda (RN-05)
+
+
+def test_fc22_t02_legenda_longa_nao_invade_as_margens(tmp_path: Path) -> None:
+    """RF-17: num 9:16 de 1080x1920, nenhum pixel de texto nas colunas das margens laterais."""
+    largura, altura, margem = 1080, 1920, 60
+    textos = "Hoje vamos falar sobre planejamento financeiro".split()
+    palavras = [Palavra(i * 0.5, i * 0.5 + 0.5, texto) for i, texto in enumerate(textos)]
+    blocos = blocos_de_legenda(palavras)
+    video = _video_preto(tmp_path / "bruto.mp4", largura, altura)
+    destino = tmp_path / "legendado.mp4"
+
+    queima_legendas(video, blocos, destino)
+
+    for bloco in blocos:
+        quadro = _quadro(destino, (bloco.inicio + bloco.fim) / 2, largura, altura)
+        assert _pixels_brancos(quadro) + _pixels_amarelos(quadro) > 500
+        # O contorno é preto sobre fundo preto: qualquer pixel claro é texto.
+        bordas = np.concatenate([quadro[:, :margem], quadro[:, -margem:]], axis=1)
+        assert int(bordas.max()) < 90, [p.texto for p in bloco.palavras]
 
 
 def test_fc1_t15_ass_por_item_e_apagado_mesmo_com_falha(
