@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import Literal, Protocol, runtime_checkable
 
 Privacidade = Literal["public", "unlisted", "private"]
 
@@ -85,3 +85,10 @@ class Publisher(Protocol):
     ) -> ResultadoEnvio: ...
 
     def status(self, token: str, external_id: str) -> EstadoPublicacao: ...
+
+
+@runtime_checkable
+class ComCapa(Protocol):
+    """Rede cuja API aceita capa enviada à parte do vídeo (RF-20)."""
+
+    def definir_capa(self, token: str, video_id: str, imagem: Path) -> None: ...

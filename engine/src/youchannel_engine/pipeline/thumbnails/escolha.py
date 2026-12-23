@@ -72,6 +72,14 @@ def lista_miniaturas(session: Session, item_id: int) -> list[Miniatura]:
     return miniaturas
 
 
+def imagem_escolhida(session: Session, item_id: int) -> Path | None:
+    """Arquivo da miniatura marcada pelo usuário; None sem escolha ou com o arquivo perdido."""
+    for derivado in _derivados_de_imagem(session, item_id):
+        if (derivado.params or {}).get("escolhida") and _tem_arquivo(Path(derivado.path)):
+            return Path(derivado.path)
+    return None
+
+
 def escolhe_miniatura(session: Session, item_id: int, derivado_id: int) -> None:
     """Marca `derivado_id` como escolhido e desmarca os outros do item."""
     alvo = session.get(Derivative, derivado_id)
