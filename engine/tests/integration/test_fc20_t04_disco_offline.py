@@ -86,8 +86,9 @@ def test_rf21_etapa_so_remove_a_linha_com_a_pasta_presente(
 def test_fc20_t04_regerar_corte_com_pasta_offline_mantem_a_linha(
     tmp_path: Path, banco: Engine
 ) -> None:
-    """Regerar o corte com a pasta do corte antigo offline não apaga a linha (RF-21)."""
+    """Regerar o corte com a pasta do corte antigo offline falha de forma temporária."""
     from youchannel_engine.db.models import Derivative
+    from youchannel_engine.jobs.errors import TemporaryJobError
     from youchannel_engine.pipeline.edit.handler import _remove_derivados_de_corte
 
     disco = tmp_path / "disco-offline"
@@ -97,7 +98,8 @@ def test_fc20_t04_regerar_corte_com_pasta_offline_mantem_a_linha(
         session.add(Derivative(item_id=item_id, kind="corte", path=str(antigo)))
         session.commit()
     with Session(banco) as session:
-        _remove_derivados_de_corte(session, item_id, tmp_path / "bruto.mp4", manter=None)
-        session.commit()
+        with pytest.raises(TemporaryJobError):
+            _remove_derivados_de_corte(session, item_id, tmp_path / "bruto.mp4", manter=None)
+        session.rollback()
     with Session(banco) as session:
         assert session.query(Derivative).filter_by(item_id=item_id).count() == 1

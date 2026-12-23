@@ -70,11 +70,12 @@ def _remove_derivados_de_corte(
             and (manter is None or not mesmo_arquivo(caminho, manter))
             and not e_video_bruto(session, caminho)
         ):
-            # Sem a pasta (disco ou rede offline), a ausência não prova que o arquivo saiu:
-            # a linha fica para a limpeza repetir (RF-21, FC20-T04).
+            # Sem a pasta (disco ou rede offline), a ausência não prova que o arquivo saiu, e o
+            # corte antigo continuaria valendo como vídeo final: o job tenta de novo
+            # (RF-21, FC21-T02).
             if not caminho.parent.is_dir():
-                _log.warning("edit: folder unavailable, keeping %s", caminho)
-                continue
+                _log.warning("edit: folder unavailable, retrying later for %s", caminho)
+                raise TemporaryJobError(f"pasta de derivados indisponível: {caminho.parent}")
             caminho.unlink(missing_ok=True)
         session.delete(antigo)
 
