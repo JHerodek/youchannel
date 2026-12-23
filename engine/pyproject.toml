@@ -46,10 +46,12 @@ python_version = "3.12"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=youchannel_engine --cov-report=term-missing --cov-fail-under=80 -m \"not slow\""
+addopts = "--cov --cov-report=term-missing --cov-fail-under=80 -m \"not slow\""
 markers = ["slow: usa o modelo real do Whisper; fora do make test padrão"]
 
 [tool.coverage.run]
+# Mede só o que os testes executam (RNF-10 em revisão): arquivos do motor nunca importados não contam.
+include = ["*/youchannel_engine/*"]
 omit = ["*/__main__.py"]
 
 [[tool.mypy.overrides]]

@@ -48,6 +48,9 @@ def criar_handler_reenquadrar(
             raise TemporaryJobError(str(erro)) from erro
 
         with Session(engine) as session:
+            # Pasta de trabalho trocada: o arquivo substituído sai da pasta anterior (RF-22).
+            substituidos = [a for a in _antigos(session, ctx.item_id) if Path(a.path) != destino]
+            remove_derivados(session, substituidos, pasta_derivados)
             _substitui(session, ctx.item_id, destino)
             session.commit()
         ctx.set_result({"reenquadrado": True, "com_rosto": resultado.com_rosto})

@@ -261,7 +261,7 @@ export const TEXTOS = {
       'Vale depois que todas as redes agendadas confirmam a publicação. O app nunca apaga o vídeo bruto em definitivo.',
     limpezaLigada: 'Apagar os arquivos gerados pelo app',
     limpezaBrutoNaLixeira: 'Mandar o vídeo bruto para a Lixeira (só com a limpeza ligada)',
-    emBreve: ['Horários de pico por rede (fase 3)', 'Etapas de edição ligadas (fase 4)'],
+    emBreve: ['Horários de pico por rede (fase 3)'],
     rotulosDeOpcao: {
       anthropic: 'Anthropic (Claude)',
       openai: 'OpenAI',

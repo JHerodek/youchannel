@@ -80,16 +80,30 @@ def saida_atomica(destino: Path) -> Iterator[Path]:
         parcial.unlink(missing_ok=True)
 
 
+# Nomes de `saida_atomica`, do `.ass` de legendas e capa e do grafo temporário do corte.
+_TEMPORARIO_DA_EDICAO = re.compile(
+    r"item-\d+-(sem-silencios|9x16|legendado)\.[0-9a-f]{8}\.parcial\.\w+"
+    r"|item-\d+-legendado\.ass|tmp[a-z0-9_]+\.ffgraph"
+)
+_TEMPORARIO_DA_CAPA = re.compile(r"(quadro-\d+|capa)\.[0-9a-f]{8}\.parcial\.jpg|capa\.ass")
+
+
 def apagar_parciais_orfaos(pasta: Path) -> None:
     """Apaga os temporários que um motor morto no meio do render deixou (R8-5).
 
     São as saídas parciais de `saida_atomica`, os grafos `.ffgraph` do corte de silêncios e os
-    `.ass` de legendas e capa, inclusive nas subpastas (`thumbnails-N`).
+    `.ass` de legendas e capa, inclusive nas subpastas (`thumbnails-N`). Só saem os nomes que o
+    app gera: a pasta pode estar na pasta de trabalho do usuário (RF-22).
 
     Só pode rodar sem workers ativos: um temporário em uso seria apagado.
     """
-    padroes = ("*.parcial.*", "*.ffgraph", "*.ass")
-    for parcial in [achado for padrao in padroes for achado in pasta.rglob(padrao)]:
+    achados = [
+        achado
+        for padrao, nome in (("*", _TEMPORARIO_DA_EDICAO), ("thumbnails-*/*", _TEMPORARIO_DA_CAPA))
+        for achado in pasta.glob(padrao)
+        if nome.fullmatch(achado.name)
+    ]
+    for parcial in achados:
         try:
             parcial.unlink(missing_ok=True)
         except OSError as erro:

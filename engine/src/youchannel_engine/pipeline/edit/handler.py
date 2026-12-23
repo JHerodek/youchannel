@@ -32,7 +32,6 @@ from youchannel_engine.pipeline.edit.silence import (
 )
 
 DERIVADO_CORTE = "corte"
-DERIVADOS_DIRNAME = "derivados"
 MINIMO_DE_FALA_S = 0.1
 
 
