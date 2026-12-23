@@ -65,6 +65,13 @@ export const TEXTOS = {
     cancelado: 'A importação foi cancelada.',
     erroEnvio: 'Não foi possível iniciar a importação. Confira se o motor está pronto.',
   },
+  /** Textos dos códigos de aviso que o motor grava no item (RF-01, RNF-12). */
+  avisosDoItem: {
+    duracao_acima_de_15_min:
+      'Vídeo com mais de 15 min: não há garantia de desempenho no hardware mínimo.',
+    tamanho_acima_de_2_gb:
+      'Vídeo com mais de 2 GB: não há garantia de desempenho no hardware mínimo.',
+  },
   fila: {
     titulo: 'Fila',
     vazia: 'Nenhum item na fila.',
