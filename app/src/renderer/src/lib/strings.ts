@@ -251,11 +251,12 @@ export const TEXTOS = {
     etapaReenquadramento: 'Reenquadrar para 9:16',
     etapaLegendas: 'Legendas queimadas',
     etapaQuadros: 'Quadros e capa',
-    emBreve: [
-      'Limpeza do bruto e envio para a Lixeira (fase 3)',
-      'Horários de pico por rede (fase 3)',
-      'Etapas de edição ligadas (fase 4)',
-    ],
+    limpeza: 'Limpeza após a publicação',
+    limpezaAjuda:
+      'Vale depois que todas as redes agendadas confirmam a publicação. O app nunca apaga o vídeo bruto em definitivo.',
+    limpezaLigada: 'Apagar os arquivos gerados pelo app',
+    limpezaBrutoNaLixeira: 'Mandar o vídeo bruto para a Lixeira (só com a limpeza ligada)',
+    emBreve: ['Horários de pico por rede (fase 3)', 'Etapas de edição ligadas (fase 4)'],
     rotulosDeOpcao: {
       anthropic: 'Anthropic (Claude)',
       openai: 'OpenAI',

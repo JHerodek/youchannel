@@ -99,7 +99,7 @@ describe('tela Configurações (RF-22)', () => {
   it('rf22_campos_fora_desta_fase_aparecem_desligados', async () => {
     instalar()
     render(<SettingsPage />)
-    const limpeza = await screen.findByRole('checkbox', { name: /Limpeza do bruto/ })
-    expect((limpeza as HTMLInputElement).disabled).toBe(true)
+    const picos = await screen.findByRole('checkbox', { name: /Horários de pico/ })
+    expect((picos as HTMLInputElement).disabled).toBe(true)
   })
 })

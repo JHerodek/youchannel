@@ -280,6 +280,25 @@ export function SettingsPage() {
             </label>
           ))}
         </fieldset>
+        <fieldset className="space-y-2">
+          <legend className="font-semibold">{textos.limpeza}</legend>
+          <p className="text-sm">{textos.limpezaAjuda}</p>
+          {(
+            [
+              ['cleanup_enabled', textos.limpezaLigada],
+              ['cleanup_raw_to_trash', textos.limpezaBrutoNaLixeira],
+            ] as const
+          ).map(([chave, rotulo]) => (
+            <label key={chave} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={valores[chave] === true}
+                onChange={(e) => mudar(chave, e.target.checked)}
+              />
+              {rotulo}
+            </label>
+          ))}
+        </fieldset>
       </fieldset>
 
       <fieldset className="space-y-3">
@@ -305,7 +324,7 @@ export function SettingsPage() {
 
 /** Liga/desliga como booleano; chave ausente continua ausente (não vira falso por engano). */
 function booleanoDoMotor(valor: string | undefined): boolean | undefined {
-  return valor === undefined ? undefined : valor === 'true'
+  return valor === undefined ? undefined : valor === 'true' || valor === '1'
 }
 
 function paraFormulario(valores: Record<string, string>): Valores {
@@ -316,6 +335,8 @@ function paraFormulario(valores: Record<string, string>): Valores {
     reframe_enabled: booleanoDoMotor(valores.reframe_enabled),
     captions_enabled: booleanoDoMotor(valores.captions_enabled),
     thumbnails_enabled: booleanoDoMotor(valores.thumbnails_enabled),
+    cleanup_enabled: booleanoDoMotor(valores.cleanup_enabled),
+    cleanup_raw_to_trash: booleanoDoMotor(valores.cleanup_raw_to_trash),
   }
 }
 

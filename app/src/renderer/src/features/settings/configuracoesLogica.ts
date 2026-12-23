@@ -34,7 +34,12 @@ export function mudancasAlteradas(
     const valorAtual = atual[chave]
     if (valorAtual === undefined) continue
     const texto = typeof valorAtual === 'boolean' ? String(valorAtual) : valorAtual
-    if ((original[chave] ?? '') === texto) continue
+    let anterior = original[chave] ?? ''
+    // A limpeza chega do motor como "1"/"0".
+    if (typeof valorAtual === 'boolean' && (anterior === '1' || anterior === '0')) {
+      anterior = String(anterior === '1')
+    }
+    if (anterior === texto) continue
     mudancas[chave] = valorAtual
   }
   return mudancas
