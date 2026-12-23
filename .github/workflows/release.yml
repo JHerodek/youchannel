@@ -62,46 +62,6 @@ jobs:
           make test
         shell: bash
 
-      # DIAGNÓSTICO TEMPORÁRIO (FP-T03): só se os testes falharem, roda de novo os três
-      # arquivos de integração que falharam no Windows, com o traceback completo.
-      - name: Diagnóstico dos testes de integração
-        if: failure()
-        run: |
-          cd engine
-          # Roda os três arquivos que falharam, com traceback completo.
-          uv run pytest --no-cov -p no:cacheprovider -rfE --tb=long \
-            tests/integration/test_rf18_corte_silencio.py \
-            tests/integration/test_rf22_pasta_de_trabalho.py > ../pytest-win.log 2>&1 || true
-          # E chama a detecção direto, para ver a exceção que o worker engole (SilenceError).
-          cat > ../diag_silencio.py <<'PY'
-          import importlib.util, traceback
-          from pathlib import Path
-          spec = importlib.util.spec_from_file_location("t18", "tests/integration/test_rf18_corte_silencio.py")
-          mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-          from youchannel_engine.pipeline.edit.silence import detectar_silencios, le_duracao
-          video = mod._video_com_silencio(Path("bruto_diag.mp4"))
-          from youchannel_engine.pipeline.edit.silence import cortar_silencios, intervalos_de_fala
-          try:
-              d = detectar_silencios(video, -35.0, 0.5, "ffmpeg")
-              print("DETECCAO", d)
-              fala = intervalos_de_fala(d.duracao_s, d.silencios)
-              print("FALA", fala)
-              cortar_silencios(video, fala, Path("saida_diag.mp4"), d.tem_video, "ffmpeg", d.duracao_s)
-              print("CORTE OK", Path("saida_diag.mp4").stat().st_size)
-          except BaseException:
-              traceback.print_exc()
-          PY
-          uv run python ../diag_silencio.py >> ../pytest-win.log 2>&1 || true
-          tail -c 60000 ../pytest-win.log
-        shell: bash
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: pytest-windows
-          if-no-files-found: ignore
-          path: pytest-win.log
-
       - name: Build do motor (PyInstaller) e do app
         run: make build
         shell: bash
