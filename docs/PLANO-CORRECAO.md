@@ -671,3 +671,40 @@ Linha de base sobre `origin/main` (f57cf24): motor 1175, app 615, Worker 30; `li
 - Inventário de documentos e organização: concluído, mas adiado. Os achados vão para a próxima rodada de limpeza, depois do `/corrigir`.
 - Varredura de dependências: `pnpm audit --prod` do app tem 1 achado moderado (`semver` 7.8.x, via `electron-updater`); motor tem `pillow` 13.0.0 com CVE-2026-137940 pelo `pip-audit`; Worker sem achados.
 - Licenças: pacotes do motor e do app sem copyleft forte; `certifi` e `tqdm` com MPL-2.0; FFmpeg GPL já decidido em 2026-12-15.
+
+
+## Rodada 20 (`/corrigir`, R2 sobre o empilhamento R19, 2026-12-23)
+
+Base: `fix/FC19-T08-sobre` (PR #344 a #347). Auditores: `logic-auditor` (cumprimento da EF) e `bug-hunter` (robustez). Gravidade mínima da R2: alta. Por decisão do usuário (2026-12-23), os médios também entram nesta rodada.
+
+### Tabela de achados
+
+| ID | Auditor | Local | Gravidade | Status |
+|---|---|---|---|---|
+| R2-B1 | bug-hunter | `pipeline/edit/handler.py:60-61`, `handler_reenquadrar.py:52-53`, `handler_legendas.py:65-66`, `thumbnails/handler.py:88-90`: apaga o derivado antigo comparando textos de caminho; caminhos que são o mesmo arquivo (link, `..`) apagam o resultado recém-gravado | alta | FC20-T01 |
+| R2-B2 / R2-A1 | bug-hunter e logic-auditor | `jobs/chain.py:35` e `mkdir` das etapas: pasta indisponível vira falha definitiva; a decisão de 2026-12-23 é falhar e repetir | alta | FC20-T02 |
+| R2-B3 | bug-hunter | `handler_reenquadrar.py:42-46`, `handler_legendas.py:55-59`, `handler.py:118-122`: se o destino é o próprio bruto, o `os.replace` o sobrescreve (RN-05) | média | FC20-T03 |
+| R2-A2 / R2-B4 | logic-auditor e bug-hunter | `jobs/cleanup.py:105-109`, `pipeline/edit/etapas.py:126-132`: com o disco offline, `unlink(missing_ok=True)` apaga a linha e o arquivo nunca sai | média | FC20-T04 |
+| R2-A3 | logic-auditor | `TabelaDePicoPanel.tsx:88-107` e `ReviewPage.tsx:180`: salvar a tabela não atualiza o horário de um vídeo já aberto na Revisão (RF-11) | média | FC20-T05 |
+
+### Tarefas (R20)
+
+- [ ] FC20-T01 — Não apagar o arquivo recém-gerado quando o antigo e o novo são o mesmo arquivo (R2-B1). Grav.: alta. Correção: comparar por identidade (`os.path.samefile` ou `resolve()` nos dois lados) antes de apagar, nos quatro handlers. Aceite: teste de regressão `test_alias` (corte, 9:16, legendas e quadros, com `..` e symlink) falha antes e passa depois. Depende de: nada.
+- [ ] FC20-T02 — Pasta de trabalho indisponível vira erro temporário (R2-B2, R2-A1). Grav.: alta. Correção: converter `OSError` da preparação da pasta em `TemporaryJobError` (na `na_pasta_de_derivados` ou no `mkdir` dos handlers); o job volta à fila. Aceite: teste `test_rf22_pasta_indisponivel_volta_para_a_fila` falha antes (estado `falhou`) e passa depois (`na_fila`). Depende de: nada.
+- [ ] FC20-T03 — Não sobrescrever o vídeo bruto (R2-B3). Grav.: média. Correção: recusar a etapa, ou usar outro nome, quando o destino for o próprio `source_path`. Aceite: teste `test_c_bruto_nao_e_sobrescrito` (os bytes do bruto não mudam). Depende de: FC20-T01 (mesmos handlers).
+- [ ] FC20-T04 — Limpeza com disco offline mantém a linha (R2-A2, R2-B4). Grav.: média. Correção: só tratar o arquivo como já apagado quando a pasta-mãe existir; senão, registrar e manter a linha para `repetir_limpezas_pendentes`. Aceite: teste `test_rf21_disco_offline_mantem_a_linha` falha antes e passa depois. Depende de: nada.
+- [ ] FC20-T05 — Salvar ou restaurar a tabela de picos atualiza a Revisão (R2-A3). Grav.: média. Correção: disparar `EVENTO_PICOS_MUDARAM` após salvar ou restaurar; a Revisão reconsulta o próximo horário sem apagar o horário digitado. Aceite: teste no app em que o horário sugerido muda depois de salvar (falha antes, passa depois). Depende de: nada.
+
+### Problemas conhecidos (R20, abaixo da gravidade mínima)
+
+- R2-B5 (baixa): `etapas.py:99-108` e `:126`: com `derivados` como link para outra pasta, o caminho resolvido não bate com o nome; a linha some e o arquivo fica. Reproduzir: `test_c_derivados_symlink`.
+- R2-B6 (baixa): `main.py:335-336`: a subida não varre a pasta de trabalho anterior; um `.parcial` gerado antes da troca fica órfão. Reproduzir: `test_orfao_pasta_anterior`.
+- R2-B7 (baixa): `silence.py:102`: o glob `thumbnails-*/*` apaga um `capa.ass` do usuário em `thumbnails-minhas`. Reproduzir: `test_c_capa_ass_do_usuario`. Observação: toca arquivo do usuário; a correção é pequena (exigir `thumbnails-\d+`) e pode entrar na R3 se o usuário preferir.
+- R2-B8 (baixa): `settings_store.py:66`: a pasta é criada mesmo quando a gravação dá 422. Reproduzir: `test_c_pasta_criada_com_422`.
+- R2-B9 (baixa): `TabelaDePicoPanel.tsx:98-103`: edição feita durante o salvamento é descartada. Reproduzir: `race.test.tsx` (esperado "15", recebido "10").
+- R2-A4 (baixa, decisão do usuário 2026-12-23): o ciclo de publicação com a janela fechada não tem teste do ícone da bandeja (a lógica está correta).
+
+### Decisões tomadas (R20)
+
+- 2026-12-23, R2-A2/A3: corrigir os médios agora, rodada extra só de correção (escolha do usuário, Recomendado).
+- 2026-12-23, R2-A4: registrar como conhecido (escolha do usuário, Recomendado).
