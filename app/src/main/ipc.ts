@@ -55,7 +55,6 @@ import {
   validaRedeDaTabelaDePico,
   Compromisso,
   ListaDeCompromissos,
-  ListaDeLembretes,
   NovoCompromisso,
   validaNovoCompromisso,
   validaEdicaoDeCompromisso,
@@ -145,7 +144,6 @@ export interface AppointmentHandlers {
   criar: (novo: NovoCompromisso) => Promise<Compromisso>
   atualizar: (compromissoId: number, dados: NovoCompromisso) => Promise<Compromisso>
   cancelar: (compromissoId: number) => Promise<Compromisso>
-  lembretes: () => Promise<ListaDeLembretes>
 }
 
 /** Canais de compromissos (RF-30): validam a entrada e enviam ao motor. */
@@ -161,7 +159,6 @@ export function registerAppointmentHandlers(ipc: IpcMainLike, handlers: Appointm
   ipc.handle(IPC_CHANNELS.cancelarCompromisso, (_event, ...args) =>
     handlers.cancelar(validaIdDoCompromisso(args)),
   )
-  handleWithoutArguments(ipc, IPC_CHANNELS.lembretesVencidos, () => handlers.lembretes())
 }
 
 export interface AgendaHandlers {

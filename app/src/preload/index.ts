@@ -21,7 +21,6 @@ import {
   type ModoDeSincronizacao,
   type Compromisso,
   type ListaDeCompromissos,
-  type ListaDeLembretes,
   type NovoCompromisso,
   type ColetaDeMetricas,
   type DetalheDaPublicacao,
@@ -79,8 +78,6 @@ const api: YouChannelApi = {
     ipcRenderer.invoke(IPC_CHANNELS.atualizarCompromisso, compromissoId, dados),
   cancelarCompromisso: (compromissoId: number): Promise<Compromisso> =>
     ipcRenderer.invoke(IPC_CHANNELS.cancelarCompromisso, compromissoId),
-  lembretesVencidos: (): Promise<ListaDeLembretes> =>
-    ipcRenderer.invoke(IPC_CHANNELS.lembretesVencidos),
   statusAgendaGoogle: (): Promise<AgendaGoogle> =>
     ipcRenderer.invoke(IPC_CHANNELS.statusAgendaGoogle),
   conectarAgendaGoogle: (): Promise<AgendaGoogle> =>

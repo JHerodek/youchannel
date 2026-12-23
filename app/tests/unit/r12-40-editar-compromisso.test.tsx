@@ -62,7 +62,6 @@ describe('R12-40: editar compromisso (RF-30)', () => {
       criar: vi.fn(),
       atualizar,
       cancelar: vi.fn(),
-      lembretes: vi.fn(),
     })
     const canal = canais.get('appointments:update')!
 

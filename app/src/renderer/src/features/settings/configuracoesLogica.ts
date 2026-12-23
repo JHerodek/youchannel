@@ -17,10 +17,6 @@ export const FUSOS_SUGERIDOS: readonly string[] = [
 /** Idiomas oferecidos para transcrição e metadados; `auto` segue o idioma detectado. */
 export const IDIOMAS: readonly string[] = ['auto', 'pt', 'en', 'es']
 
-export function ehChavePersistida(chave: string): chave is ChaveDeConfiguracao {
-  return (CHAVES_DE_CONFIGURACAO as readonly string[]).includes(chave)
-}
-
 /**
  * Só o que mudou em relação ao que o motor devolveu. O booleano do início com o Windows
  * chega como texto ("true"/"false") do motor e como booleano da tela.

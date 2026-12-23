@@ -43,10 +43,10 @@ O instalador traz o FFmpeg, em um build **GPL** (inclui `libx264`). Por isso, o 
 
 ## Desenvolvimento
 
-O projeto tem duas partes: `app/` (Electron, React e TypeScript) e `engine/` (motor Python). Os comandos ficam no `Makefile`:
+O projeto tem três partes: `app/` (Electron, React e TypeScript), `engine/` (motor Python) e `services/oauth-callback/` (Cloudflare Worker do callback OAuth). Os comandos ficam no `Makefile`:
 
 ```bash
-make install   # instala as dependências das duas partes
+make install   # instala as dependências das três partes
 make dev       # app em modo de desenvolvimento, com o motor
 make test      # testes com cobertura mínima de 80%
 make lint      # ruff, mypy, eslint, prettier e tsc

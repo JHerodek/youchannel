@@ -34,7 +34,7 @@ Padrão: convenção oficial de cada stack (layout do electron-vite no app; paco
 │   │   ├── db/                 modelos e sessão SQLAlchemy
 │   │   ├── jobs/               fila persistida em SQLite e workers
 │   │   ├── pipeline/           importer/, transcribe/, metadata/, edit/, thumbnails/, automatico.py
-│   │   ├── scheduler/          calendário, horários de pico, regras de cross-posting
+│   │   ├── scheduler/          despacho, horários de pico, regras de cross-posting, lembretes; calendar_sync/ (Google Agenda)
 │   │   ├── comments/           coleta e análise de comentários
 │   │   └── publishers/         um adaptador por rede: base.py, youtube.py, instagram.py, tiktok.py…
 │   └── tests/                  unit/, integration/, contract/ (mocks gravados das APIs), perf/ (medições), fixtures/ (vídeos sintéticos)
@@ -50,4 +50,4 @@ Padrão: convenção oficial de cada stack (layout do electron-vite no app; paco
 - Regra de negócio e processamento: `engine/src/youchannel_engine/`, nunca no app.
 - Testes ao lado da parte que testam (`app/tests`, `engine/tests`, `services/oauth-callback/tests`). Fixtures de vídeo: só arquivos pequenos e sintéticos gerados por FFmpeg, nunca vídeos reais.
 - Scripts utilitários: `scripts/` na raiz.
-- Documentação gerada (arquitetura, dados, API, ADRs, manual): `docs/manual/`. Documentos do ciclo (EF, planos, implantação): `docs/`, sem subpastas.
+- Documentação gerada (arquitetura, dados, API, ADRs, manual): `docs/manual/`. Documentos do ciclo (EF, planos, implantação): `docs/`; o detalhe das tarefas pendentes fica em `docs/tarefas/`.

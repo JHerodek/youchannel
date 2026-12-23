@@ -189,8 +189,6 @@ export const TEXTOS = {
       `Já aprovado, com conta conectada e sem agendamento em ${redes.join(', ')}. ` +
       'Os metadados aprovados são usados e o horário acima vale para essas redes.',
     descartar: 'Descartar',
-    aprovado: 'Aprovado',
-    descartado: 'Descartado',
     agendadoPara: (data: string): string => `Agendado para ${data}`,
     estados: {
       transcrito: 'Pronto para revisão',
@@ -305,7 +303,6 @@ export const TEXTOS = {
   },
   calendario: {
     titulo: 'Calendário',
-    tituloLista: 'Lista de publicações',
     semana: 'Semana',
     mes: 'Mês',
     lista: 'Lista',
@@ -350,7 +347,6 @@ export const TEXTOS = {
       erro: 'Erro',
     } as Record<string, string>,
     novaData: 'Nova data',
-    reagendar: 'Mudar a data',
     redes: {
       youtube: 'YouTube',
       instagram: 'Instagram',
@@ -373,7 +369,6 @@ export const TEXTOS = {
     youtube: 'YouTube',
     instagram: 'Instagram',
     conectada: 'Conectada',
-    desconectada: 'Desconectada',
     nenhuma: 'Nenhum canal conectado.',
     conectar: 'Conectar YouTube',
     conectarInstagram: 'Conectar Instagram',
@@ -455,7 +450,6 @@ export const TEXTOS = {
     tentarDeNovo: 'Tentar de novo',
   },
   compromissos: {
-    titulo: 'Compromissos',
     tipo: 'Tipo',
     tipos: {
       gravacao: 'Gravação',

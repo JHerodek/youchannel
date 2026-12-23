@@ -98,7 +98,7 @@ Fonte: https://developers.google.com/identity/protocols/oauth2/native-app
 1. Hashtags: quantidade máxima por publicação do YouTube não encontrada. Bloqueia o ajuste automático de hashtags (F2-2-T05) até achar a fonte.
 2. Custo de quota de `thumbnails.set` não encontrado.
 3. Texto exato da revogação de 02/11/2026 e dos limites de tags: conferir na página antes de implementar (`trecho`).
-4. Checklist `docs/APROVACOES-REDES.md`: atualizar a parte de visibilidade do YouTube (fora do escopo desta tarefa).
+4. Resolvida: `docs/APROVACOES-REDES.md` já registra a revogação da regra de visibilidade do YouTube.
 
 ---
 

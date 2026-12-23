@@ -18,15 +18,6 @@ from sqlalchemy.orm import Session
 
 from youchannel_engine.db.models import PeakHour, Setting
 
-DIAS_DA_SEMANA: tuple[str, ...] = (
-    "segunda",
-    "terça",
-    "quarta",
-    "quinta",
-    "sexta",
-    "sábado",
-    "domingo",
-)
 _PREFIXO_MARCA = "peaks_seeded:"
 _DIAS_DE_BUSCA = 8
 
