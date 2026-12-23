@@ -785,6 +785,7 @@ Vulnerabilidades (`pnpm audit --prod` e `pip-audit`), sem correção nesta rodad
 - [~] FC22-T03 — (PR aberto) — RF-17, destaque por palavra até o início da próxima (R22-V3). Grav.: média. Aceite: teste com pausa de 0,5 a 0,8 s.
 - [~] FC22-T04 — (PR aberto) — privacidade, nenhum texto do usuário em log nem em `Job.error` (R22-V4). Grav.: média. Correção: `hide_parameters=True` no `create_engine`; `Job.error` sem `{exc}` bruto. Aceite: teste de regressão no log.
 - [~] FC22-T05 — (PR aberto) — RF-17, palavra de duração zero isolada sumia do vídeo (regressão da FC22-T02). Grav.: média. Correção: duração mínima de 1 cs, tirada do bloco vizinho. Aceite: todo `Dialogue` com fim maior que o início e nenhum texto perdido.
+- [~] FC22-T06 — (PR aberto) — RF-17, legenda cortada em vídeo mais estreito que 9:16 sem reenquadramento (R2-2). Grav.: média. Correção: linha útil proporcional à proporção do vídeo. Aceite: nenhum pixel de texto nas colunas da margem em 1080x2400; 1080x1920 idêntico.
 
 ### Corrigidos (R22)
 
@@ -793,6 +794,7 @@ Vulnerabilidades (`pnpm audit --prod` e `pip-audit`), sem correção nesta rodad
 - R22-V3 (média, FC22-T03): cada `\k` recebia só a duração da palavra e ignorava a pausa até a próxima, então o destaque se adiantava dentro do bloco. Agora cada `\k` vai do início da palavra ao da próxima (na última, ao fim do bloco), pela diferença entre instantes já em centésimos, e a soma bate com o tempo do evento. Testes: `test_fc22_t03_destaque_acompanha_a_pausa` e `test_fc22_t03_soma_dos_k_bate_com_o_tempo_do_bloco` em `engine/tests/unit/test_captions.py`.
 - R22-V4 (média, FC22-T04): o engine não escondia os parâmetros, e o worker levava a exceção bruta ao `motor.log` e a `Job.error`, então uma falha de gravação expunha a transcrição. Agora o `create_engine` usa `hide_parameters=True` e, em exceções do SQLAlchemy, o log fica com tipo e pilha e `Job.error` com tipo e mensagem genérica; retentativa e estados não mudaram. Testes: `test_fc22_t04_*` em `engine/tests/integration/test_fc22_t04_log_sem_texto.py`.
 - Regressão da FC22-T02 (média, FC22-T05): a quebra por largura podia isolar uma palavra com `start == end`, e o evento ASS com fim igual ao início nunca aparecia. Agora o evento dura ao menos 1 cs, tirado do bloco anterior (ou do seguinte, no começo do vídeo), e os `\k` acompanham os novos limites. Teste: `test_fc22_t05_palavra_de_duracao_zero_aparece` em `engine/tests/unit/test_captions.py`.
+- R2-2 (média, FC22-T06): a quebra supunha um quadro 1080x1920, mas o libass amplia a fonte pela altura, e em vídeo mais estreito que 9:16 (ex.: 1080x2400) com reenquadramento desligado o texto era cortado. Agora a queima lê as dimensões do vídeo, encolhe a linha útil pela proporção, redivide o bloco em menos palavras e só reduz a fonte na palavra que sozinha não cabe; em 9:16 ou mais largo nada muda. Testes: `test_fc22_t06_video_mais_estreito_que_9_16_usa_largura_util_proporcional` e `test_fc22_t06_9_16_e_mais_largo_nao_mudam` em `engine/tests/unit/test_captions.py`; `test_fc22_t06_video_estreito_nao_invade_as_margens` em `engine/tests/integration/test_rf17_legendas.py`.
 
 ### Decisões tomadas (R22)
 
@@ -800,3 +802,4 @@ Vulnerabilidades (`pnpm audit --prod` e `pip-audit`), sem correção nesta rodad
 - 2026-12-23, FC22-T02: legenda que passa da borda em 9:16 — menos palavras por bloco (quebra também pela largura estimada), sem mudar `WrapStyle` nem a fonte.
 - 2026-12-23, FC22-T02: palavra sozinha ou segmento sem `words` mais largo que a linha — reduzir a fonte só nesse bloco (`\fs`), sem cortar texto; segmento sem `words` é dividido em palavras com tempo proporcional.
 - 2026-12-23, FC22-T05: palavra de duração zero em bloco isolado (R2-1) — corrigir agora, com duração mínima de 1 cs tirada do bloco vizinho.
+- 2026-12-23, FC22-T06: legenda cortada em vídeo mais estreito que 9:16 com reenquadramento desligado (R2-2) — ajustar pela proporção do vídeo.
