@@ -765,17 +765,21 @@ export const CHAVES_DE_CONFIGURACAO = [
   'reframe_enabled',
   'captions_enabled',
   'thumbnails_enabled',
+  'cleanup_enabled',
+  'cleanup_raw_to_trash',
   'youtube_visibility',
 ] as const
 export type ChaveDeConfiguracao = (typeof CHAVES_DE_CONFIGURACAO)[number]
 
-/** Chaves de configuração que são liga/desliga (o motor guarda "true" ou "false"). */
+/** Chaves de configuração que são liga/desliga (o motor guarda as de limpeza como "1"/"0"). */
 export const CHAVES_BOOLEANAS: readonly string[] = [
   'start_with_windows',
   'silence_cut_enabled',
   'reframe_enabled',
   'captions_enabled',
   'thumbnails_enabled',
+  'cleanup_enabled',
+  'cleanup_raw_to_trash',
 ]
 
 /** Etapas de edição escolhíveis por vídeo na Revisão (RF-22, F4-T06). */

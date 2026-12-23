@@ -20,7 +20,7 @@ function fakeIpc() {
 
 describe('RF-22 e RN-08: entrada das Configurações validada no main', () => {
   it('rf22_recusa_chave_fora_da_lista_de_configuracao', () => {
-    expect(() => validaMudancasDeConfiguracao([{ cleanup_raw_to_trash: true }])).toThrow(
+    expect(() => validaMudancasDeConfiguracao([{ silence_threshold_db: '-35' }])).toThrow(
       /desconhecida/,
     )
     expect(() => validaMudancasDeConfiguracao([{ timezone: 1 }])).toThrow(/inválido/)
