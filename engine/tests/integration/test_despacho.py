@@ -44,8 +44,6 @@ from youchannel_engine.scheduler.dispatch import (
     PUBLICADO,
     criar_handler_publicacao,
     enfileira_vencidas,
-    publicar_agora,
-    remarcar,
 )
 
 AGORA = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
@@ -218,22 +216,6 @@ def test_rn07_atraso_maior_pergunta(banco: Engine, tmp_path: Path) -> None:
     assert enfileira_vencidas(banco, JobQueue(banco), AGORA) == []
     assert _estado(banco, pid)[0] == ATRASADO
     assert _jobs(banco) == []  # não publica sem decisão do usuário
-
-
-def test_rn07_publicar_agora_e_remarcar(banco: Engine, tmp_path: Path) -> None:
-    pid = _publicacao(banco, tmp_path, agendada=AGORA - timedelta(hours=3), estado=ATRASADO)
-
-    publicar_agora(banco, pid, AGORA)
-    assert _estado(banco, pid)[0] == AGENDADO
-    assert enfileira_vencidas(banco, JobQueue(banco), AGORA) == [pid]
-
-    with pytest.raises(ValueError, match="atrasada"):
-        remarcar(banco, pid, AGORA + timedelta(days=1), AGORA)
-
-    outra = _publicacao(banco, tmp_path, agendada=AGORA - timedelta(hours=5), estado=ATRASADO)
-    remarcar(banco, outra, AGORA + timedelta(days=1), AGORA)
-    with Session(banco) as session:
-        assert session.get(Publication, outra).scheduled_for == AGORA + timedelta(days=1)  # type: ignore[union-attr]
 
 
 def test_rf15_rede_nativa_antecipa_ate_24h(banco: Engine, tmp_path: Path) -> None:

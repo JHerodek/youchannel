@@ -189,29 +189,6 @@ def _transita_se_igual(
     return int(cast(Any, resultado).rowcount) == 1
 
 
-def publicar_agora(engine: Engine, publicacao_id: int, agora: datetime) -> None:
-    """RN-07, opção "Publicar agora" para publicação atrasada."""
-    _reagenda(engine, publicacao_id, agora, agora)
-
-
-def remarcar(engine: Engine, publicacao_id: int, novo_horario: datetime, agora: datetime) -> None:
-    """RN-07, opção "Remarcar" (o próximo pico vem da F3-3-T01)."""
-    _reagenda(engine, publicacao_id, _utc(novo_horario), agora)
-
-
-def _reagenda(engine: Engine, publicacao_id: int, horario: datetime, agora: datetime) -> None:
-    with Session(engine) as session:
-        publicacao = session.get(Publication, publicacao_id)
-        if publicacao is None:
-            raise LookupError(f"publicação {publicacao_id} não existe")
-        if publicacao.state != ATRASADO:
-            raise ValueError("só publicação atrasada pode ser publicada agora ou remarcada")
-        publicacao.state = AGENDADO
-        publicacao.scheduled_for = horario
-        publicacao.updated_at = agora
-        session.commit()
-
-
 # Redes cujo envio confere a sessão (ou contêiner) antiga antes de criar outra (R7-1, R8-2).
 REDES_COM_SESSAO_ANTERIOR = ("youtube", "instagram", "tiktok")
 

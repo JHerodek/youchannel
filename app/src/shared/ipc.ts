@@ -46,7 +46,6 @@ export const IPC_CHANNELS = {
   criarCompromisso: 'appointments:create',
   atualizarCompromisso: 'appointments:update',
   cancelarCompromisso: 'appointments:cancel',
-  lembretesVencidos: 'appointments:due-reminders',
   statusAgendaGoogle: 'calendar:status',
   conectarAgendaGoogle: 'calendar:connect',
   definirSincronizacaoAgenda: 'calendar:sync',
@@ -459,7 +458,6 @@ export interface YouChannelApi {
   criarCompromisso: (novo: NovoCompromisso) => Promise<Compromisso>
   atualizarCompromisso: (compromissoId: number, dados: NovoCompromisso) => Promise<Compromisso>
   cancelarCompromisso: (compromissoId: number) => Promise<Compromisso>
-  lembretesVencidos: () => Promise<ListaDeLembretes>
   lerTabelaDePicos: () => Promise<TabelaDePico[]>
   gravarJanelasDePico: (rede: string, janelas: JanelaDePico[]) => Promise<TabelaDePico>
   restaurarPicoPadrao: (rede: string) => Promise<TabelaDePico>

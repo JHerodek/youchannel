@@ -458,7 +458,6 @@ void app.whenReady().then(() => {
     criar: (novo) => motorPronto().criarCompromisso(novo),
     atualizar: (compromissoId, dados) => motorPronto().atualizarCompromisso(compromissoId, dados),
     cancelar: (compromissoId) => motorPronto().cancelarCompromisso(compromissoId),
-    lembretes: () => motorPronto().lembretesVencidos(),
   })
   registerAgendaHandlers(ipcMain, {
     status: () => motorPronto().statusAgendaGoogle(),

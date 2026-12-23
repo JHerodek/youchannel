@@ -69,7 +69,6 @@ describe('canais de compromissos no main (RF-30)', () => {
       criar: vi.fn(async () => ({ id: 1 }) as never),
       atualizar: vi.fn(async () => ({ id: 1 }) as never),
       cancelar: vi.fn(async () => ({ id: 2 }) as never),
-      lembretes: vi.fn(async () => ({ items: [] })),
     }
     registerAppointmentHandlers(ipc, handlers)
 
@@ -83,9 +82,6 @@ describe('canais de compromissos no main (RF-30)', () => {
 
     await canais.get(IPC_CHANNELS.cancelarCompromisso)?.({}, 2)
     expect(handlers.cancelar).toHaveBeenCalledWith(2)
-
-    await canais.get(IPC_CHANNELS.lembretesVencidos)?.({})
-    expect(handlers.lembretes).toHaveBeenCalledOnce()
 
     expect(() => canais.get(IPC_CHANNELS.cancelarCompromisso)?.({}, 'x')).toThrow()
     expect(handlers.cancelar).toHaveBeenCalledOnce()
