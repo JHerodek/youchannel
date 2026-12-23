@@ -6,6 +6,7 @@ Vídeo sintético 1080×1920 preto de 4 s, palavras com tempo conhecido. Sem red
 from __future__ import annotations
 
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -120,6 +121,58 @@ def test_fc22_t06_video_estreito_nao_invade_as_margens(tmp_path: Path) -> None:
         assert _pixels_brancos(quadro) + _pixels_amarelos(quadro) > 500
         bordas = np.concatenate([quadro[:, :margem], quadro[:, -margem:]], axis=1)
         assert int(bordas.max()) < 90, palavra.texto
+
+
+def _quadros(video: Path) -> np.ndarray:
+    saida = subprocess.run(
+        [
+            "ffmpeg", "-v", "error", "-i", str(video),
+            "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
+        ],
+        check=True, timeout=120, capture_output=True,
+    )  # fmt: skip
+    return np.frombuffer(saida.stdout, dtype=np.uint8).reshape(-1, ALTURA, LARGURA, 3)
+
+
+def test_fc22_t07_palavra_zerada_aparece_em_algum_quadro(tmp_path: Path) -> None:
+    """RF-17: a 30 fps, a palavra de duração zero tem de ocupar ao menos um quadro."""
+    tempos = [
+        ("desenvolvimento", 0.0, 0.6),
+        ("profissional", 0.6, 1.1),
+        ("internacionalização", 1.1, 1.1),
+        ("responsabilidade", 1.1, 1.8),
+    ]
+    blocos = blocos_de_legenda([Palavra(i, f, t) for t, i, f in tempos])
+    # Mesmos tempos, só sem o texto da palavra: a diferença entre os vídeos é ela.
+    sem_palavra = [
+        replace(
+            b,
+            palavras=tuple(
+                replace(p, texto="") if p.texto == "internacionalização" else p for p in b.palavras
+            ),
+        )
+        for b in blocos
+    ]
+    video = tmp_path / "bruto.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-v", "error",
+            "-f", "lavfi", "-i", f"color=c=black:s={LARGURA}x{ALTURA}:d=2:r=30",
+            "-c:v", "mpeg4", "-pix_fmt", "yuv420p", str(video),
+        ],
+        check=True, timeout=120, capture_output=True,
+    )  # fmt: skip
+
+    queima_legendas(video, blocos, tmp_path / "com.mp4")
+    queima_legendas(video, sem_palavra, tmp_path / "sem.mp4")
+
+    com, sem = _quadros(tmp_path / "com.mp4"), _quadros(tmp_path / "sem.mp4")
+    diferentes = [
+        i
+        for i, (a, b) in enumerate(zip(com, sem, strict=True))
+        if _pixels_brancos(a) + _pixels_amarelos(a) > _pixels_brancos(b) + _pixels_amarelos(b) + 500
+    ]
+    assert diferentes
 
 
 def test_fc1_t15_ass_por_item_e_apagado_mesmo_com_falha(

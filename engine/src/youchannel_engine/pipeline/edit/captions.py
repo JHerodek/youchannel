@@ -35,6 +35,7 @@ from youchannel_engine.pipeline.edit.silence import (
 
 MAX_PALAVRAS = 6
 PAUSA_QUEBRA_S = 0.8
+DURACAO_MINIMA_CS = 25  # evento mais curto que um quadro não aparece no vídeo
 FONTE = "Arial"
 TAMANHO_FONTE = 72
 LARGURA_TELA, ALTURA_TELA = 1080, 1920  # PlayRes do ASS
@@ -186,30 +187,57 @@ def _ajuste_de_fonte(bloco: Bloco, largura_util: float) -> str:
     return f"{{\\fs{int(TAMANHO_FONTE * largura_util / largura)}}}"
 
 
+def _estende_zerado(i: int, inicios: list[int], fins: list[int]) -> None:
+    """Dá até DURACAO_MINIMA_CS ao bloco `i`, de duração zero, alterando as listas no lugar.
+
+    Primeiro usa o silêncio ao redor; depois o que os vizinhos (anterior, depois seguinte) têm
+    além do mínimo; se ainda faltar, divide o tempo com eles. Nenhum vizinho é zerado.
+    """
+    ultimo = i == len(inicios) - 1
+
+    def falta() -> int:
+        return max(0, DURACAO_MINIMA_CS - (fins[i] - inicios[i]))
+
+    # Depois do último bloco o vídeo pode já ter acabado: ali se recua antes de avançar.
+    if not ultimo:
+        fins[i] += min(falta(), max(0, inicios[i + 1] - fins[i]))
+    inicios[i] -= min(falta(), max(0, inicios[i] - (fins[i - 1] if i else 0)))
+    for divide in (False, True):
+        if i:
+            sobra = inicios[i] - inicios[i - 1]
+            sobra = (sobra - (fins[i] - inicios[i])) // 2 if divide else sobra - DURACAO_MINIMA_CS
+            cedido = max(0, min(falta(), sobra))
+            if cedido:
+                inicios[i] -= cedido
+                fins[i - 1] = min(fins[i - 1], inicios[i])
+        if not ultimo:
+            sobra = fins[i + 1] - fins[i]
+            sobra = (sobra - (fins[i] - inicios[i])) // 2 if divide else sobra - DURACAO_MINIMA_CS
+            cedido = max(0, min(falta(), sobra))
+            if cedido:
+                fins[i] += cedido
+                inicios[i + 1] = max(inicios[i + 1], fins[i])
+    if ultimo:
+        fins[i] += falta()
+    fins[i] = max(fins[i], inicios[i] + 1)
+
+
 def _intervalos_cs(blocos: list[Bloco]) -> list[tuple[int, int]]:
     """Início e fim de cada evento em centésimos, sempre com fim > início.
 
-    Bloco de duração zero sumiria do vídeo: ganha 1 cs, tirado do bloco anterior (ou do
-    seguinte, quando está no começo do vídeo).
+    Bloco de duração zero não ocuparia nenhum quadro: ganha DURACAO_MINIMA_CS, ou o que couber
+    sem zerar os vizinhos. Os demais só mudam quando cedem tempo a ele.
     """
     inicios = [_centesimos(b.inicio) for b in blocos]
     fins = [_centesimos(b.fim) for b in blocos]
-    ajustados: set[int] = set()
-    # De trás para a frente: o anterior que ficar sem duração também é ajustado.
-    for i in reversed(range(len(blocos))):
-        if fins[i] > inicios[i]:
-            continue
-        inicios[i] = max(0, fins[i] - 1)
-        fins[i] = inicios[i] + 1
-        ajustados.add(i)
-        if i > 0:
-            fins[i - 1] = min(fins[i - 1], inicios[i])
-    # No começo do vídeo não há de onde recuar: quem vem depois cede o tempo.
-    for i in range(1, len(blocos)):
-        if i - 1 in ajustados and inicios[i] < fins[i - 1]:
+    estendidos: set[int] = set()
+    for i in range(len(blocos)):
+        if i - 1 in estendidos and inicios[i] < fins[i - 1]:
             inicios[i] = fins[i - 1]
-            fins[i] = max(fins[i], inicios[i] + 1)
-            ajustados.add(i)
+            fins[i] = max(fins[i], inicios[i])
+        if fins[i] <= inicios[i]:
+            _estende_zerado(i, inicios, fins)
+            estendidos.add(i)
     return list(zip(inicios, fins, strict=True))
 
 
@@ -219,7 +247,7 @@ def gera_ass(
     """Conteúdo do arquivo ASS: um evento por bloco, com `\\k` por palavra (duração em cs).
 
     Cada `\\k` vai do início da palavra ao da próxima (na última, ao fim do bloco).
-    Todo evento dura ao menos 1 cs (palavra de duração zero isolada continua visível).
+    Bloco de duração zero ganha até DURACAO_MINIMA_CS (palavra isolada continua visível).
     O PlayRes é sempre o mesmo; as dimensões do vídeo só definem quanto texto cabe na linha.
     """
     largura_util = _largura_util(largura_video, altura_video)

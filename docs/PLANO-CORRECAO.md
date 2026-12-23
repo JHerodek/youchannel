@@ -786,6 +786,7 @@ Vulnerabilidades (`pnpm audit --prod` e `pip-audit`), sem correção nesta rodad
 - [~] FC22-T04 — (PR aberto) — privacidade, nenhum texto do usuário em log nem em `Job.error` (R22-V4). Grav.: média. Correção: `hide_parameters=True` no `create_engine`; `Job.error` sem `{exc}` bruto. Aceite: teste de regressão no log.
 - [~] FC22-T05 — (PR aberto) — RF-17, palavra de duração zero isolada sumia do vídeo (regressão da FC22-T02). Grav.: média. Correção: duração mínima de 1 cs, tirada do bloco vizinho. Aceite: todo `Dialogue` com fim maior que o início e nenhum texto perdido.
 - [~] FC22-T06 — (PR aberto) — RF-17, legenda cortada em vídeo mais estreito que 9:16 sem reenquadramento (R2-2). Grav.: média. Correção: linha útil proporcional à proporção do vídeo. Aceite: nenhum pixel de texto nas colunas da margem em 1080x2400; 1080x1920 idêntico.
+- [~] FC22-T07 — (PR aberto) — RF-17, a duração de 1 cs da FC22-T05 é menor que um quadro e a palavra não aparecia no vídeo. Grav.: média. Correção: duração mínima de 25 cs, tirada do silêncio e dos blocos vizinhos. Aceite: a palavra aparece em ao menos um quadro a 30 fps.
 
 ### Corrigidos (R22)
 
@@ -795,6 +796,7 @@ Vulnerabilidades (`pnpm audit --prod` e `pip-audit`), sem correção nesta rodad
 - R22-V4 (média, FC22-T04): o engine não escondia os parâmetros, e o worker levava a exceção bruta ao `motor.log` e a `Job.error`, então uma falha de gravação expunha a transcrição. Agora o `create_engine` usa `hide_parameters=True` e, em exceções do SQLAlchemy, o log fica com tipo e pilha e `Job.error` com tipo e mensagem genérica; retentativa e estados não mudaram. Testes: `test_fc22_t04_*` em `engine/tests/integration/test_fc22_t04_log_sem_texto.py`.
 - Regressão da FC22-T02 (média, FC22-T05): a quebra por largura podia isolar uma palavra com `start == end`, e o evento ASS com fim igual ao início nunca aparecia. Agora o evento dura ao menos 1 cs, tirado do bloco anterior (ou do seguinte, no começo do vídeo), e os `\k` acompanham os novos limites. Teste: `test_fc22_t05_palavra_de_duracao_zero_aparece` em `engine/tests/unit/test_captions.py`.
 - R2-2 (média, FC22-T06): a quebra supunha um quadro 1080x1920, mas o libass amplia a fonte pela altura, e em vídeo mais estreito que 9:16 (ex.: 1080x2400) com reenquadramento desligado o texto era cortado. Agora a queima lê as dimensões do vídeo, encolhe a linha útil pela proporção, redivide o bloco em menos palavras e só reduz a fonte na palavra que sozinha não cabe; em 9:16 ou mais largo nada muda. Testes: `test_fc22_t06_video_mais_estreito_que_9_16_usa_largura_util_proporcional` e `test_fc22_t06_9_16_e_mais_largo_nao_mudam` em `engine/tests/unit/test_captions.py`; `test_fc22_t06_video_estreito_nao_invade_as_margens` em `engine/tests/integration/test_rf17_legendas.py`.
+- Correção da FC22-T05 (média, FC22-T07): 1 cs é menor que um quadro (33 ms a 30 fps), então a palavra zerada continuava fora do vídeo. Agora o bloco recebe 25 cs, do silêncio ao redor e depois dos vizinhos (anterior primeiro), sem zerar nenhum; sem tempo suficiente, ganha o que couber. No último bloco recua antes de avançar além do fim. Testes: `test_fc22_t07_palavra_zerada_tem_25_cs` e `test_fc22_t07_nenhum_evento_fica_sem_duracao` em `engine/tests/unit/test_captions.py`; `test_fc22_t07_palavra_zerada_aparece_em_algum_quadro` em `engine/tests/integration/test_rf17_legendas.py`.
 
 ### Decisões tomadas (R22)
 
@@ -803,3 +805,28 @@ Vulnerabilidades (`pnpm audit --prod` e `pip-audit`), sem correção nesta rodad
 - 2026-12-23, FC22-T02: palavra sozinha ou segmento sem `words` mais largo que a linha — reduzir a fonte só nesse bloco (`\fs`), sem cortar texto; segmento sem `words` é dividido em palavras com tempo proporcional.
 - 2026-12-23, FC22-T05: palavra de duração zero em bloco isolado (R2-1) — corrigir agora, com duração mínima de 1 cs tirada do bloco vizinho.
 - 2026-12-23, FC22-T06: legenda cortada em vídeo mais estreito que 9:16 com reenquadramento desligado (R2-2) — ajustar pela proporção do vídeo.
+- 2026-12-23, FC22-T07: duração mínima da palavra zerada — 25 cs (1 cs não ocupa nenhum quadro).
+
+### Rodada 22: auditoria R2 e R3 (2026-12-23)
+
+- R2 (`logic-auditor` e `bug-hunter`, gravidade alta): nenhum achado alto. Achados médios: R2-1 (regressão da T02, palavra zerada sumia; corrigida em FC22-T05 e FC22-T07) e R2-2 (vídeo mais estreito que 9:16; corrigido em FC22-T06).
+- R3 (`bug-hunter`, só crítico, diff R2): nenhum achado crítico. Achado médio: T05 com 1 cs não aparecia no vídeo; corrigido em FC22-T07 (25 cs, decisão da caixa).
+
+### Problemas conhecidos (R22, abaixo da gravidade mínima; aceitos pelo usuário em 2026-12-23)
+
+- `fs0` (baixa): uma palavra com mais de mil caracteres sem espaço gera `\\fs0` em `_ajuste_de_fonte` (`captions.py`); o libass volta ao tamanho do estilo. Reproduzir: segmento sem `words` com 3000 `x`. Correção sugerida: `max(1, ...)`.
+- Logs (média): o agendador (`main.py:313`) e a coleta de comentários ainda usam `logger.exception` com a mensagem do driver do SQLite; `hide_parameters` cobre os parâmetros, não a mensagem. Reproduzir: falha de gravação dentro desses caminhos.
+- Dimensões ímpares e SAR não quebrado (não testado): a largura de quebra não considera pixel não quadrado.
+- Windows e Arial real: a largura usa a tabela da Arial Bold, não medida no libass do Windows.
+
+### Fim do ciclo (R22)
+
+Concluído na rodada 22 em 2026-12-23: P0 da EF passam (RF-01 corrigido por FC22-T01; RF-12 pelas correções R19 já na `main`); nenhum achado crítico ou alto aberto; achados médios e baixos aceitos em Problemas conhecidos. Próximo passo: `/validar-e-limpar` (refazer FV-T01 com esta base).
+
+### Decisões tomadas (R22, auditoria R2 e R3)
+
+- 2026-12-23, R2-1 (palavra de duração zero): corrigir agora (escolha do usuário, Recomendado); FC22-T05.
+- 2026-12-23, R2-2 (vídeo mais estreito que 9:16): ajustar pela proporção do vídeo (escolha do usuário, Recomendado); FC22-T06.
+- 2026-12-23, R3-A1 (duração mínima da palavra zerada): 25 cs (escolha do usuário, Recomendado); FC22-T07.
+- 2026-12-23, médios e baixos restantes: aceitar e seguir (escolha do usuário, Recomendado).
+
