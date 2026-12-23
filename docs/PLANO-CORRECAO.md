@@ -722,3 +722,31 @@ Base: `fix/FC19-T08-sobre` (PR #344 a #347). Auditores: `logic-auditor` (cumprim
 - 2026-12-23, FC20-T04 (pasta de derivados apagada à mão): registrar como conhecido (escolha do usuário, Recomendado).
 - 2026-12-23, FC20-T03 (destino da etapa igual ao bruto de outro item): tratar agora, a recusa checa o bruto de todos os itens (escolha do usuário, Recomendado).
 - 2026-12-23, FC20-T02 (pasta removida ou recriada): registrar como conhecido (escolha do usuário, Recomendado).
+
+
+## Rodada 21 (`/corrigir`, R3 sobre o diff da R2, 2026-12-23)
+
+Base: `fix/FC20-T05-picos-atualiza-revisao`. Auditor: `bug-hunter`, só gravidade crítica, só o diff da R2. Suíte completa no topo: motor 1208, app 637, Worker 30; cobertura 95,90%.
+
+### Tabela de achados
+
+| ID | Auditor | Local | Gravidade | Status |
+|---|---|---|---|---|
+| R3-A1 | bug-hunter | `jobs/cleanup.py` (`_apaga_derivados`), `pipeline/edit/etapas.py` (`remove_derivados`), `pipeline/edit/handler.py` (`_remove_derivados_de_corte`): apagar um derivado que é o vídeo bruto de outro item (importado como item 2) apaga o arquivo do item 2. Pré-existente à R2, mas é o caso que a FC20-T03 deixou de fora | crítica | FC21-T01 |
+
+### Tarefas (R21)
+
+- [~] FC21-T01 — (PR aberto) — Remoção de derivados não apaga o bruto de nenhum item (R3-A1). Grav.: crítica. Correção: nas três remoções, antes do `unlink`, não apagar o arquivo se ele for o `source_path` de qualquer item (`mesmo_arquivo`); remover só a linha. Aceite: teste `test_fc21_t01_bruto_de_outro_item_nao_e_apagado` (descarte e nova execução) falha antes e passa depois. Depende de: nada.
+
+### Corrigidos (R21)
+
+- R3-A1 (crítica, FC21-T01): as três remoções de derivados só protegiam, quando protegiam, o bruto do próprio item, e um derivado importado como outro item era apagado junto com o vídeo desse item. Agora `_apaga_derivados` (`jobs/cleanup.py`), `remove_derivados` e `_remove_derivados_de_corte` consultam `e_video_bruto` (`pipeline/edit/etapas.py`, compara com o `source_path` de todos os itens): o arquivo fica e só a linha sai. Teste: `test_fc21_t01_bruto_de_outro_item_nao_e_apagado` em `engine/tests/integration/test_fc21_t01_bruto_alheio.py`.
+
+### Problemas conhecidos (R21, abaixo da gravidade mínima crítica)
+
+- R3-B1 (média, regressão da FC20-T04): com a pasta antiga offline, a linha do corte antigo fica e continua valendo se a etapa de corte estiver ligada (`pipeline/edit/handler.py`, ramo sem silêncio). Aguarda decisão do usuário (ver Decisões).
+- R3-B2 (baixa a média): a linha mantida é apagada logo depois em `handler_reenquadrar.py` (`_substitui`), `handler_legendas.py` e `thumbnails/handler.py`; o arquivo fica órfão no disco antigo. Reproduzir: `test_pointer_lost_reframe`.
+
+### Decisões tomadas (R21)
+
+- 2026-12-23, R3-B1 (corte antigo com pasta offline): erro temporário enquanto o disco estiver offline, para o job tentar de novo e nenhum corte antigo entrar na edição (escolha do usuário, Recomendado). Implementar em FC21-T02.

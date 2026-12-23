@@ -134,6 +134,12 @@ def mesmo_arquivo(caminho: Path, outro: Path) -> bool:
         return caminho.resolve() == outro.resolve()
 
 
+def e_video_bruto(session: Session, caminho: Path) -> bool:
+    """Se o arquivo é o vídeo bruto de algum item: nunca é apagado como derivado (RN-05)."""
+    brutos = session.scalars(select(Item.source_path))
+    return any(mesmo_arquivo(Path(bruto), caminho) for bruto in brutos)
+
+
 def recusar_sobrescrever_bruto(engine: Engine, item_id: int, destino: Path) -> None:
     """Falha definitiva se a saída da etapa for o próprio vídeo bruto do item (RN-05)."""
     with Session(engine) as session:
@@ -159,6 +165,7 @@ def remove_derivados(
 ) -> None:
     """Apaga os arquivos e as linhas dos derivados; fora da pasta deles, só a linha sai.
 
+    Arquivo que é o vídeo bruto de algum item fica; só a linha sai (RN-05).
     Com a pasta do arquivo indisponível, a linha fica (RF-21).
     A linha só sai depois do arquivo: se ele estiver aberto em outro programa (Windows), ela
     fica, o resto segue e o erro sobe ao final para o job tentar de novo (R18-12).
@@ -167,7 +174,11 @@ def remove_derivados(
     falha: OSError | None = None
     for derivado in derivados:
         caminho = Path(derivado.path)
-        if caminho != preservar and _em_pasta_de_derivados(caminho.resolve().parent, pasta):
+        if (
+            caminho != preservar
+            and _em_pasta_de_derivados(caminho.resolve().parent, pasta)
+            and not e_video_bruto(session, caminho)
+        ):
             try:
                 # Sem a pasta (disco ou rede offline), a ausência não prova que o arquivo saiu.
                 if not caminho.parent.is_dir():

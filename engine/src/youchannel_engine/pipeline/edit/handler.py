@@ -21,6 +21,7 @@ from youchannel_engine.jobs.errors import TemporaryJobError
 from youchannel_engine.jobs.worker import Handler, JobContext
 from youchannel_engine.pipeline.edit.etapas import (
     ETAPA_CORTE,
+    e_video_bruto,
     etapa_ativa,
     mesmo_arquivo,
     preparar_pasta,
@@ -64,7 +65,11 @@ def _remove_derivados_de_corte(
     ).all()
     for antigo in antigos:
         caminho = Path(antigo.path)
-        if caminho != source and (manter is None or not mesmo_arquivo(caminho, manter)):
+        if (
+            caminho != source
+            and (manter is None or not mesmo_arquivo(caminho, manter))
+            and not e_video_bruto(session, caminho)
+        ):
             # Sem a pasta (disco ou rede offline), a ausência não prova que o arquivo saiu:
             # a linha fica para a limpeza repetir (RF-21, FC20-T04).
             if not caminho.parent.is_dir():

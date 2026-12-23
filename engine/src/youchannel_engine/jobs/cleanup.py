@@ -32,6 +32,7 @@ from youchannel_engine.jobs.chain import (
     KIND_REENQUADRAR,
 )
 from youchannel_engine.jobs.queue import JobState
+from youchannel_engine.pipeline.edit.etapas import e_video_bruto
 
 _log = logging.getLogger(__name__)
 
@@ -98,6 +99,10 @@ def _apaga_derivados(session: Session, item: Item) -> None:
     for derivado in derivados:
         # RN-05: o bruto nunca é apagado como derivado. No modo de teste o derivado é o bruto.
         if Path(derivado.path) == Path(item.source_path):
+            continue
+        # O bruto de outro item (derivado antigo importado) fica; só a linha sai.
+        if e_video_bruto(session, Path(derivado.path)):
+            session.delete(derivado)
             continue
         # Cada arquivo por conta própria: o que falhar (arquivo aberto, pasta de rede) fica
         # registrado e com a linha no lugar; o que já saiu não volta atrás.
