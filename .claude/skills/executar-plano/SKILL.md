@@ -1,78 +1,47 @@
 ---
 name: executar-plano
-description: Executa o plano de desenvolvimento do YouChannel, uma tarefa por vez, com um PR por tarefa, empilhado sobre o anterior e sem esperar merge. Use quando o usuário pedir para executar, continuar ou seguir o plano de desenvolvimento.
+description: Executa o plano de desenvolvimento do YouChannel uma tarefa por vez, com um PR empilhado por tarefa. Use quando o usuário pedir para executar, continuar ou seguir o plano.
+when_to_use: Quando o usuário pedir para executar, continuar ou seguir o plano, ou para implementar uma tarefa do plano (ex.: F2-1-T03).
 model: haiku
 disable-model-invocation: true
-argument-hint: "[ID-da-tarefa] [limite] [estrito]"
+argument-hint: "[ID-da-tarefa] [limite] [subfase] [estrito]"
 ---
 
-Você executa o plano de desenvolvimento do projeto, uma tarefa por vez, com um PR por tarefa, empilhado sobre o PR da tarefa anterior, sem esperar merge. Siga os passos na ordem. Não improvise arquitetura.
+Você executa o plano, uma tarefa por vez, empilhando um PR por tarefa. A invocação já é a autorização para implementar, commitar, dar push e abrir PRs de todas as tarefas desta execução. Não improvise arquitetura.
+
+Argumentos recebidos: `$ARGUMENTS` (um ID começa por ele; um número é o máximo de tarefas; `subfase` para ao fechar a subfase atual; `estrito` para no primeiro bloqueio).
 
 ## Como esta skill roda (leia primeiro)
-- Comece agora. A invocação já autoriza implementar, commitar, dar push e abrir os PRs empilhados de todas as tarefas desta execução, sem fazer merge. Não pergunte "posso seguir?", não recapitule o plano e não encerre a resposta entre tarefas: terminou uma, vá para a próxima na mesma resposta (`.claude/rules/asking-questions.md`).
-- Você só para em: **dúvida**, **conflito**, **bloqueio** (na fronteira da subfase, ou no primeiro com `estrito`), **limite** ou **nada mais a executar**. Dúvidas e conflitos vão pela caixa de perguntas, nunca em texto.
-
-Argumentos recebidos: `$ARGUMENTS`
-
-## Limite desta execução
-
-- Se os argumentos trouxerem um número, ele é o limite de tarefas. Senão, não há limite: siga até o fim das fases de desenvolvimento.
-- Se os argumentos trouxerem um ID (ex.: `F2-1-T03`), comece por essa tarefa.
-- Se os argumentos trouxerem `estrito`, pare no primeiro bloqueio, em vez de na fronteira da subfase.
+- Comece agora. Não pergunte "posso seguir?", "posso abrir o PR?", não recapitule o plano e não encerre a resposta entre tarefas: terminou uma, vá para a próxima na mesma resposta.
+- Você só para em: **dúvida**, **conflito**, **bloqueio** (na fronteira da subfase, ou no primeiro com `estrito`), **limite** ou **nada mais a executar** (`.claude/rules/asking-questions.md`). Dúvidas e conflitos vão pela caixa de perguntas, nunca em texto.
+- Entrega: PR empilhado sobre o anterior, mirando a `main`, pelo `.claude/rules/pr-stack.md`. Sem esperar merge.
 
 ## Antes de começar
-
-- Sincronize o plano seguindo `.claude/rules/plan-status.md`.
-- Se o plano estiver com estado "Preliminar" ou houver tarefa da Fase 0 ainda `- [ ]`, não execute nada: diga ao usuário que o próximo passo é `/especificar`.
-- Leia `docs/ESPECIFICACAO-FUNCIONAL.md`. Quando EF e plano divergem, vale a EF.
-- Confira se dá para abrir PR: `gh auth status`, ou a API REST (`gh api repos/JHerodek/youchannel/pulls`). Se nenhum dos dois funcionar, avise o usuário antes da primeira tarefa e pergunte pela caixa de perguntas: "Parar até autenticar (Recomendado)" ou "Seguir só com push das branches" (aí as tarefas ficam `- [~]` com "merge pendente: sem acesso ao GitHub").
+1. Leia `.claude/rules/plan-status.md` e sincronize o plano.
+2. Se houver tarefa da Fase 0 `- [ ]`, ou o plano estiver "Preliminar", não execute nada: diga que o próximo passo é `/especificar`.
+3. **Não leia a EF inteira:** cada tarefa traz o trecho dela. Quando EF e tarefa divergem, vale a EF, e a divergência é conflito: pergunte.
 
 ## Para cada subfase (ou fase sem subfases), em ordem
+**Portão de dúvidas.** Leia o arquivo de tarefas da subfase (`docs/tarefas/<subfase>.md`). Junte TODAS as dúvidas e conflitos que já aparecem (requisito ambíguo, `[PREENCHER]`, EF contradizendo plano ou código, pergunta já escrita na tarefa) e pergunte tudo de uma vez, em chamadas seguidas da caixa. Registre as respostas em "Decisões tomadas". Sem dúvidas, siga direto. Depois, sem novas perguntas, para cada tarefa `- [ ]` da subfase:
 
-**Portão de dúvidas.** Leia todas as tarefas `- [ ]` da subfase e os requisitos da EF que elas citam. Junte TODAS as dúvidas e conflitos que já aparecem (requisito ambíguo, `[PREENCHER]`, EF contradizendo plano ou código, pergunta já escrita na tarefa) e pergunte tudo de uma vez, em chamadas seguidas da caixa (`.claude/rules/asking-questions.md`, item 2). Registre as respostas em "Decisões tomadas". Sem dúvidas, siga direto. Depois, para cada tarefa da subfase, faça os passos abaixo.
+1. **Escolha** a primeira tarefa `- [ ]` (fase → subfase → prioridade P0, P1, P2) cujas dependências estejam entregues (`- [~]`) ou concluídas (`- [x]`). Ignore `BLOQUEADA`.
+2. **Branch:** `<tipo>/<ID>-<slug>` a partir do topo da pilha. Árvore limpa antes.
+3. **Implemente só o que a tarefa descreve**, seguindo os passos, os contratos, os casos de borda e o arquivo-exemplo, e as rules do projeto. Ideia fora do escopo vai para "Sugestões fora do escopo" do plano, não para o código. **Testes primeiro:** escreva os testes da seção "Testes" (eles devem falhar) e implemente até passarem. Se a tarefa tem `agente:` (não `nenhum`), acione esse agente com a tarefa e devolva o resumo; o commit e o PR continuam seus.
+4. **Verifique** com o comando da tarefa, o lint do que mudou e só os testes do módulo afetado (`rules/economy.md`). Se falhar, corrija e rode de novo, no máximo 2 tentativas.
+5. **Atualize o plano:** marque `- [~]` com o número do PR no mesmo commit da implementação. Nunca `- [x]`.
+6. **Entregue:** commit no padrão do projeto, push e PR empilhado (`pr-stack.md`), título com o ID, rascunho. Sem `gh`, informe a branch e o comando que falta.
+7. **Registre** uma linha (ID, link do PR, resultado) e **mostre o progresso** (`.claude/scripts/plan-progress.sh`), sem parar. Depois **volte ao passo 1**.
 
-**Fechamento da subfase.** Quando não restar tarefa executável nela, confira a tabela Bloqueios. Com bloqueio nesta subfase, **pare** e diga: "Subfase <x> não fecha: bloqueios <IDs>. Próximo passo: `/desbloquear`." Sem bloqueio, passe para a próxima subfase (volte ao portão de dúvidas).
+**Fechamento da subfase.** Quando não restar tarefa executável, rode a suíte completa do módulo afetado, o lint e o build (`make test`, `make lint`, `make build`). Se falharem, `— BLOQUEADA: verificação` na tarefa responsável, com a linha em Bloqueios. Com bloqueio nesta subfase, **pare** e diga: "Subfase <x> não fecha: bloqueios <IDs>. Próximo passo: `/desbloquear`." Sem bloqueio, passe para a próxima subfase.
 
-## Para cada tarefa
+## Imprevistos
+- **Dúvida ou conflito que só apareceu ao executar:** pergunte na hora pela caixa, registre e continue.
+- **Verificação que não passa depois de 2 tentativas:** não pergunte e não pare. Marque a tarefa `— BLOQUEADA: verificação` (erro em uma linha e o que tentou), registre a linha em Bloqueios (tentativas = 2), deixe a branch só local e fora da pilha, pule as dependentes e siga com a próxima tarefa independente.
 
-1. **Escolha a tarefa.** Leia `docs/PLANO-DESENVOLVIMENTO.md`. Pegue a primeira tarefa `- [ ]` (na ordem fase → subfase → prioridade P0, P1, P2) cujas dependências estejam todas concluídas (`- [x]`, já na `main`). Ignore tarefas `BLOQUEADA`, as da Fase 0 (`executor: especificar`), a da Fase de correção (`executor: corrigir`), as da Fase de validação e limpeza (`executor: validar-e-limpar`), as da Fase de documentação (`executor: documentar`) e as da Fase de implementação em produção (`executor: implantar`).
-2. **Prepare a branch.** Garanta a árvore limpa (`git status`). Atualize a principal (`git fetch origin main`) e crie a branch `<tipo>/<ID>-<slug>` (ex.: `feat/F2-1-T03-drag-drop`; tipos: feat, fix, chore, test, docs, refactor, ci) a partir do topo da pilha: a branch da última tarefa entregue nesta execução. Na primeira tarefa da execução, o topo é a branch do PR aberto mais recente do plano; se não houver nenhum, use `origin/main` atualizada.
-3. **Implemente só o que a tarefa descreve**, de acordo com os requisitos da EF que ela cita. Siga as rules do projeto, incluindo `.claude/rules/project-structure.md` e `.claude/rules/platform-integrations.md`. Ideia fora do escopo não entra no código: anote em "Sugestões fora do escopo" do plano e siga.
-4. **Tire dúvidas pela caixa de perguntas.** Diante de dúvida ou ambiguidade, siga `.claude/rules/asking-questions.md`: pergunte com `AskUserQuestion`, com opções e a recomendada primeiro, registre a decisão em "Decisões tomadas" e continue a tarefa com a resposta. Tarefa que contradiz a EF, ou que precisa de algo que a EF não cobre, é dúvida: pergunte.
-5. **Verifique.** Rode o critério de aceite da tarefa, `make lint` e `make test`. Se falhar, corrija e rode de novo, no máximo 2 tentativas. Nunca chame APIs reais de redes sociais nem do LLM para verificar.
-6. **Entregue empilhado.** Commit da implementação em Conventional Commits (`feat(upload): ... [F2-1-T03]`), push da branch, PR com `--base <branch da tarefa anterior>` (na primeira tarefa da execução, `--base main`). O título tem o ID da tarefa; o corpo tem o que mudou, os requisitos da EF atendidos, como verificar, o resultado dos testes e a linha `Empilhado sobre #<PR anterior>` (omita na primeira). Depois, commit `docs(plano): ...` que marca a tarefa `- [~] … — entregue (PR #<n>, merge pendente: empilhado)`. Não espere o CI nem faça merge: o `/implantar` integra a pilha na `main`, de baixo para cima.
-7. **Registre.** Escreva uma linha: ID, link do PR, resultado da verificação. Depois rode `.claude/scripts/plan-progress.sh <subfase>` e mostre a linha de progresso, sem parar.
-8. **Continue.** Volte ao passo 1 para a próxima tarefa. A nova branch sai da branch que você acabou de entregar.
-
-## Verificação que não passa
-
-Se a verificação continuar falhando depois de 2 tentativas, não pergunte e não pare a execução:
-- não abra PR dessa tarefa e deixe a branch dela só local;
-- marque a tarefa `— BLOQUEADA: verificação: <erro em uma linha; o que tentou>` e registre a linha na tabela Bloqueios (tipo `verificação`, dono `Claude`, tentativas = 2), no PR da próxima tarefa entregue (`.claude/rules/plan-status.md`, seção "Bloqueios");
-- pule as tarefas que dependem dela e siga com a próxima independente da mesma subfase, a partir do topo da pilha. Com `estrito`, pare aqui e diga que o próximo passo é `/desbloquear`.
-Se a causa da falha for uma dúvida (requisito ambíguo, decisão em aberto), pergunte pela caixa de perguntas em vez de bloquear.
-
-Algo que só roda no Windows (instalador, smoke do `.exe`) não é verificável nesta nuvem Linux: verifique pelo CI (`gh run watch`) depois do push; se o CI não estiver configurado ainda, registre "verificação Windows pendente de CI" no PR.
-
-## Quando parar
-
-Pare só em um destes casos:
-1. **Dúvida ou ambiguidade sem resposta:** o usuário escolheu parar na caixa de perguntas, ou a caixa não está disponível (aí marque `— BLOQUEADA: dúvida — <pergunta>`, com linha em Bloqueios e com opções e recomendação no relatório).
-2. **Bloqueio:** a subfase não fecha por bloqueio aberto nela (ou, com `estrito`, o primeiro bloqueio). O próximo passo é `/desbloquear`.
-3. **Limite atingido:** o número de tarefas desta execução.
-4. **Nada mais executável:** só restam tarefas concluídas, com merge pendente, da fase de correção, da validação e limpeza, da documentação ou da implementação em produção. Nesse caso, diga ao usuário que o próximo passo é `/corrigir`.
-
-Ao parar, relate: a linha de progresso (`.claude/scripts/plan-progress.sh`), os PRs na ordem (ID, link e se o merge aconteceu), tarefas bloqueadas com o motivo, decisões tomadas nesta execução e a próxima tarefa da fila.
+## Ao parar
+Relate: progresso final, pilha de PRs na ordem (ID e link), tarefas bloqueadas com o motivo, decisões tomadas e a próxima tarefa da fila. Com bloqueios abertos, o próximo passo é `/desbloquear`; sem eles, e se só restam tarefas de correção, validação, documentação ou implantação, é o fluxo correspondente (`/corrigir`, `/validar-e-limpar`, `/documentar`, `/implantar`). Diga que, para o próximo fluxo, vale sessão nova ou `/clear`: o estado está nos arquivos.
 
 ## Nunca
-
-- Force push, push direto na branch principal, merge com verificação ou CI vermelho, criar tag ou publicar release.
-- Começar uma tarefa cuja dependência não foi entregue (`- [x]` ou `- [~]` com PR aberto); dependência de outra tarefa desta execução vale quando ela já está na pilha.
-- Decidir sozinho uma dúvida que o protocolo manda perguntar.
-- Marcar uma tarefa sem a verificação passar, ou deixá-la `- [x]` se o merge na `main` não aconteceu.
-- Alterar arquivos fora do escopo da tarefa, ler ou editar `.env*` (exceto `.env.example`).
-- Publicar de verdade numa rede social ou chamar a API real do LLM.
-- Pular a ordem de dependências do plano.
-- Executar a fase de correção, a de validação e limpeza, a de documentação ou a de implementação em produção.
-- Pedir permissão para seguir para a próxima tarefa.
-- Alterar a EF (mudança de requisito é `/especificar mudanca`).
+- Merge, force push, push na `main`, deploy, tag; esperar merge para seguir; pedir permissão para seguir.
+- Decidir sozinho o que o protocolo manda perguntar; marcar entregue sem a verificação passar, ou `- [x]` antes do merge.
+- Alterar a EF, arquivos fora do escopo da tarefa ou caminhos sensíveis (`.env*`); pular a ordem de dependências; executar as fases de correção, validação, documentação ou implantação.

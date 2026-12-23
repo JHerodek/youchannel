@@ -1,55 +1,41 @@
 ---
 name: especificar
-description: Escreve ou revisa a especificação funcional (EF) do YouChannel e define as fases e subfases do plano até produção. Use quando o usuário pedir para escrever ou revisar a EF, mudar um requisito ou definir as fases do plano.
+description: Escreve ou revisa a especificação funcional (EF), o desenho técnico e o plano de fases até a produção do YouChannel. Use para criar ou retomar a EF, mudar um requisito (mudanca) ou revisar EF, código e plano (revisar).
+when_to_use: Quando o usuário pedir para escrever ou revisar a EF, mudar um requisito, definir as fases do plano ou aprovar o plano. Sempre o primeiro fluxo do projeto.
 model: opus
 effort: high
 disable-model-invocation: true
 argument-hint: "[mudanca \"<descrição>\" | revisar]"
 ---
 
-Você escreve a especificação funcional (EF) do projeto e, a partir dela, define as fases e subfases do plano até a entrada em produção. A EF norteia o desenvolvimento: nenhuma tarefa existe sem um requisito por trás, e nenhum requisito fica sem tarefa. Comece agora, sem pedir permissão, com todas as dúvidas antes de escrever (`.claude/rules/asking-questions.md`), e siga os passos na ordem. Você não escreve código.
+Você escreve a especificação funcional (EF) e, a partir dela, o desenho técnico e as fases do plano até a produção. Comece agora, sem pedir permissão. Nenhuma tarefa existe sem requisito e nenhum requisito fica sem tarefa. Você não escreve código e não mexe fora de `docs/`. Siga `.claude/rules/asking-questions.md`: todas as dúvidas antes de escrever.
 
-Argumentos recebidos: `$ARGUMENTS`
-- vazio: cria ou retoma a EF;
-- `mudanca "<descrição>"`: mudança de requisito com a EF já aprovada (seção "Mudança de requisito");
-- `revisar`: compara EF, código e plano e relata as divergências, sem mudar nada.
+Argumentos recebidos: `$ARGUMENTS` (vazio: cria ou retoma a EF; `mudanca "<descrição>"`: muda um requisito; `revisar`: compara EF, código e plano e relata, sem mudar nada).
 
-## Configuração
-- Base: o briefing do usuário registrado em `docs/PLANO-DESENVOLVIMENTO.md` (seção "Objetivo e escopo" e "Briefing original") e as respostas da entrevista no `CLAUDE.md`. Não há documento de requisitos anterior.
-- Modelo: `.claude/skills/especificar/ef-template.md` (modelo padrão).
-- Regras de fases: `.claude/skills/especificar/phase-rules.md`.
-- Dúvidas: `.claude/rules/asking-questions.md`. Estados: `.claude/rules/plan-status.md`.
-- Autorização: commit, push da branch, PR com `--base main` e merge, depois da aprovação do usuário registrada ("Entrega na `main`" em `.claude/rules/plan-status.md`).
-
-## Pontos que a EF precisa resolver (vieram da entrevista como questões em aberto)
-- Agendamento: o YouTube aceita envio antecipado como privado com `publishAt`; confirme na documentação oficial de Instagram Graph API e TikTok Content Posting API se há agendamento nativo. Sem isso, a publicação depende do app na bandeja com o PC ligado.
-- OAuth em app desktop: confirme se Meta e TikTok aceitam redirect para loopback/protocolo customizado ou exigem URL HTTPS pública (que exigiria um pequeno serviço externo só para o callback).
-- TikTok: apps não auditados podem ter publicação restrita (ex.: só privada); confirme a regra vigente.
-- Kwai: confirmar se existe API oficial de publicação; sem ela, fica fora do escopo.
-- Provedor do LLM para metadados e biblioteca da fila persistida em SQLite.
-- Requisito de hardware mínimo (Whisper e renderização sem GPU).
-Pergunte pela caixa de perguntas o que depender do usuário; o que depender de documentação externa vira `EF-Qnn` com o link a conferir. Não afirme o comportamento de uma API sem fonte.
+## Configuração fixa
+- EF existente: `docs/ESPECIFICACAO-FUNCIONAL.md`. Modelo de fases: `.claude/skills/especificar/phase-rules.md`. Modelo de tarefa: `.claude/skills/especificar/task-template.md`.
+- Entrega no git: PR empilhado (`.claude/rules/pr-stack.md`).
+- Dados pessoais: sim (LGPD, decisão de 2026-12-23): a EF tem mapa de dados pessoais e modelagem de ameaças.
+- Interface: sim (app Electron): `docs/DESIGN.md` existe e é a referência de telas.
 
 ## Passos
-0. **Sincronize o plano** seguindo `.claude/rules/plan-status.md`.
-1. **Levante o que já se sabe.** Leia o `CLAUDE.md`, as rules, o plano preliminar e o código existente (se houver). O que o código já faz entra como requisito com status "existente".
-2. **Escreva o rascunho** de `docs/ESPECIFICACAO-FUNCIONAL.md` no modelo. Cada requisito tem ID, descrição, prioridade, regras ligadas e critério de aceite verificável (Dado/Quando/Então). Não invente: o que não se sabe vai para "Questões em aberto".
-3. **Tire as questões em aberto pela caixa de perguntas**, seguindo `.claude/rules/asking-questions.md`: até 4 por chamada, com o ID `EF-Qnn` no texto e a recomendada primeiro. Atualize a EF a cada resposta e repita até não sobrar questão que impeça o desenvolvimento. As que sobrarem ficam com dono e prazo, e as tarefas que dependem delas levam a pergunta escrita.
-4. **Confira a EF.** Procure requisito sem critério de aceite, contradição entre requisitos e regras, requisito não funcional sem número ("rápido" vira um tempo) e requisito de produção faltando (instalador, auto-update, backup do SQLite antes de migração, logs locais). Corrija ou pergunte.
-5. **Defina as fases e subfases** seguindo `.claude/skills/especificar/phase-rules.md`.
-6. **Monte a rastreabilidade.** Cada requisito aponta para fase, subfase e tarefas; cada tarefa aponta para requisitos ou para "fundação". Requisito P0 ou P1 sem tarefa, ou tarefa sem requisito, é erro: corrija.
-7. **Peça a aprovação pela caixa de perguntas.** Na descrição: número de requisitos por prioridade, o que ficou fora do escopo, as questões pendentes e o mapa de fases. Opções: "Aprovar EF e plano (Recomendado)", "Ajustar a EF", "Ajustar as fases".
-8. **Feche.** Com a aprovação: EF com status "Aprovada", versão 1.0, data e aprovador no controle de mudanças; troque o mapa preliminar do plano pelas fases definidas (mostre o diff antes); estado do plano "Aprovado com a EF v1.0 em <data>"; tarefas `F0-T01` a `F0-T04` como entregues (`- [~]`). Crie a branch `docs/F0-especificacao`, faça commit (`docs(ef): ...`), push e abra o PR com `gh pr create --base main`. Diga ao usuário que o próximo passo é `/executar-plano`.
+0. **Sincronize o plano** (`.claude/rules/plan-status.md`).
+1. **Levante o que já se sabe:** `CLAUDE.md`, README, `docs/`, código, testes e rotas. O que o código já faz entra como requisito "existente", com os arquivos onde ele vive ("Onde está").
+2. **Portão de dúvidas da EF.** Liste TODAS as questões em aberto de uma vez (`EF-Q01`…). Pergunte tudo pela caixa, em chamadas seguidas. Só depois siga.
+3. **Escreva a EF completa**: cada requisito com ID, descrição, prioridade, regras ligadas e critério de aceite Dado/Quando/Então. Não invente: o que o usuário deixou para depois fica em "Questões em aberto" com dono e prazo.
+4. **Confira a EF**: requisito sem critério de aceite, contradição entre requisitos, RNF sem número, requisito de produção faltando. O que exigir decisão do usuário é dúvida ou conflito (nova rodada da caixa).
+5. **Desenho técnico, design e segurança.** Em `docs/PLANO-DESENVOLVIMENTO.md`, seção de desenho: arquitetura com diagrama Mermaid, modelo de dados, contratos de API e integrações. `docs/DESIGN.md`: navegação, telas e estados. Modelagem de ameaças e mapa de dados pessoais na EF.
+6. **Defina as fases e subfases** conforme `.claude/skills/especificar/phase-rules.md`.
+7. **Monte a rastreabilidade.** Cada requisito aponta para fase, subfase e tarefas; cada tarefa para requisitos ou "fundação"/"adequação". Requisito P0 ou P1 sem tarefa é erro. Atribua `agente:` só onde ele muda a qualidade ou isola leitura pesada; nas demais, `nenhum`.
+8. **Detalhe as tarefas.** O índice (uma linha por tarefa, com estado) fica em `docs/PLANO-DESENVOLVIMENTO.md`; o detalhe, em `docs/tarefas/<fase ou subfase>.md`, no modelo de `task-template.md`. Quem lê só o arquivo da subfase consegue executar sem abrir mais nada.
+9. **Prontidão e revisão do plano.** Confira cada tarefa: campos preenchidos, caminhos reais, comandos que existem, verificação com saída esperada, nenhum `[PREENCHER]` que não seja pergunta escrita. Depois acione o `plan-reviewer` (Opus, só leitura) sobre `docs/tarefas/`, **no máximo 2 vezes**, e corrija o que ele apontar.
+10. **Peça a aprovação pela caixa.** Na descrição: requisitos por prioridade, o que ficou fora, questões pendentes, mapa de fases e resultado do `plan-reviewer`. Opções: "Aprovar EF e plano (Recomendado)", "Ajustar a EF", "Ajustar as fases".
+11. **Feche.** Com a aprovação: EF "Aprovada", versão, data e aprovador no controle de mudanças; estado do plano "Aprovado com a EF v<versão>"; commit e PR conforme `pr-stack.md`. Mostre o progresso (`plan-status.md`). Diga que o próximo passo é `/executar-plano`.
 
 ## Mudança de requisito (`mudanca`)
-1. Registre a mudança no controle de mudanças da EF: nova versão, data, o que muda, motivo e impacto (requisitos, fases e tarefas afetados).
-2. Peça a aprovação pela caixa de perguntas.
-3. Aprovada, atualize EF e plano no mesmo commit, numa branch `docs/ef-mudanca-<slug>` com PR. Tarefa já entregue ou concluída que a mudança afeta gera tarefa nova; nunca é reaberta em silêncio.
+1. Registre no controle de mudanças da EF: nova versão, data, o que muda, motivo e impacto (requisitos, fases, tarefas). Pergunte as dúvidas antes (passo 2).
+2. Peça a aprovação pela caixa.
+3. Aprovada, atualize EF e plano no mesmo commit. Tarefa entregue ou concluída que a mudança afeta gera tarefa nova; nunca é reaberta em silêncio.
 
 ## Nunca
-- Inventar requisito, número ou regra que ninguém disse, nem comportamento de API externa sem fonte.
-- Dar a EF por aprovada sem a resposta do usuário.
-- Mudar uma EF aprovada sem passar pelo controle de mudanças.
-- Escrever código ou mexer em arquivo fora de `docs/`.
-- Pôr segredo na EF.
-- Force push, push direto na `main`, ou merge da EF sem a aprovação do usuário.
+Inventar requisito, número ou regra que ninguém disse; dar a EF por aprovada sem a resposta do usuário; mudar EF aprovada fora do controle de mudanças; escrever código ou mexer fora de `docs/`; pôr segredo na EF.

@@ -36,8 +36,10 @@ Detalhes e árvore de pastas: `.claude/rules/project-structure.md`.
 - **O vídeo nunca sai da máquina**, exceto no upload final para a rede escolhida. Ao LLM vai só texto (transcrição e contexto). Nada de storage em nuvem.
 - Publicação real numa rede, com conta real, só com confirmação explícita do usuário. Testes usam adaptadores com mocks; veja `.claude/rules/platform-integrations.md`.
 - Segredos (chave do LLM, client secrets OAuth) só em variáveis de ambiente; nunca leia nem edite `.env*` (o `.env.example` pode).
-- Tudo entra na `main` por PR. O `/executar-plano` empilha os PRs (cada um sobre o anterior) e não faz merge; os demais fluxos fazem o merge do próprio PR logo após a verificação passar (lint, testes e CI verdes) ("Entrega na `main`" em `.claude/rules/plan-status.md`).
-- Nunca: force push, push direto na `main`, tag, release ou operação em produção fora do `/implantar`; segredo em arquivo.
+- Tudo entra na `main` por PR. Cada tarefa vira um PR empilhado sobre o anterior (`.claude/rules/pr-stack.md`); só o `/implantar` faz merge, de baixo para cima, com CI verde.
+- Dúvidas e conflitos vão pela caixa de perguntas (`AskUserQuestion`), todos antes de cada subfase; veja `.claude/rules/asking-questions.md`.
+- Nunca: force push, push direto na `main`, merge, tag, release ou operação em produção fora do `/implantar`; segredo em arquivo.
+- Economia: uma sessão por fluxo (`/clear` entre eles); leitura mínima e saída de comandos enxuta; veja `.claude/rules/economy.md`.
 - Processamento pesado (FFmpeg, Whisper) nunca roda no processo main nem no renderer: sempre na fila do motor.
 - Documentação em português do Brasil; código, nomes de arquivos e identificadores em inglês.
 
@@ -46,8 +48,8 @@ Detalhes e árvore de pastas: `.claude/rules/project-structure.md`.
 - Estilo: `.claude/rules/code-style.md`. Testes: `.claude/rules/testing.md`. API do motor: `.claude/rules/api-conventions.md`.
 
 ## Plano de desenvolvimento
-A especificação funcional (EF) está em `docs/ESPECIFICACAO-FUNCIONAL.md` e norteia tudo: quando EF e plano divergem, vale a EF; mudança de requisito passa por `/especificar mudanca`. O plano está em `docs/PLANO-DESENVOLVIMENTO.md`, em fases e subfases que terminam em produção (release pública no GitHub Releases, verificada). Ordem dos fluxos: `/especificar` (Opus) → `/executar-plano` (Haiku, um PR por tarefa levado à `main`) → `/corrigir` (auditores Opus, correções Sonnet, até uma rodada limpa) → `/validar-e-limpar` (Sonnet) → `/documentar` (Sonnet) → `/implantar` (Opus); `/desbloquear` (Opus) resolve tarefas bloqueadas e `/criar-agente` (Opus) cria agentes. Cada fluxo começa ao ser chamado e só para por dúvida, conflito, bloqueio, limite ou pela confirmação de produção; bloqueio aberto (tabela Bloqueios do plano) para o plano na fronteira da subfase até o `/desbloquear` resolvê-lo. O projeto só está concluído em produção e verificado. Tarefa concluída `- [x]` é a que teve o PR mergeado na `main`; `- [~]` fica só para PR aberto com merge pendente (`.claude/rules/plan-status.md`).
+A especificação funcional (EF) está em `docs/ESPECIFICACAO-FUNCIONAL.md` e norteia tudo: quando EF e plano divergem, vale a EF; mudança de requisito passa por `/especificar mudanca`. O plano está em `docs/PLANO-DESENVOLVIMENTO.md` (índice das tarefas, uma linha por tarefa) e o detalhe das tarefas pendentes em `docs/tarefas/`. O plano termina em produção: release pública no GitHub Releases, verificada. Ordem dos fluxos: `/especificar` (Opus) → `/executar-plano` (Haiku, um PR empilhado por tarefa) → `/corrigir` (auditores Opus, correções Sonnet, no máximo 3 rodadas) → `/validar-e-limpar` (Sonnet) → `/documentar` (Sonnet) → `/implantar` (Opus); `/desbloquear` (Opus) resolve tarefas bloqueadas e `/criar-agente` (Sonnet) cria agentes. Cada fluxo começa ao ser chamado e só para por dúvida, conflito, bloqueio, limite ou pela confirmação de produção; bloqueio aberto para o plano na fronteira da subfase até o `/desbloquear` resolvê-lo. O projeto só está concluído em produção e verificado. Tarefa entregue (PR aberto) é `- [~]`; só vira `- [x]` com o PR mergeado na `main` (`.claude/rules/plan-status.md`).
 
 Outras skills: `/revisar [PR]`, `/fix-issue <n>`, `/testar-plataforma [rede]`.
 
-<!-- gerado por CLAUDE-SETUP em 2026-12-21 (adoção de setup de outra origem) -->
+<!-- gerado por CLAUDE-SETUP em 2026-12-23 (setup v2, atualização) -->

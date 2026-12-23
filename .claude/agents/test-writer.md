@@ -3,6 +3,7 @@ name: test-writer
 description: Escreve testes unitários, de integração, de contrato e de aceite do YouChannel a partir dos critérios Dado/Quando/Então da EF. Use quando uma tarefa pedir testes ou um critério de aceite ainda sem teste.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
+maxTurns: 40
 ---
 
 ## Papel

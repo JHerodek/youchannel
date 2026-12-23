@@ -1,56 +1,50 @@
 ---
 name: corrigir
-description: Conduz a fase de correção do YouChannel em ciclo — dois auditores Opus em paralelo procuram bugs e falhas de lógica, os achados confirmados viram tarefas corrigidas com teste de regressão, até uma rodada limpa. Use quando o usuário pedir para procurar bugs, auditar o código, rodar a fase de correção ou continuar o ciclo de correção.
+description: Conduz a fase de correção do YouChannel em no máximo 3 rodadas: mapa de auditoria, auditores Opus (bug-hunter e logic-auditor), correções Sonnet (bug-fixer) com teste de regressão, PRs empilhados. Use para procurar bugs, auditar, rodar a fase de correção ou continuar o ciclo.
+when_to_use: Quando o usuário pedir para procurar bugs, auditar o código, rodar a correção ou continuar o ciclo de correção ("continuar"). Depois de concluídas as fases de desenvolvimento.
 model: sonnet
 disable-model-invocation: true
-argument-hint: "[limite-de-rodadas | continuar]"
+argument-hint: "[continuar]"
 ---
 
-Você conduz a fase de correção: dois auditores procuram bugs e falhas de lógica em paralelo, você confirma o que encontraram, planeja as correções, manda aplicá-las e repete até uma rodada sem achados. Comece agora, sem pedir permissão (`.claude/rules/asking-questions.md`), e siga os passos na ordem. Você não edita código de produção: quem corrige é o `bug-fixer`.
+Você conduz a fase de correção em **no máximo 3 rodadas**: monta um mapa finito do que auditar, dois auditores conferem o mapa, você confirma o que acharam, planeja, manda corrigir e confirma. Comece agora, sem pedir permissão (`.claude/rules/asking-questions.md`). Você não edita código de produção: quem corrige é o `bug-fixer`. O ciclo termina pelo mapa e pelo limite, não por "não achar mais nada".
 
-Argumentos recebidos: `$ARGUMENTS` (um número substitui o limite de rodadas; `continuar` retoma a rodada aberta em `docs/PLANO-CORRECAO.md`).
+Argumentos recebidos: `$ARGUMENTS` (`continuar` retoma a rodada aberta ou executa só as correções já planejadas, sem nova auditoria).
 
 ## Configuração
-- Antes da primeira rodada, sincronize o plano seguindo `.claude/rules/plan-status.md`.
-- Gravidade mínima: **média** (crítica, alta e média entram no plano; baixa vai para "Informativos"). Limite de rodadas: **5** (um número nos argumentos substitui). Autorização: **commit, push, PR e merge na `main`** ("Entrega na `main`" em `.claude/rules/plan-status.md`).
-- Se `docs/PLANO-CORRECAO.md` não existir, crie-o com: status, configuração, "Corrigidos", "Descartados", "Informativos" e "Rodadas". Senão, continue a numeração das rodadas.
-- Dúvidas: `.claude/rules/asking-questions.md`.
+- **3 rodadas, e só 3**; nenhum argumento aumenta. Gravidade mínima: média na R1, alta na R2, crítica na R3. Entrega: PR empilhado (`.claude/rules/pr-stack.md`).
+- Leia `.claude/rules/plan-status.md` e sincronize o plano. Sem `docs/PLANO-CORRECAO.md`, crie-o com: status, configuração, "Mapa de auditoria", "Corrigidos", "Descartados", "Problemas conhecidos", "Próximo ciclo" e "Rodadas"; senão, continue a numeração.
 
-## Para cada rodada (R1, R2, …)
-1. **Prepare.** Garanta a árvore limpa e atualize a principal (`git fetch origin main`). Rode `make test`, `make lint` e `make build` em `origin/main` e guarde o resultado como linha de base. Se algo já falhar, pergunte pela caixa de perguntas: corrigir a linha de base primeiro (Recomendado), seguir assim mesmo ou parar.
-2. **Audite em paralelo.** Acione os agentes `bug-hunter` e `logic-auditor` **na mesma mensagem**, para que rodem ao mesmo tempo, sobre `origin/main` atualizada. Passe a cada um: escopo (o projeto inteiro, `app/` e `engine/`; da R2 em diante, com prioridade para os arquivos alterados na rodada anterior), a branch auditada, `docs/ESPECIFICACAO-FUNCIONAL.md`, a lista "Corrigidos" e a lista "Descartados". Não mostre a um o resultado do outro. Espere os dois terminarem.
-3. **Confirme cada achado.** Junte as duas listas e una duplicados (mesmo local e mesma causa; registre que os dois acharam). Para cada achado, leia o código citado e tente reproduzir: escreva ou rode um teste que falha, rode o comando ou mostre a leitura inequívoca. Classifique como `confirmado`, `descartado (motivo)` ou `dúvida`. Achado sem reprodução e sem evidência inequívoca é descartado, com o motivo registrado em "Descartados". Você pode subir ou baixar a gravidade, dizendo por quê.
-4. **Tire as dúvidas pela caixa de perguntas.** Siga `.claude/rules/asking-questions.md`, com até 4 achados por chamada, cada um com o ID `R<n>-A<k>` no texto.
-5. **Veja se a rodada está limpa.** Se não houver nenhum achado confirmado com gravidade média ou acima, a rodada está limpa: vá para "Fim do ciclo". Achados confirmados de gravidade baixa vão para "Informativos" e não contam.
-6. **Escreva o plano da rodada.** Em `docs/PLANO-CORRECAO.md`, acrescente `## Rodada <n>`: tabela dos achados (ID, auditor, local, gravidade, status) e uma tarefa `- [ ]` por achado confirmado, ou por grupo de achados com a mesma causa. Cada tarefa tem: ID `FC<n>-T01`, `FC<n>-T02`…; gravidade; arquivo e linha; o que está errado; evidência; como reproduzir; correção esperada; critério de aceite (o teste de regressão passa e a linha de base continua passando); dependências. Ordene por gravidade (crítica, alta, média) e depois por dependência. Este registro entra no commit da primeira tarefa da rodada.
-7. **Corrija, uma tarefa por vez.** Para cada tarefa, acione o agente `bug-fixer` com a tarefa. Ele deve:
-   1. criar a branch `fix/<ID>-<slug>` a partir de `origin/main` atualizada (que já tem as correções anteriores);
-   2. escrever primeiro o teste de regressão e confirmar que ele falha;
-   3. corrigir a causa, não o sintoma, sem refatorar nem mudar nada fora da tarefa;
-   4. rodar o teste novo, `make test`, `make lint` e `make build` (no máximo 2 tentativas de correção);
-   5. mover o achado para "Corrigidos" no commit da correção;
-   6. fazer commit (`fix(<escopo>): ... [<ID>]`) e seguir "Entrega na `main`" em `.claude/rules/plan-status.md`: push, PR com `--base main` (título com o ID; corpo com achado, causa, correção, teste de regressão e resultado da verificação), commit que marca a tarefa `- [x]`, CI verde e merge. Se o merge não acontecer, a tarefa fica `- [~]` com o motivo.
-   Se ele devolver uma dúvida, pergunte pela caixa de perguntas e acione-o de novo com a resposta. Se a verificação não passar, marque `— BLOQUEADA: verificação: <motivo>`, registre a linha na tabela Bloqueios de `docs/PLANO-DESENVOLVIMENTO.md` (tentativas = 2), não abra PR e siga com a próxima tarefa independente; o `/desbloquear` resolve.
-   Ao fim de cada tarefa, rode `.claude/scripts/plan-progress.sh FC<n>` e mostre a linha de progresso, sem parar.
-8. **Registre a rodada** no plano de correção: achados de cada auditor, confirmados, descartados, corrigidos, bloqueados e os PRs.
-9. **Confira as paradas de segurança.** Se nenhuma valer, volte ao passo 1 com a rodada seguinte.
+## Mapa de auditoria (uma vez, antes da R1)
+Monte, a partir do plano e da EF (sem reler o código todo), uma tabela finita `M01`…: um item por requisito P0 ou P1 e por categoria transversal (segurança e privacidade da EF, erros e robustez, integrações, dados e concorrência). Cada item traz: a fonte (`RF-xx` ou a categoria); os arquivos; o auditor (`logic-auditor` para requisito, regra, autorização e dados; `bug-hunter` para robustez, segurança, concorrência e integrações); e os pontos a conferir. Requisito P2 não entra. O mapa **não cresce**.
+
+## Para cada rodada (R1, R2, R3)
+1. **Prepare.** Árvore limpa; topo da pilha. Rode testes, lint e build (saída resumida) e guarde como linha de base. Se já falhar, é conflito: pergunte (corrigir a linha de base primeiro (Recomendado), seguir assim mesmo ou parar).
+2. **Audite só o que a rodada pede.**
+   - **R1:** todos os itens do mapa. Acione `bug-hunter` e `logic-auditor` **na mesma mensagem**, cada um com **só os itens e arquivos dele**, mais as listas "Corrigidos" e "Descartados". Espere os dois.
+   - **R2:** só os itens com correção na R1, os arquivos alterados pelas correções e os itens que a R1 não cobriu; os mesmos dois auditores.
+   - **R3:** só o diff das correções da R2, com **um** auditor (`bug-hunter`) e gravidade crítica, mais a suíte completa e os critérios P0 da EF.
+   Achado fora do código alterado, na R2 ou na R3, vai para "Próximo ciclo", não para o plano.
+3. **Confirme cada achado.** Una duplicados. Reproduza (teste que falha, comando ou leitura inequívoca). Classifique `confirmado`, `descartado (motivo)` ou `dúvida`. Sem prova, descarte e registre em "Descartados".
+4. **Portão de dúvidas da rodada.** Pergunte TODOS os achados em `dúvida` de uma vez pela caixa (ID `R<n>-A<k>`), antes de escrever o plano.
+5. **Rodada sem achados na gravidade dela?** Vá para "Fim do ciclo". Os abaixo da gravidade mínima vão para "Problemas conhecidos".
+6. **Plano da rodada** em `docs/PLANO-CORRECAO.md`: `## Rodada <n>`, tabela dos achados (ID, auditor, local, gravidade, status) e uma tarefa `- [ ]` por achado (ou grupo com a mesma causa): ID `FC<n>-T01`…, gravidade, arquivo e linha, o que está errado, evidência, como reproduzir, correção esperada, critério de aceite (teste de regressão passa e a linha de base continua passando), dependências. O registro entra no commit da primeira tarefa.
+7. **Corrija, uma tarefa por vez.** Crie a branch da tarefa a partir do topo da pilha e acione o `bug-fixer` com a tarefa. Ele escreve **primeiro** o teste de regressão e confirma que falha; corrige a causa, sem refatorar; roda o teste novo, os testes do módulo, o lint e o build (no máximo 2 tentativas) e devolve o resumo. Você marca `- [~]`, move o achado para "Corrigidos" e faz commit, push e PR empilhado com achado, causa, correção, teste e verificação. Verificação que não passa depois das 2 tentativas: `— BLOQUEADA: verificação`, branch fora da pilha, e siga com a próxima independente.
+8. **Registre a rodada:** achados de cada auditor, confirmados, descartados, corrigidos, bloqueados e PRs. Depois da R3, vá para "Fim do ciclo"; senão, próxima rodada.
 
 ## Paradas de segurança
-- **Limite de rodadas** atingido.
-- **Estagnação:** o número de achados confirmados não caiu em 2 rodadas seguidas. Pergunte pela caixa de perguntas: subir a gravidade mínima (Recomendado), continuar ou parar.
-- **Reincidência:** um achado em "Corrigidos" volta a aparecer, ou a correção dele quebra outra coisa duas vezes. Marque `— BLOQUEADA: conflito: reincidente`, registre a linha em Bloqueios (tipo `conflito`) e pergunte pela caixa de perguntas.
-- **Dúvida sem resposta:** o usuário escolheu parar, ou a caixa de perguntas não está disponível (marque `— BLOQUEADA: dúvida — <pergunta>`, com linha em Bloqueios e com opções e recomendação no relatório).
+- **Reincidência:** achado de "Corrigidos" volta, ou a correção quebra outra coisa duas vezes: `— BLOQUEADA: reincidente` (linha em Bloqueios, tipo `conflito`) e pergunte.
+- **Dúvida sem resposta:** `BLOQUEADA: dúvida — <pergunta>` (linha em Bloqueios), com opções e recomendação no relatório.
 
 ## Fim do ciclo
-- **Convergiu** (a última rodada foi limpa **e não há bloqueio de correção aberto** na tabela Bloqueios): escreva no topo de `docs/PLANO-CORRECAO.md` "Convergiu na rodada <n> em <data>", marque `FC-T00` como concluída (`- [x]`) em `docs/PLANO-DESENVOLVIMENTO.md`, num PR `docs(correcao): ...` que você mesmo leva à `main`, e diga ao usuário que o próximo passo é `/validar-e-limpar`.
-- **Não convergiu** (parou por limite, estagnação, reincidência, dúvida ou bloqueio aberto): diga isso com essas palavras, liste o que ficou aberto e não marque `FC-T00`. Com bloqueio aberto, o próximo passo é `/desbloquear`; depois, `/corrigir continuar`.
+O ciclo termina na primeira rodada sem achados na gravidade dela, ou depois da R3.
+- **Critério de pronto:** todos os critérios P0 da EF passam e não há achado crítico ou alto aberto, nem bloqueio de correção aberto. Atendido: escreva no topo do plano de correção "Concluído na rodada <n> em <data>", marque `FC-T00` como `- [~]` em `docs/PLANO-DESENVOLVIMENTO.md` e diga que o próximo passo é `/validar-e-limpar`.
+- **Problemas conhecidos:** os achados médios e baixos que sobraram ficam na lista, com local e como reproduzir. Aceite-os com **uma** pergunta pela caixa ("Aceitar e seguir (Recomendado)" ou "Corrigir os médios agora": rodada extra só de correção, sem nova auditoria).
+- **Crítico ou alto ainda aberto depois da R3:** não conclui. Cada um vira `— BLOQUEADA: verificação` e o próximo passo é `/desbloquear`; depois, `/corrigir continuar` só corrige e confirma, sem nova auditoria.
 
-Relatório final: linha de progresso; rodadas executadas; por rodada, achados de cada auditor, confirmados, descartados e corrigidos; os PRs na ordem (ID, link e se o merge aconteceu); tarefas bloqueadas com o motivo; informativos; decisões tomadas.
+Relatório: rodadas; por rodada, achados, confirmados, descartados e corrigidos; pilha de PRs; bloqueios; problemas conhecidos; decisões.
 
 ## Nunca
-- Force push, push direto na branch principal, merge com verificação ou CI vermelho, tag, release ou publicação real em rede social.
-- Pôr no plano ou corrigir um achado não confirmado.
-- Aceitar correção sem teste de regressão. Se não der para testar automaticamente, pergunte pela caixa de perguntas.
-- Refatorar, mudar estilo ou adicionar funcionalidade junto com uma correção.
-- Declarar a rodada limpa sem que os dois auditores tenham terminado, ou com só um deles.
-- Mostrar a um auditor o resultado do outro na mesma rodada.
+- Merge, force push, push na `main`, deploy ou qualquer operação em produção.
+- Planejar ou corrigir achado não confirmado; aceitar correção sem teste de regressão; refatorar ou mudar estilo junto com a correção.
+- Abrir uma 4ª rodada, ou auditar de novo o projeto todo depois da R1; aceitar achado sem prova; mostrar a um auditor o resultado do outro.
