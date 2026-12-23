@@ -59,8 +59,18 @@ jobs:
       - name: Lint e testes
         run: |
           make lint
-          make test
+          # DIAGNÓSTICO TEMPORÁRIO (FP-T03): a saída completa do pytest vai ao artefato.
+          cd engine && uv run pytest -rfE --tb=short -p no:cacheprovider > ../pytest-win.log 2>&1; rc=$?
+          tail -60 ../pytest-win.log; [ $rc -eq 0 ] || exit $rc
+          cd .. && make test
         shell: bash
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pytest-windows
+          if-no-files-found: ignore
+          path: pytest-win.log
 
       - name: Build do motor (PyInstaller) e do app
         run: make build
