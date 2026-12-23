@@ -21,6 +21,8 @@ def create_sqlite_engine(db_path: Path) -> Engine:
     engine = create_engine(
         f"sqlite:///{db_path.as_posix()}",
         connect_args={"check_same_thread": False, "timeout": 30},
+        # Parâmetros das consultas trazem texto do usuário: fora das exceções e dos logs.
+        hide_parameters=True,
     )
 
     # O SQLite só aplica chaves estrangeiras (e as cascatas) com este PRAGMA por conexão.
