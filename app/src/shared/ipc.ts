@@ -50,6 +50,9 @@ export const IPC_CHANNELS = {
   statusAgendaGoogle: 'calendar:status',
   conectarAgendaGoogle: 'calendar:connect',
   definirSincronizacaoAgenda: 'calendar:sync',
+  lerTabelaDePicos: 'peaks:table:list',
+  gravarJanelasDePico: 'peaks:table:save',
+  restaurarPicoPadrao: 'peaks:table:restore',
   listarSugestoesPico: 'peaks:suggestions:list',
   decidirSugestaoPico: 'peaks:suggestions:decide',
   coletarMetricas: 'metrics:collect',
@@ -232,6 +235,25 @@ export interface ListaDeMetricas {
 
 export interface ColetaDeMetricas {
   jobId: number
+}
+
+/** Redes com tabela de pico no motor (RF-11). */
+export const REDES_COM_PICO = ['instagram', 'tiktok', 'youtube'] as const
+/** Mesmo teto do motor: uma janela por hora da semana. */
+export const MAXIMO_DE_JANELAS_DE_PICO = 7 * 24
+
+/** Janela de pico [inicio, fim) num dia da semana (0 = segunda). */
+export interface JanelaDePico {
+  dia: number
+  inicio: number
+  fim: number
+}
+
+/** Tabela de pico de uma rede, com o estudo de onde saiu o padrão (RF-11, RN-16). */
+export interface TabelaDePico {
+  rede: string
+  janelas: JanelaDePico[]
+  fonte: { titulo: string; url: string; periodo: string }
 }
 
 /** Sugestão de horário de pico a partir das métricas do canal (RF-28). */
@@ -432,6 +454,9 @@ export interface YouChannelApi {
   atualizarCompromisso: (compromissoId: number, dados: NovoCompromisso) => Promise<Compromisso>
   cancelarCompromisso: (compromissoId: number) => Promise<Compromisso>
   lembretesVencidos: () => Promise<ListaDeLembretes>
+  lerTabelaDePicos: () => Promise<TabelaDePico[]>
+  gravarJanelasDePico: (rede: string, janelas: JanelaDePico[]) => Promise<TabelaDePico>
+  restaurarPicoPadrao: (rede: string) => Promise<TabelaDePico>
   listarSugestoesPico: () => Promise<ListaDeSugestoesPico>
   decidirSugestaoPico: (id: number, aceitar: boolean) => Promise<SugestaoDePico>
   coletarMetricas: () => Promise<ColetaDeMetricas>
@@ -542,6 +567,52 @@ export function validaReagendamento(args: readonly unknown[]): {
 }
 
 /** Valida o ID da publicação em `publications:cancel`. */
+export function janelaDePicoValida(janela: unknown): janela is JanelaDePico {
+  if (!objetoSimples(janela)) return false
+  const { dia, inicio, fim } = janela
+  return (
+    [dia, inicio, fim].every((n) => typeof n === 'number' && Number.isInteger(n)) &&
+    (dia as number) >= 0 &&
+    (dia as number) <= 6 &&
+    (inicio as number) >= 0 &&
+    (inicio as number) < (fim as number) &&
+    (fim as number) <= 24
+  )
+}
+
+function redeComPico(rede: unknown): string {
+  if (typeof rede !== 'string' || !(REDES_COM_PICO as readonly string[]).includes(rede)) {
+    throw new Error('rede sem tabela de pico')
+  }
+  return rede
+}
+
+/** Valida `peaks:table:save`: rede com tabela e janelas dentro dos limites do motor (RF-11). */
+export function validaJanelasDePico(args: readonly unknown[]): {
+  rede: string
+  janelas: JanelaDePico[]
+} {
+  if (args.length !== 2) throw new Error('peaks:table:save espera a rede e as janelas')
+  const [rede, janelas] = args
+  if (
+    !Array.isArray(janelas) ||
+    janelas.length > MAXIMO_DE_JANELAS_DE_PICO ||
+    !janelas.every(janelaDePicoValida)
+  ) {
+    throw new Error('janelas de pico inválidas')
+  }
+  return {
+    rede: redeComPico(rede),
+    janelas: janelas.map(({ dia, inicio, fim }) => ({ dia, inicio, fim })),
+  }
+}
+
+/** Valida `peaks:table:restore`: só a rede. */
+export function validaRedeDaTabelaDePico(args: readonly unknown[]): string {
+  if (args.length !== 1) throw new Error('peaks:table:restore espera a rede')
+  return redeComPico(args[0])
+}
+
 /** Decisão sobre uma sugestão de pico: aceitar (grava na tabela) ou recusar (RF-28). */
 export function validaDecisaoDeSugestao(args: readonly unknown[]): {
   id: number

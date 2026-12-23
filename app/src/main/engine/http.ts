@@ -24,6 +24,8 @@ import type {
   VideoResumo,
   ColetaDeMetricas,
   ListaDeSugestoesPico,
+  JanelaDePico,
+  TabelaDePico,
   AgendaGoogle,
   Compromisso,
   ModoDeSincronizacao,
@@ -286,6 +288,21 @@ export class EngineHttp {
       })),
       totais: dados.totais ?? [],
     }
+  }
+
+  async lerTabelaDePicos(): Promise<TabelaDePico[]> {
+    const dados = (await this.pedir('GET', '/api/v1/peaks')) as { redes: TabelaDePico[] }
+    return dados.redes.map(paraTabelaDePico)
+  }
+
+  async gravarJanelasDePico(rede: string, janelas: JanelaDePico[]): Promise<TabelaDePico> {
+    const dados = await this.pedir('PUT', `/api/v1/peaks/${rede}`, { janelas })
+    return paraTabelaDePico(dados as TabelaDePico)
+  }
+
+  async restaurarPicoPadrao(rede: string): Promise<TabelaDePico> {
+    const dados = await this.pedir('POST', `/api/v1/peaks/${rede}/restaurar`)
+    return paraTabelaDePico(dados as TabelaDePico)
   }
 
   async listarSugestoesPico(): Promise<ListaDeSugestoesPico> {
@@ -737,6 +754,12 @@ interface PublicacaoJson {
   stale_publish_at?: string | null
   stale_visibility?: PublicacaoResumo['staleVisibility']
   stale_text?: boolean
+}
+
+/** O motor manda também o padrão e o trecho citado, que a tela não usa. */
+function paraTabelaDePico({ rede, janelas, fonte }: TabelaDePico): TabelaDePico {
+  const { titulo, url, periodo } = fonte
+  return { rede, janelas, fonte: { titulo, url, periodo } }
 }
 
 function paraRegra(dado: unknown): RegraDeCrosspost {

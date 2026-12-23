@@ -316,16 +316,6 @@ export function SettingsPage() {
         </fieldset>
       </fieldset>
 
-      <fieldset className="space-y-3">
-        <legend className="font-semibold">{textos.grupos.emBreve}</legend>
-        {textos.emBreve.map((item) => (
-          <label key={item} className="flex items-center gap-2 text-sm opacity-60">
-            <input type="checkbox" disabled />
-            {item}
-          </label>
-        ))}
-      </fieldset>
-
       <button
         type="button"
         className="rounded border border-neutral-400 px-4 py-2"

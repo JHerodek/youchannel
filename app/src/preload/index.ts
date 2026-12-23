@@ -14,6 +14,8 @@ import {
   type ListaDeJobs,
   type ListaDeMetricas,
   type ListaDeSugestoesPico,
+  type JanelaDePico,
+  type TabelaDePico,
   type SugestaoDePico,
   type AgendaGoogle,
   type ModoDeSincronizacao,
@@ -61,6 +63,12 @@ const api: YouChannelApi = {
     ipcRenderer.invoke(IPC_CHANNELS.lerAnaliseComentarios, inicio, fim),
   analisarComentarios: (): Promise<AnaliseAceita> =>
     ipcRenderer.invoke(IPC_CHANNELS.analisarComentarios),
+  lerTabelaDePicos: (): Promise<TabelaDePico[]> =>
+    ipcRenderer.invoke(IPC_CHANNELS.lerTabelaDePicos),
+  gravarJanelasDePico: (rede: string, janelas: JanelaDePico[]): Promise<TabelaDePico> =>
+    ipcRenderer.invoke(IPC_CHANNELS.gravarJanelasDePico, rede, janelas),
+  restaurarPicoPadrao: (rede: string): Promise<TabelaDePico> =>
+    ipcRenderer.invoke(IPC_CHANNELS.restaurarPicoPadrao, rede),
   listarSugestoesPico: (): Promise<ListaDeSugestoesPico> =>
     ipcRenderer.invoke(IPC_CHANNELS.listarSugestoesPico),
   listarCompromissos: (): Promise<ListaDeCompromissos> =>

@@ -15,6 +15,7 @@ import { ComentariosPage } from './features/comments/ComentariosPage'
 import { MetricsPage } from './features/metrics/MetricsPage'
 import { RegraDeCrosspostPanel } from './features/settings/RegraDeCrosspostPanel'
 import { SugestoesDePicoPanel } from './features/settings/SugestoesDePicoPanel'
+import { TabelaDePicoPanel } from './features/settings/TabelaDePicoPanel'
 
 const TEXTO_DO_MOTOR: Record<EngineStatus['state'], string> = {
   starting: TEXTOS.motorIniciando,
@@ -95,6 +96,7 @@ export function App() {
       <AgendaGooglePanel />
       <SettingsPage />
       <RegraDeCrosspostPanel />
+      <TabelaDePicoPanel />
       <SugestoesDePicoPanel />
     </main>
   )

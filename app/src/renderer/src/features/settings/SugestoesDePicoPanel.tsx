@@ -3,6 +3,7 @@ import type { SugestaoDePico } from '../../../../shared/ipc'
 import { TEXTOS } from '../../lib/strings'
 import { useLeituraPeriodica } from '../../hooks/useLeituraPeriodica'
 import { ErroDeLeitura } from '../shared/ErroDeLeitura'
+import { EVENTO_PICOS_MUDARAM } from './eventoDePicos'
 
 /** Sugestões de ajuste dos horários de pico (RF-28). Nada muda sem o aceite do usuário. */
 export function SugestoesDePicoPanel() {
@@ -15,6 +16,7 @@ export function SugestoesDePicoPanel() {
     try {
       await window.youchannel.decidirSugestaoPico(sugestao.id, aceitar)
       alterar((atual) => atual.filter((linha) => linha.id !== sugestao.id))
+      if (aceitar) window.dispatchEvent(new Event(EVENTO_PICOS_MUDARAM))
     } catch {
       setErro(TEXTOS.sugestoesPico.erroDecisao)
     }
