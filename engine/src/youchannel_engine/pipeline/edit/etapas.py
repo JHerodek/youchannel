@@ -10,6 +10,7 @@ handlers usam estas funções, para que a regra não fique espalhada.
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -21,6 +22,8 @@ from sqlalchemy.orm import Session
 from youchannel_engine import settings_store
 from youchannel_engine.db.models import Derivative, Item, Transcript
 from youchannel_engine.jobs.errors import TemporaryJobError
+
+_log = logging.getLogger(__name__)
 
 ETAPA_CORTE = "corte"
 ETAPA_REENQUADRAMENTO = "reenquadramento"
@@ -156,6 +159,7 @@ def remove_derivados(
 ) -> None:
     """Apaga os arquivos e as linhas dos derivados; fora da pasta deles, só a linha sai.
 
+    Com a pasta do arquivo indisponível, a linha fica (RF-21).
     A linha só sai depois do arquivo: se ele estiver aberto em outro programa (Windows), ela
     fica, o resto segue e o erro sobe ao final para o job tentar de novo (R18-12).
     """
@@ -165,6 +169,10 @@ def remove_derivados(
         caminho = Path(derivado.path)
         if caminho != preservar and _em_pasta_de_derivados(caminho.resolve().parent, pasta):
             try:
+                # Sem a pasta (disco ou rede offline), a ausência não prova que o arquivo saiu.
+                if not caminho.parent.is_dir():
+                    _log.warning("edit: folder unavailable, keeping %s", caminho)
+                    continue
                 caminho.unlink(missing_ok=True)
             except OSError as erro:
                 falha = erro

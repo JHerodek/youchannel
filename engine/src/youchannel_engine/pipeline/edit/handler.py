@@ -7,6 +7,7 @@ decisão do usuário, F4-T01); a transcrição do bruto fica intacta.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -38,6 +39,9 @@ DERIVADO_CORTE = "corte"
 MINIMO_DE_FALA_S = 0.1
 
 
+_log = logging.getLogger(__name__)
+
+
 @dataclass(frozen=True, slots=True)
 class ConfigSilencio:
     limiar_db: float
@@ -61,6 +65,11 @@ def _remove_derivados_de_corte(
     for antigo in antigos:
         caminho = Path(antigo.path)
         if caminho != source and (manter is None or not mesmo_arquivo(caminho, manter)):
+            # Sem a pasta (disco ou rede offline), a ausência não prova que o arquivo saiu:
+            # a linha fica para a limpeza repetir (RF-21, FC20-T04).
+            if not caminho.parent.is_dir():
+                _log.warning("edit: folder unavailable, keeping %s", caminho)
+                continue
             caminho.unlink(missing_ok=True)
         session.delete(antigo)
 

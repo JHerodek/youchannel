@@ -81,6 +81,7 @@ def test_r18_03_corte_desligado_apaga_linha_e_arquivo(banco: Engine, tmp_path: P
 
 def test_r18_03_arquivo_ja_ausente_nao_gera_erro(banco: Engine, tmp_path: Path) -> None:
     pasta = tmp_path / "derivados"
+    pasta.mkdir()
     bruto = _video(tmp_path / "bruto.mp4")
 
     assert _desliga_e_roda(banco, bruto, pasta / "item-1-sem-silencios.mp4", pasta) == []

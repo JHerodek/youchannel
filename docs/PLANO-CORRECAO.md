@@ -700,6 +700,7 @@ Base: `fix/FC19-T08-sobre` (PR #344 a #347). Auditores: `logic-auditor` (cumprim
 - R2-B1 (alta, FC20-T01): a remoção do derivado substituído comparava o texto do caminho, e um apelido da mesma pasta (`..` ou link) apagava o arquivo recém-gravado. Agora os quatro handlers comparam a identidade do arquivo ou da pasta (`mesmo_arquivo` em `pipeline/edit/etapas.py`). Teste: `test_fc20_t01_alias_nao_apaga_o_resultado_novo` em `engine/tests/integration/test_fc20_t01_alias.py`.
 - R2-B2 / R2-A1 (alta, FC20-T02): a pasta de trabalho indisponível fazia o `mkdir` das etapas levantar `OSError`, que o worker tratava como falha definitiva. Agora os quatro handlers criam a pasta por `preparar_pasta` (`pipeline/edit/etapas.py`), que converte o erro em `TemporaryJobError` (`PermissionError` segue pelo tratamento anterior) e o job volta à fila. Teste: `test_fc20_t02_pasta_indisponivel_volta_para_a_fila` em `engine/tests/integration/test_fc20_t02_pasta_indisponivel.py`.
 - R2-B3 (média, FC20-T03): se o destino de uma etapa era o próprio vídeo bruto (ex.: banco novo após reinstalar e importação de um derivado antigo), o `os.replace` o sobrescrevia. Agora corte, 9:16 e legendas recusam antes de gravar (`recusar_sobrescrever_bruto` em `pipeline/edit/etapas.py`) e o job vai a `falhou`; os quadros só gravam `.jpg` e não precisam da checagem. Teste: `test_fc20_t03_bruto_nao_e_sobrescrito` em `engine/tests/integration/test_fc20_t03_bruto.py`.
+- R2-A2 / R2-B4 (média, FC20-T04): com o disco ou a pasta dos derivados indisponível, `unlink(missing_ok=True)` tratava o arquivo como já apagado e a linha saía, então ele nunca era removido. Agora a limpeza e `remove_derivados` mantêm a linha e registram o aviso quando a pasta do arquivo não existe; `repetir_limpezas_pendentes` apaga quando ela volta. Teste: `test_rf21_disco_offline_mantem_a_linha` em `engine/tests/integration/test_fc20_t04_disco_offline.py`.
 
 ### Problemas conhecidos (R20, abaixo da gravidade mínima)
 
@@ -715,5 +716,8 @@ Base: `fix/FC19-T08-sobre` (PR #344 a #347). Auditores: `logic-auditor` (cumprim
 
 - 2026-12-23, R2-A2/A3: corrigir os médios agora, rodada extra só de correção (escolha do usuário, Recomendado).
 - 2026-12-23, R2-A4: registrar como conhecido (escolha do usuário, Recomendado).
+- 2026-12-23, FC20-T04 (regeração do corte com pasta antiga offline): aplicar a mesma regra de remover a linha só com a pasta presente (escolha do usuário, Recomendado).
+- 2026-12-23, FC20-T04 (etapa desligada com disco offline): manter a linha, sem erro temporário (escolha do usuário, Recomendado). Efeito raro: se a etapa for religada antes da limpeza, o derivado antigo volta a ser o mais recente até ser regerado.
+- 2026-12-23, FC20-T04 (pasta de derivados apagada à mão): registrar como conhecido (escolha do usuário, Recomendado).
 - 2026-12-23, FC20-T03 (destino da etapa igual ao bruto de outro item): tratar agora, a recusa checa o bruto de todos os itens (escolha do usuário, Recomendado).
 - 2026-12-23, FC20-T02 (pasta removida ou recriada): registrar como conhecido (escolha do usuário, Recomendado).

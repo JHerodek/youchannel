@@ -127,6 +127,8 @@ def test_r18_04_miniatura_desligada_com_arquivo_ausente_nao_gera_erro(
 ) -> None:
     pasta = tmp_path / "derivados"
     bruto = _arquivo(tmp_path / "bruto.mp4")
+    for _, caminho in _quadros_e_capa(pasta):
+        caminho.parent.mkdir(parents=True, exist_ok=True)
     item_id = _item(banco, bruto, _quadros_e_capa(pasta))
 
     _desliga_quadros_e_roda(banco, item_id, pasta)
@@ -159,6 +161,7 @@ def test_r18_04_descartar_apaga_derivados_e_mantem_o_bruto(
 
 def test_r18_04_descartar_com_arquivo_ausente_nao_gera_erro(banco: Engine, tmp_path: Path) -> None:
     bruto = _arquivo(tmp_path / "bruto.mp4")
+    (tmp_path / "derivados").mkdir()
     item_id = _item(banco, bruto, [("legendado", tmp_path / "derivados" / "sumiu.mp4")])
 
     _descarta(banco, item_id)
