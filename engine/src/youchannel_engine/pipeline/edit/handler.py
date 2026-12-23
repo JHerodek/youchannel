@@ -22,6 +22,7 @@ from youchannel_engine.pipeline.edit.etapas import (
     ETAPA_CORTE,
     etapa_ativa,
     mesmo_arquivo,
+    preparar_pasta,
     remove_derivados,
 )
 from youchannel_engine.pipeline.edit.silence import (
@@ -116,7 +117,7 @@ def criar_handler_cortar_silencios(
             ctx.set_result({"cortado": False, "motivo": motivo})
             return
 
-        pasta_derivados.mkdir(parents=True, exist_ok=True)
+        preparar_pasta(pasta_derivados)
         destino = pasta_derivados / f"item-{ctx.item_id}-sem-silencios.mp4"
         ctx.report_progress(30)
         try:

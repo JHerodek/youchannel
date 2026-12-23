@@ -698,6 +698,7 @@ Base: `fix/FC19-T08-sobre` (PR #344 a #347). Auditores: `logic-auditor` (cumprim
 ### Corrigidos (R20)
 
 - R2-B1 (alta, FC20-T01): a remoção do derivado substituído comparava o texto do caminho, e um apelido da mesma pasta (`..` ou link) apagava o arquivo recém-gravado. Agora os quatro handlers comparam a identidade do arquivo ou da pasta (`mesmo_arquivo` em `pipeline/edit/etapas.py`). Teste: `test_fc20_t01_alias_nao_apaga_o_resultado_novo` em `engine/tests/integration/test_fc20_t01_alias.py`.
+- R2-B2 / R2-A1 (alta, FC20-T02): a pasta de trabalho indisponível fazia o `mkdir` das etapas levantar `OSError`, que o worker tratava como falha definitiva. Agora os quatro handlers criam a pasta por `preparar_pasta` (`pipeline/edit/etapas.py`), que converte o erro em `TemporaryJobError` (`PermissionError` segue pelo tratamento anterior) e o job volta à fila. Teste: `test_fc20_t02_pasta_indisponivel_volta_para_a_fila` em `engine/tests/integration/test_fc20_t02_pasta_indisponivel.py`.
 
 ### Problemas conhecidos (R20, abaixo da gravidade mínima)
 
