@@ -699,6 +699,7 @@ Base: `fix/FC19-T08-sobre` (PR #344 a #347). Auditores: `logic-auditor` (cumprim
 
 - R2-B1 (alta, FC20-T01): a remoção do derivado substituído comparava o texto do caminho, e um apelido da mesma pasta (`..` ou link) apagava o arquivo recém-gravado. Agora os quatro handlers comparam a identidade do arquivo ou da pasta (`mesmo_arquivo` em `pipeline/edit/etapas.py`). Teste: `test_fc20_t01_alias_nao_apaga_o_resultado_novo` em `engine/tests/integration/test_fc20_t01_alias.py`.
 - R2-B2 / R2-A1 (alta, FC20-T02): a pasta de trabalho indisponível fazia o `mkdir` das etapas levantar `OSError`, que o worker tratava como falha definitiva. Agora os quatro handlers criam a pasta por `preparar_pasta` (`pipeline/edit/etapas.py`), que converte o erro em `TemporaryJobError` (`PermissionError` segue pelo tratamento anterior) e o job volta à fila. Teste: `test_fc20_t02_pasta_indisponivel_volta_para_a_fila` em `engine/tests/integration/test_fc20_t02_pasta_indisponivel.py`.
+- R2-B3 (média, FC20-T03): se o destino de uma etapa era o próprio vídeo bruto (ex.: banco novo após reinstalar e importação de um derivado antigo), o `os.replace` o sobrescrevia. Agora corte, 9:16 e legendas recusam antes de gravar (`recusar_sobrescrever_bruto` em `pipeline/edit/etapas.py`) e o job vai a `falhou`; os quadros só gravam `.jpg` e não precisam da checagem. Teste: `test_fc20_t03_bruto_nao_e_sobrescrito` em `engine/tests/integration/test_fc20_t03_bruto.py`.
 
 ### Problemas conhecidos (R20, abaixo da gravidade mínima)
 
@@ -714,4 +715,5 @@ Base: `fix/FC19-T08-sobre` (PR #344 a #347). Auditores: `logic-auditor` (cumprim
 
 - 2026-12-23, R2-A2/A3: corrigir os médios agora, rodada extra só de correção (escolha do usuário, Recomendado).
 - 2026-12-23, R2-A4: registrar como conhecido (escolha do usuário, Recomendado).
+- 2026-12-23, FC20-T03 (destino da etapa igual ao bruto de outro item): tratar agora, a recusa checa o bruto de todos os itens (escolha do usuário, Recomendado).
 - 2026-12-23, FC20-T02 (pasta removida ou recriada): registrar como conhecido (escolha do usuário, Recomendado).

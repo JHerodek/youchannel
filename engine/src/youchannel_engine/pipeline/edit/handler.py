@@ -23,6 +23,7 @@ from youchannel_engine.pipeline.edit.etapas import (
     etapa_ativa,
     mesmo_arquivo,
     preparar_pasta,
+    recusar_sobrescrever_bruto,
     remove_derivados,
 )
 from youchannel_engine.pipeline.edit.silence import (
@@ -119,6 +120,7 @@ def criar_handler_cortar_silencios(
 
         preparar_pasta(pasta_derivados)
         destino = pasta_derivados / f"item-{ctx.item_id}-sem-silencios.mp4"
+        recusar_sobrescrever_bruto(engine, ctx.item_id, destino)
         ctx.report_progress(30)
         try:
             cortar_silencios(origem, fala, destino, deteccao.tem_video, ffmpeg, deteccao.duracao_s)
