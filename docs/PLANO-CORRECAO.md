@@ -742,6 +742,8 @@ Base: `fix/FC20-T05-picos-atualiza-revisao`. Auditor: `bug-hunter`, só gravidad
 
 - R3-A1 (crítica, FC21-T01): as três remoções de derivados só protegiam, quando protegiam, o bruto do próprio item, e um derivado importado como outro item era apagado junto com o vídeo desse item. Agora `_apaga_derivados` (`jobs/cleanup.py`), `remove_derivados` e `_remove_derivados_de_corte` consultam `e_video_bruto` (`pipeline/edit/etapas.py`, compara com o `source_path` de todos os itens): o arquivo fica e só a linha sai. Teste: `test_fc21_t01_bruto_de_outro_item_nao_e_apagado` em `engine/tests/integration/test_fc21_t01_bruto_alheio.py`.
 
+- [~] FC21-T02 — Corte antigo com pasta offline para o job com erro temporário (R3-B1, regressão da FC20-T04). Grav.: média. Correção: em `_remove_derivados_de_corte`, pasta-mãe ausente vira `TemporaryJobError` em vez de manter a linha e seguir. Aceite: `test_fc20_t04_regerar_corte_com_pasta_offline_mantem_a_linha` passa a exigir o erro temporário e a linha mantida. Depende de: FC21-T01. PR aberto.
+
 ### Problemas conhecidos (R21, abaixo da gravidade mínima crítica)
 
 - R3-B1 (média, regressão da FC20-T04): com a pasta antiga offline, a linha do corte antigo fica e continua valendo se a etapa de corte estiver ligada (`pipeline/edit/handler.py`, ramo sem silêncio). Aguarda decisão do usuário (ver Decisões).
