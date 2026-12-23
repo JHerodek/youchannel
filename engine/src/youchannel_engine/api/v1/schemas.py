@@ -143,3 +143,16 @@ class AprovarRequest(BaseModel):
     scheduled_for: AwareDatetime
     # Só ao aprovar: rede -> `fingerprint` do texto exibido. Ausente (cliente antigo), não confere.
     text_fingerprints: dict[str, str] | None = None
+
+
+# Teto técnico do intervalo (7 dias): um número sem limite estoura a conta do horário.
+INTERVALO_MAXIMO_ENTRE_REDES_MIN = 7 * 24 * 60
+
+
+class RegraCrosspost(BaseModel):
+    """Regra de cross-posting (RF-12): redes na ordem de publicação e intervalo entre elas."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    networks: list[str] = Field(min_length=1)
+    interval_minutes: int = Field(ge=0, le=INTERVALO_MAXIMO_ENTRE_REDES_MIN)

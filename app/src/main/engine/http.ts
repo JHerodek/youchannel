@@ -36,6 +36,7 @@ import type {
   AnaliseAceita,
   AnaliseDeComentarios,
   TotalPorRede,
+  RegraDeCrosspost,
 } from '../../shared/ipc'
 
 /** Verbo da rota do motor para cada ação da fila (`/api/v1/jobs/{id}/{verbo}`). */
@@ -616,6 +617,15 @@ export class EngineHttp {
     return (await this.pedir('PUT', '/api/v1/settings', corpo)) as ConfiguracoesDoUsuario
   }
 
+  async lerRegraCrosspost(): Promise<RegraDeCrosspost> {
+    return paraRegra(await this.pedir('GET', '/api/v1/regras-cross-posting'))
+  }
+
+  async gravarRegraCrosspost(regra: RegraDeCrosspost): Promise<RegraDeCrosspost> {
+    const corpo = { networks: regra.redes, interval_minutes: regra.intervaloMinutos }
+    return paraRegra(await this.pedir('PUT', '/api/v1/regras-cross-posting', corpo))
+  }
+
   async definirChaveLlm(chave: string, provedor: string): Promise<void> {
     await this.pedir('PUT', '/api/v1/settings/llm-key', { api_key: chave, provider: provedor })
   }
@@ -727,6 +737,11 @@ interface PublicacaoJson {
   stale_publish_at?: string | null
   stale_visibility?: PublicacaoResumo['staleVisibility']
   stale_text?: boolean
+}
+
+function paraRegra(dado: unknown): RegraDeCrosspost {
+  const { networks, interval_minutes } = dado as { networks: string[]; interval_minutes: number }
+  return { redes: networks, intervaloMinutos: interval_minutes }
 }
 
 function paraPublicacao(publicacao: PublicacaoJson): PublicacaoResumo {

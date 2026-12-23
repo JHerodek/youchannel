@@ -188,7 +188,7 @@ INTERVALO_DE_TESTE_MIN = 120
 def semear_regra_de_teste(engine: Engine) -> None:
     """Regra de cross-posting para o e2e (F3-3-T07): três redes com 2 h entre elas. Idempotente.
 
-    Não há tela para criar regras ainda; no modo de teste a regra entra pelo motor.
+    A tela grava a regra pela API (RF-12); aqui o e2e a semeia direto, sem passar pela tela.
     """
     with Session(engine) as session:
         existe = session.scalar(

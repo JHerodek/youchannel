@@ -13,6 +13,7 @@ import { AgendaGooglePanel } from './features/accounts/AgendaGooglePanel'
 import { CalendarioPage } from './features/calendar/CalendarioPage'
 import { ComentariosPage } from './features/comments/ComentariosPage'
 import { MetricsPage } from './features/metrics/MetricsPage'
+import { RegraDeCrosspostPanel } from './features/settings/RegraDeCrosspostPanel'
 import { SugestoesDePicoPanel } from './features/settings/SugestoesDePicoPanel'
 
 const TEXTO_DO_MOTOR: Record<EngineStatus['state'], string> = {
@@ -93,6 +94,7 @@ export function App() {
       <ContasPanel />
       <AgendaGooglePanel />
       <SettingsPage />
+      <RegraDeCrosspostPanel />
       <SugestoesDePicoPanel />
     </main>
   )

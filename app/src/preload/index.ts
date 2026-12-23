@@ -34,6 +34,7 @@ import {
   type YouChannelApi,
   type AnaliseAceita,
   type AnaliseDeComentarios,
+  type RegraDeCrosspost,
 } from '../shared/ipc'
 
 // Única ponte entre renderer e main: só os métodos tipados em shared/ipc.ts.
@@ -128,6 +129,10 @@ const api: YouChannelApi = {
     ipcRenderer.invoke(IPC_CHANNELS.salvarChaveLlm, provedor, modelo, chave),
   baixarModeloTranscricao: (modelo: string): Promise<ImportacaoAceita> =>
     ipcRenderer.invoke(IPC_CHANNELS.baixarModeloTranscricao, modelo, true),
+  lerRegraCrosspost: (): Promise<RegraDeCrosspost> =>
+    ipcRenderer.invoke(IPC_CHANNELS.lerRegraCrosspost),
+  gravarRegraCrosspost: (regra: RegraDeCrosspost): Promise<RegraDeCrosspost> =>
+    ipcRenderer.invoke(IPC_CHANNELS.gravarRegraCrosspost, regra),
   listarContas: (): Promise<ContaDaRede[]> => ipcRenderer.invoke(IPC_CHANNELS.listarContas),
   conectarContaYoutube: (): Promise<ContaDaRede> =>
     ipcRenderer.invoke(IPC_CHANNELS.conectarContaYoutube),
