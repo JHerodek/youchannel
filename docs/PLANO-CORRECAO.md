@@ -758,3 +758,33 @@ Ressalva registrada, não corrigida: com várias linhas de corte antigas, uma li
 ### Decisões tomadas (R21)
 
 - 2026-12-23, R3-B1 (corte antigo com pasta offline): erro temporário enquanto o disco estiver offline, para o job tentar de novo e nenhum corte antigo entrar na edição (escolha do usuário, Recomendado). Implementar em FC21-T02.
+
+## Rodada 22 (validação FV-T01, 2026-12-23)
+
+Origem: `/validar-e-limpar`, linha de base sobre `origin/main` 8b20e00 (`make test` 1211 motor, 637 app, 30 Worker; `make lint` e `make build` passam após instalar `libegl1` e `libgles2` no contêiner). Auditoria dos critérios P0 e P1 da EF e dos controles de privacidade (agente `logic-auditor`, só leitura). Sem nova auditoria, por regra: critério da EF que falha não é limpeza.
+
+### Tabela de achados
+
+| ID | Tipo | Local | Gravidade | Status |
+|---|---|---|---|---|
+| R22-V1 | critério P0 da EF (RF-01: aviso de vídeo acima de 15 min ou 2 GB) | o motor grava `Item.warnings` (`engine/src/youchannel_engine/pipeline/importer/importar.py:116`) e a API devolve o campo; nenhum código em `app/src` lê `warnings`, então o aviso não aparece na tela | crítica (P0) | confirmado (grep em `app/src`) |
+| R22-V2 | critério P1 da EF (RF-17: legenda sem cortar nas laterais em 9:16) | `engine/src/youchannel_engine/pipeline/edit/captions.py:111` (`MAX_PALAVRAS = 6`, `TAMANHO_FONTE = 72`, `WrapStyle: 2`): frase comum passa da borda em 1080x1920, e o derivado perde começo e fim do texto. `test_rf17_legenda_no_quadro` só conta pixels amarelos e brancos | alta | reproduzido pelo auditor com script (quadro com "amos falar sobre planejamento fina"); não reproduzido por este fluxo |
+| R22-V3 | critério P1 da EF (RF-17: destaque sincronizado com a fala) | `captions.py:126-128`: `\k` recebe só a duração da palavra e ignora a pausa até a próxima; pausas de até 0,8 s acumulam atraso dentro do bloco | média | reproduzido pelo auditor (ASS gerado); não reproduzido por este fluxo |
+| R22-V4 | controle de privacidade da EF (nenhum dado pessoal em log) | `engine/src/youchannel_engine/db/session.py:21` sem `hide_parameters=True`; `jobs/worker.py:113` registra a exceção; em falha de gravação, o log traz o texto da transcrição (`[parameters: ... 'FALA PRIVADA DO USUARIO' ...]`). `Job.error` também recebe `{exc}`, exibido na tela Fila | média a baixa (frequência) | reproduzido pelo auditor com o `Worker` real e erro forçado; em uso real seria preciso outra falha de gravação |
+
+Suspeitas, sem registro como falha (a confirmar em Windows real ou por decisão): RF-16, AppUserModelID não definido no processo (`app.setAppUserModelId`), pode suprimir avisos de notificação; RF-31 (P2), Agenda Google sem "desconectar" (dúvida de requisito: RN-19 × tela Contas da EF, linha 204); RF-07 sem `client_secret` do Google já em aberto (ver R18).
+
+Verificado sem falha: RNF-04 (medição registrada em `docs/INTEGRACOES.md`: 0,899× com `int8`); correções R19-V1 a V9 ligadas no caminho real; vídeo só sai no upload final; ao LLM vai só texto; tokens só no cofre; Electron com `contextIsolation` e `sandbox`; motor só em `127.0.0.1`; Worker OAuth sem armazenamento.
+
+Vulnerabilidades (`pnpm audit --prod` e `pip-audit`), sem correção nesta rodada: `semver` 7.8.x (moderada, `electron-updater`) e `pillow` 13.0.0 (CVE-2026-137940). Licenças: sem copyleft forte; `certifi`, `pathspec` e `tqdm` com MPL-2.0; `pyinstaller` GPLv2 (uso de build, a conferir na caixa); FFmpeg GPL já decidido em 2026-12-15.
+
+### Tarefas (R22)
+
+- [ ] FC22-T01 — RF-01, aviso de vídeo longo na tela (R22-V1). Grav.: crítica. Correção: o app lê `warnings` do item e mostra o aviso na Revisão/Importação. Aceite: teste `test_rf01_aviso_de_video_longo_aparece` no app.
+- [ ] FC22-T02 — RF-17, legenda dentro da área segura em 9:16 (R22-V2). Grav.: alta. Correção: quebrar também pela largura estimada, ou reduzir a fonte. Decisão de `WrapStyle` (que muda "uma linha") vai para a caixa. Aceite: nenhum pixel de texto nas colunas da margem; teste com "Hoje vamos falar sobre planejamento financeiro" em 1080x1920.
+- [ ] FC22-T03 — RF-17, destaque por palavra até o início da próxima (R22-V3). Grav.: média. Aceite: teste com pausa de 0,5 a 0,8 s.
+- [ ] FC22-T04 — privacidade, nenhum texto do usuário em log nem em `Job.error` (R22-V4). Grav.: média. Correção: `hide_parameters=True` no `create_engine`; `Job.error` sem `{exc}` bruto. Aceite: teste de regressão no log.
+
+### Decisões tomadas (R22)
+
+- 2026-12-23, registro: falha de critério P0/P1 da EF registrada como crítica/alta nesta rodada, sem nova auditoria, e FC-T00 voltou para pendente (regra de `/validar-e-limpar`). Próximo passo: `/corrigir continuar`.
