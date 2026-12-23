@@ -80,8 +80,14 @@ jobs:
           mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
           from youchannel_engine.pipeline.edit.silence import detectar_silencios, le_duracao
           video = mod._video_com_silencio(Path("bruto_diag.mp4"))
+          from youchannel_engine.pipeline.edit.silence import cortar_silencios, intervalos_de_fala
           try:
-              print("DETECCAO", detectar_silencios(video, -35.0, 0.5, "ffmpeg"))
+              d = detectar_silencios(video, -35.0, 0.5, "ffmpeg")
+              print("DETECCAO", d)
+              fala = intervalos_de_fala(d.duracao_s, d.silencios)
+              print("FALA", fala)
+              cortar_silencios(video, fala, Path("saida_diag.mp4"), d.tem_video, "ffmpeg", d.duracao_s)
+              print("CORTE OK", Path("saida_diag.mp4").stat().st_size)
           except BaseException:
               traceback.print_exc()
           PY
