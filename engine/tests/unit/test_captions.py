@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from itertools import pairwise
 
+import pytest
+
 from youchannel_engine.pipeline.edit.captions import (
     MAX_PALAVRAS,
     Bloco,
@@ -18,6 +20,17 @@ from youchannel_engine.pipeline.edit.captions import (
 
 def _palavras(n: int, intervalo: float = 0.5) -> list[Palavra]:
     return [Palavra(i * intervalo, i * intervalo + intervalo, f"p{i}") for i in range(n)]
+
+
+def _eventos(ass: str) -> list[tuple[int, int, str]]:
+    """Início e fim (centésimos) e texto de cada `Dialogue`."""
+
+    def cs(tempo: str) -> int:
+        horas, minutos, segundos = tempo.split(":")
+        return int(horas) * 360000 + int(minutos) * 6000 + round(float(segundos) * 100)
+
+    campos = [e.split(",", 9) for e in ass.splitlines() if e.startswith("Dialogue")]
+    return [(cs(c[1]), cs(c[2]), c[9]) for c in campos]
 
 
 def test_rf17_quebra_bloco_a_cada_seis_palavras() -> None:
@@ -189,3 +202,49 @@ def test_fc22_t06_9_16_e_mais_largo_nao_mudam() -> None:
 
     for largura, altura in [(1080, 1920), (540, 960), (1920, 1080), (1080, 1080)]:
         assert gera_ass(blocos, largura, altura) == referencia, (largura, altura)
+
+
+def test_fc22_t07_palavra_zerada_tem_25_cs() -> None:
+    """RF-17: 1 cs é menor que um quadro; a palavra zerada precisa de 25 cs para aparecer."""
+    palavras = [
+        Palavra(0.0, 0.6, "desenvolvimento"),
+        Palavra(0.6, 1.1, "profissional"),
+        Palavra(1.1, 1.1, "internacionalização"),
+        Palavra(1.1, 1.8, "responsabilidade"),
+    ]
+
+    eventos = _eventos(gera_ass(blocos_de_legenda(palavras)))
+
+    zerada = next(e for e in eventos if "internacionalização" in e[2])
+    assert zerada[1] - zerada[0] >= 25
+    for inicio, fim, texto in eventos:
+        assert fim > inicio, texto
+        assert sum(int(k) for k in re.findall(r"\\k(\d+)", texto)) == fim - inicio
+    assert all(a[1] <= b[0] for a, b in pairwise(eventos))
+    for palavra in palavras:
+        assert any(palavra.texto in texto for _, _, texto in eventos)
+
+
+@pytest.mark.parametrize(
+    "tempos",
+    [
+        [(0.0, 0.0), (0.0, 0.0), (0.0, 0.0)],
+        [(0.0, 0.0), (0.0, 2.0)],
+        [(0.0, 2.0), (2.0, 2.0)],
+        [(0.0, 0.1), (0.1, 0.1), (0.1, 0.2)],
+        [(0.0, 0.01), (0.01, 0.01), (0.01, 0.02)],
+        [(0.0, 1.0), (1.0, 1.0), (1.0, 1.0), (1.0, 2.0)],
+        [(5.0, 5.0)],
+    ],
+)
+def test_fc22_t07_nenhum_evento_fica_sem_duracao(tempos: list[tuple[float, float]]) -> None:
+    blocos = [
+        Bloco(inicio, fim, (Palavra(inicio, fim, f"p{i}"),))
+        for i, (inicio, fim) in enumerate(tempos)
+    ]
+
+    eventos = _eventos(gera_ass(blocos))
+
+    assert len(eventos) == len(blocos)
+    assert all(fim > inicio >= 0 for inicio, fim, _ in eventos)
+    assert all(a[1] <= b[0] for a, b in pairwise(eventos))
