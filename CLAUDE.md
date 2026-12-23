@@ -10,7 +10,7 @@ App desktop (Windows) que recebe vídeos brutos por arrastar e soltar, processa 
 - **Distribuição (= produção):** instalador `.exe` (electron-builder) publicado no GitHub Releases pelo CI em runner Windows, disparado pela tag `v*`; auto-update com electron-updater.
 
 ## Comandos (raiz; cada um entra em `engine/`, `app/` e `services/oauth-callback/`)
-Conferidos na nuvem Linux em 2026-12-21: `install` e `lint` passam; `test` passa no motor (443 testes, cobertura 92%), exceto 2 testes de reenquadramento que exigem `libEGL.so.1` (ausente no contêiner; passam no CI); app e Worker não chegaram a rodar por isso. `dev`, `build` e `dist`: não verificados aqui.
+Conferidos na nuvem Linux em 2026-12-23: `install`, `test`, `lint` e `build` passam; `test` dá motor 1152 testes, app 597, Worker 30. Os testes de reenquadramento exigem `libEGL.so.1` (instale `libegl1` no contêiner). `dev`, `build` e `dist`: não verificados aqui.
 - `make install` — `uv sync` (engine) e `pnpm install` (app e Worker)
 - `make dev` — app Electron em modo dev, subindo o motor Python
 - `make api` — exporta o OpenAPI do motor e gera o cliente do renderer (`lib/api/schema.ts`, fora do git); `test`, `lint` e `build` já o rodam
@@ -36,7 +36,7 @@ Detalhes e árvore de pastas: `.claude/rules/project-structure.md`.
 - **O vídeo nunca sai da máquina**, exceto no upload final para a rede escolhida. Ao LLM vai só texto (transcrição e contexto). Nada de storage em nuvem.
 - Publicação real numa rede, com conta real, só com confirmação explícita do usuário. Testes usam adaptadores com mocks; veja `.claude/rules/platform-integrations.md`.
 - Segredos (chave do LLM, client secrets OAuth) só em variáveis de ambiente; nunca leia nem edite `.env*` (o `.env.example` pode).
-- Tudo entra na `main` por PR; quem abre o PR faz o merge logo após a verificação passar (lint, testes e CI verdes), sem pilha ("Entrega na `main`" em `.claude/rules/plan-status.md`).
+- Tudo entra na `main` por PR. O `/executar-plano` empilha os PRs (cada um sobre o anterior) e não faz merge; os demais fluxos fazem o merge do próprio PR logo após a verificação passar (lint, testes e CI verdes) ("Entrega na `main`" em `.claude/rules/plan-status.md`).
 - Nunca: force push, push direto na `main`, tag, release ou operação em produção fora do `/implantar`; segredo em arquivo.
 - Processamento pesado (FFmpeg, Whisper) nunca roda no processo main nem no renderer: sempre na fila do motor.
 - Documentação em português do Brasil; código, nomes de arquivos e identificadores em inglês.
