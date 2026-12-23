@@ -736,7 +736,11 @@ Base: `fix/FC20-T05-picos-atualiza-revisao`. Auditor: `bug-hunter`, só gravidad
 
 ### Tarefas (R21)
 
-- [ ] FC21-T01 — Remoção de derivados não apaga o bruto de nenhum item (R3-A1). Grav.: crítica. Correção: nas três remoções, antes do `unlink`, não apagar o arquivo se ele for o `source_path` de qualquer item (`mesmo_arquivo`); remover só a linha. Aceite: teste `test_fc21_t01_bruto_de_outro_item_nao_e_apagado` (descarte e nova execução) falha antes e passa depois. Depende de: nada.
+- [~] FC21-T01 — (PR aberto) — Remoção de derivados não apaga o bruto de nenhum item (R3-A1). Grav.: crítica. Correção: nas três remoções, antes do `unlink`, não apagar o arquivo se ele for o `source_path` de qualquer item (`mesmo_arquivo`); remover só a linha. Aceite: teste `test_fc21_t01_bruto_de_outro_item_nao_e_apagado` (descarte e nova execução) falha antes e passa depois. Depende de: nada.
+
+### Corrigidos (R21)
+
+- R3-A1 (crítica, FC21-T01): as três remoções de derivados só protegiam, quando protegiam, o bruto do próprio item, e um derivado importado como outro item era apagado junto com o vídeo desse item. Agora `_apaga_derivados` (`jobs/cleanup.py`), `remove_derivados` e `_remove_derivados_de_corte` consultam `e_video_bruto` (`pipeline/edit/etapas.py`, compara com o `source_path` de todos os itens): o arquivo fica e só a linha sai. Teste: `test_fc21_t01_bruto_de_outro_item_nao_e_apagado` em `engine/tests/integration/test_fc21_t01_bruto_alheio.py`.
 
 ### Problemas conhecidos (R21, abaixo da gravidade mínima crítica)
 
@@ -745,4 +749,4 @@ Base: `fix/FC20-T05-picos-atualiza-revisao`. Auditor: `bug-hunter`, só gravidad
 
 ### Decisões tomadas (R21)
 
-- (pendente) R3-B1: ver caixa.
+- 2026-12-23, R3-B1 (corte antigo com pasta offline): erro temporário enquanto o disco estiver offline, para o job tentar de novo e nenhum corte antigo entrar na edição (escolha do usuário, Recomendado). Implementar em FC21-T02.
