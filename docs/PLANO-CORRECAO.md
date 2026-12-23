@@ -589,6 +589,7 @@ Datas de 2026-12-22, salvo indicação. Escolhas do usuário, pela caixa de perg
 - R19-V6 (média, FC19-T04): o despacho não chamava `definir_capa`. Agora, depois do envio ao YouTube e antes da limpeza, a imagem marcada na Revisão é enviada com o ID do vídeo; sem escolha nada é enviado, e a falha da capa só gera aviso no log (a publicação continua `publicado`). A capa só é enviada depois de `processingStatus` = `succeeded` (até 12 consultas com 10 s; sem isso, aviso no log e capa não enviada). Testes: `test_rf20_*` em `test_fc19_t04_capa_youtube.py` e em `contract/youtube/test_youtube_contrato.py`.
 - R19-V3 (alta, FC19-T05): `work_folder` era gravado e o motor usava sempre `data_dir/derivados`. Agora cada job lê a pasta e grava em `<pasta>/derivados` (sem pasta, em `data_dir/derivados`), sem reiniciar; os antigos ficam onde estão e continuam saindo na limpeza, no descarte e na reedição; a pasta precisa existir e ser gravável; a subida só apaga temporários com nomes gerados pelo app. Teste: `engine/tests/integration/test_rf22_pasta_de_trabalho.py`.
 - R19-V8 (média, FC19-T06): a tabela de horários de pico só era editável pela API. Agora a seção "Horários de pico por rede" das Configurações mostra cada rede com a fonte (título, período e link), permite editar as janelas, salvar e restaurar o padrão, com validação no main; o grupo "Em breve" saiu. Testes: `rf11_*` em `fc19-t06-tabela-de-picos.test.tsx` e `settings-page.test.tsx`.
+- R19-V7 (média, FC19-T07): o ícone da bandeja não mudava com o resultado da publicação. Agora publicação concluída ou falha definitiva troca o ícone (visto verde ou X vermelho) e a dica até a janela ser aberta. Teste: `rf15_*` em `fc19-t07-icone-da-bandeja.test.ts`.
 
 ### Decisões tomadas (R19)
 - 2026-12-23, R19-V1, como cadastrar a regra: tela em Configurações e rota no motor (Recomendado, escolha do usuário).
@@ -641,7 +642,7 @@ Linha de base sobre `origin/main` (f57cf24): motor 1175, app 615, Worker 30; `li
 
 - [~] FC19-T05 — Pasta de trabalho usada pelo motor (R19-V3). Grav.: alta. Onde: `engine/.../main.py` (handlers com `data_dir/derivados` fixo), `settings_store.py`, `jobs/cleanup.py`, `SettingsPage.tsx`. Correção: derivados novos vão para `<pasta>/derivados` (sem pasta, `data_dir/derivados`); os antigos ficam onde estão; a pasta é validada como gravável (EF §Telas); sai o item "Etapas de edição" de "Em breve". Reprodução: gravar `work_folder` e rodar um corte. Aceite: teste de regressão `rf22` falha antes e passa depois; linha de base passa. Depende de: nada. — entregue (PR #344)
 - [~] FC19-T06 — Tabela de horários de pico editável no app (R19-V8). Grav.: média. Onde: `shared/ipc.ts`, `main/engine/http.ts`, preload, tela de Configurações; rotas já existem em `api/v1/peaks.py`. Correção: ver a tabela por rede com a fonte, editar e restaurar o padrão; sai o grupo "Em breve". Aceite: teste `rf11`; linha de base passa. Depende de: FC19-T05 (mesmo trecho da tela). — entregue (PR #345)
-- [ ] FC19-T07 — Ícone da bandeja indica o resultado da publicação (R19-V7). Grav.: média. Onde: `main/bandeja/bandeja.ts`, `main/index.ts`, `resources/`. Correção: ícone de sucesso ou falha e dica até a janela ser aberta. Aceite: teste `rf15`; linha de base passa. Depende de: nada.
+- [~] FC19-T07 — Ícone da bandeja indica o resultado da publicação (R19-V7). Grav.: média. Onde: `main/bandeja/bandeja.ts`, `main/index.ts`, `resources/`. Correção: ícone de sucesso ou falha e dica até a janela ser aberta. Aceite: teste `rf15`; linha de base passa. Depende de: nada. — entregue (PR #346)
 - [ ] FC19-T08 — Seção "Sobre" com o logo por tema e a versão (R19-V9). Grav.: baixa (incluída por decisão do usuário). Onde: `App.tsx`, `lib/strings.ts`. Aceite: teste `rf29`; linha de base passa. Depende de: nada.
 
 ### Problemas conhecidos (R19)
@@ -654,6 +655,9 @@ Linha de base sobre `origin/main` (f57cf24): motor 1175, app 615, Worker 30; `li
 - 2026-12-23, R19-V3: usar a pasta de trabalho, derivados novos em `<pasta>/derivados` (Recomendado).
 - 2026-12-23, R19-V7: trocar o ícone e a dica (Recomendado).
 - 2026-12-23, FC19-T05 (pasta indisponível na hora do job): falhar e repetir, sem cair para a pasta de dados (Recomendado, escolha do usuário).
+- 2026-12-23, FC19-T07 (conta que requer ação): marca falha no ícone (Recomendado, escolha do usuário).
+- 2026-12-23, FC19-T07 (falha e sucesso antes de abrir a janela): falha prevalece até a janela abrir (Recomendado, escolha do usuário).
+- 2026-12-23, FC19-T07 (resultado com janela visível): marca mesmo assim (Recomendado, escolha do usuário).
 - 2026-12-23, FC19-T06 (fonte da tabela de picos): texto, não link clicável (Recomendado, escolha do usuário).
 - 2026-12-23, FC19-T05 (pasta digitada inexistente): criar a pasta ao salvar, se o caminho for absoluto e puder ser criado (escolha do usuário; a recomendação era recusar).
 - 2026-12-23, R19-V9: criar a seção "Sobre" agora (Recomendado).
