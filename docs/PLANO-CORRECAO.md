@@ -152,8 +152,6 @@ Decisões da caixa (2026-12-21):
 | ID | Auditor | Local | Gravidade | Status |
 |---|---|---|---|---|
 | R2-B1 = R2-A2 | execução + lógica | dispatch.py (token ausente esgotado) | alta | corrigido — FC2-T01 |
-| R2-A1 | lógica | review.py `descarta` (publicações de item descartado) | alta | confirmado — FC2-T02 |
-| R2-B1 = R2-A2 | execução + lógica | dispatch.py (token ausente esgotado) | alta | confirmado — FC2-T01 |
 | R2-A1 | lógica | review.py `descarta` (publicações de item descartado) | alta | corrigido — FC2-T02 |
 | R2-A3 | lógica | publicações `falhou` sem reagendar, cancelar ou repetir | média | corrigido — FC2-T03 |
 | R2-A4 | lógica | publicacoes.py `cancelar` não dispara limpeza | média | corrigido — FC2-T04 |
@@ -163,16 +161,12 @@ Decisões da caixa (2026-12-21):
 | R2-B3 | execução | reagendar × tique do agendador (publica no horário antigo) | média | corrigido — FC2-T08 |
 | R2-B4 | execução | vídeo sem áudio falha com IndexError | média | corrigido — FC2-T09 |
 | R2-B2 | execução | token por rede, não por conta | alta | corrigido — FC2-T10 |
-| R2-A8 | lógica | visibilidade do YouTube | alta | decidido (configurável) — FC2-T11 |
-| R2-B2 | execução | token por rede, não por conta | alta | decidido (token por conta) — FC2-T10 |
 | R2-A8 | lógica | visibilidade do YouTube | alta | corrigido — FC2-T11 |
 | R2-A8b | lógica | YouTube agendado fora de `public` vira público no horário (`publishAt`) | alta | corrigido — FC2-T12 |
 
 ### Tarefas
 
 - [x] FC2-T01 — Token ausente em todas as tentativas: a publicação vai a `falhou` com aviso (RF-16), e não fica `enfileirada` sem job. Grav.: alta. Arquivos: `engine/src/youchannel_engine/scheduler/dispatch.py`. Teste: ajustar `test_rn06_sem_token_a_publicacao_volta_a_enfileirada_mesmo_na_ultima_tentativa` ao contrato correto. Depende de: nada. — concluída (PR #134, merge em 2026-12-21)
-- [ ] FC2-T02 — Descartar um item na Revisão cancela as publicações dele que ainda não saíram; 409 se houver envio em andamento (RN-03, RF-05). Grav.: alta. Arquivos: `engine/src/youchannel_engine/review.py`, `api/v1/revisao.py`. Depende de: nada.
-- [ ] FC2-T01 — Token ausente em todas as tentativas: a publicação vai a `falhou` com aviso (RF-16), e não fica `enfileirada` sem job. Grav.: alta. Arquivos: `engine/src/youchannel_engine/scheduler/dispatch.py`. Teste: ajustar `test_rn06_sem_token_a_publicacao_volta_a_enfileirada_mesmo_na_ultima_tentativa` ao contrato correto. Depende de: nada.
 - [x] FC2-T02 — Descartar um item na Revisão cancela as publicações dele que ainda não saíram; 409 se houver envio em andamento (RN-03, RF-05). Grav.: alta. Arquivos: `engine/src/youchannel_engine/review.py`, `api/v1/revisao.py`. Depende de: nada. — concluída (PR #133, merge em 2026-12-21)
 - [x] FC2-T03 — Publicação `falhou` pode ser reagendada, cancelada e repetida pela Fila (o job volta a `enfileirada`). Grav.: média. Arquivos: `api/v1/publicacoes.py`, `dispatch.py`, `app/src/renderer/src/features/calendar/calendarioLogica.ts`, `features/queue/filaLogica.ts`. Depende de: FC2-T01. — concluída (PR #137, merge em 2026-12-21)
 - [x] FC2-T04 — Cancelar a última publicação pendente de um item dispara `limpar_se_concluido` (RF-21, RN-05). Grav.: média. Arquivos: `api/v1/publicacoes.py`. Depende de: nada. — concluída (PR #132, merge em 2026-12-21)
@@ -182,8 +176,6 @@ Decisões da caixa (2026-12-21):
 - [x] FC2-T08 — Reagendar não é sobrescrito pelo tique do agendador no instante do vencimento (UPDATE condicionado ao estado; 409 se nada for afetado). Grav.: média. Arquivos: `api/v1/publicacoes.py`, `scheduler/dispatch.py`, `scheduler/calendar_sync/sync.py`. Depende de: nada. — concluída (PR #138, merge em 2026-12-21)
 - [x] FC2-T09 — Vídeo sem trilha de áudio falha com a mensagem "vídeo sem fala detectável" (FC1-T20), e não com IndexError. Grav.: média. Arquivos: `pipeline/transcribe/handler.py`, `whisper.py`. Depende de: FC1-T20 (concluída). — concluída (PR #135, merge em 2026-12-21)
 - [x] FC2-T10 — Token por conta: cada publicação usa o token da sua conta (motor por `account_id`; cofre do app por conta). Grav.: alta. Arquivos: `engine/src/youchannel_engine/api/v1/accounts.py`, `core/segredos.py`, `scheduler/dispatch.py`, `app/src/main/conta/`. Depende de: FC1-T01 (concluída). Decisão: token por conta (Recomendado, escolha do usuário). — concluída (PR #142, merge em 2026-12-21)
-- [ ] FC2-T11 — Visibilidade do YouTube configurável nas Configurações, a mesma no agendamento e no envio imediato. Grav.: alta. Arquivos: `engine/src/youchannel_engine/publishers/youtube.py`, `scheduler/dispatch.py`, `api/v1/settings.py`, `settings_store.py`. Depende de: FC1-T06 (concluída). Decisão: configurável, a mesma nos dois caminhos (Recomendado, escolha do usuário).
-- [ ] FC2-T10 — Token por conta: cada publicação usa o token da sua conta (motor por `account_id`; cofre do app por conta). Grav.: alta. Arquivos: `engine/src/youchannel_engine/api/v1/accounts.py`, `core/segredos.py`, `scheduler/dispatch.py`, `app/src/main/conta/`. Depende de: FC1-T01 (concluída). Decisão: token por conta (Recomendado, escolha do usuário).
 - [x] FC2-T11 — Visibilidade do YouTube configurável nas Configurações, a mesma no agendamento e no envio imediato. Grav.: alta. Arquivos: `engine/src/youchannel_engine/publishers/youtube.py`, `scheduler/dispatch.py`, `api/v1/settings.py`, `settings_store.py`. Depende de: FC1-T06 (concluída). Decisão: configurável, a mesma nos dois caminhos (Recomendado, escolha do usuário). — concluída (PR #141, merge em 2026-12-21)
 - [x] FC2-T12 — Agendamento nativo do YouTube só com visibilidade `public`; com `unlisted` ou `private` publica no horário, sem `publishAt`. Grav.: alta. Arquivos: `engine/src/youchannel_engine/scheduler/dispatch.py`. Depende de: FC2-T11. Decisão: desligar o agendamento nativo fora de `public` (Recomendado, escolha do usuário). — concluída (PR #143, merge em 2026-12-21)
 
@@ -641,10 +633,10 @@ Linha de base sobre `origin/main` (f57cf24): motor 1175, app 615, Worker 30; `li
 
 ### Tarefas (R19, continuação)
 
-- [~] FC19-T05 — Pasta de trabalho usada pelo motor (R19-V3). Grav.: alta. Onde: `engine/.../main.py` (handlers com `data_dir/derivados` fixo), `settings_store.py`, `jobs/cleanup.py`, `SettingsPage.tsx`. Correção: derivados novos vão para `<pasta>/derivados` (sem pasta, `data_dir/derivados`); os antigos ficam onde estão; a pasta é validada como gravável (EF §Telas); sai o item "Etapas de edição" de "Em breve". Reprodução: gravar `work_folder` e rodar um corte. Aceite: teste de regressão `rf22` falha antes e passa depois; linha de base passa. Depende de: nada. — entregue (PR #344)
-- [~] FC19-T06 — Tabela de horários de pico editável no app (R19-V8). Grav.: média. Onde: `shared/ipc.ts`, `main/engine/http.ts`, preload, tela de Configurações; rotas já existem em `api/v1/peaks.py`. Correção: ver a tabela por rede com a fonte, editar e restaurar o padrão; sai o grupo "Em breve". Aceite: teste `rf11`; linha de base passa. Depende de: FC19-T05 (mesmo trecho da tela). — entregue (PR #345)
-- [~] FC19-T07 — Ícone da bandeja indica o resultado da publicação (R19-V7). Grav.: média. Onde: `main/bandeja/bandeja.ts`, `main/index.ts`, `resources/`. Correção: ícone de sucesso ou falha e dica até a janela ser aberta. Aceite: teste `rf15`; linha de base passa. Depende de: nada. — entregue (PR #346)
-- [~] FC19-T08 — Seção "Sobre" com o logo por tema e a versão (R19-V9). Grav.: baixa (incluída por decisão do usuário). Onde: `App.tsx`, `lib/strings.ts`. Aceite: teste `rf29`; linha de base passa. Depende de: nada. — entregue (PR #347)
+- [x] FC19-T05 — Pasta de trabalho usada pelo motor (R19-V3). Grav.: alta. Onde: `engine/.../main.py` (handlers com `data_dir/derivados` fixo), `settings_store.py`, `jobs/cleanup.py`, `SettingsPage.tsx`. Correção: derivados novos vão para `<pasta>/derivados` (sem pasta, `data_dir/derivados`); os antigos ficam onde estão; a pasta é validada como gravável (EF §Telas); sai o item "Etapas de edição" de "Em breve". Reprodução: gravar `work_folder` e rodar um corte. Aceite: teste de regressão `rf22` falha antes e passa depois; linha de base passa. Depende de: nada. — entregue (PR #344) — concluída (PR #344, merge em 2026-12-23)
+- [x] FC19-T06 — Tabela de horários de pico editável no app (R19-V8). Grav.: média. Onde: `shared/ipc.ts`, `main/engine/http.ts`, preload, tela de Configurações; rotas já existem em `api/v1/peaks.py`. Correção: ver a tabela por rede com a fonte, editar e restaurar o padrão; sai o grupo "Em breve". Aceite: teste `rf11`; linha de base passa. Depende de: FC19-T05 (mesmo trecho da tela). — entregue (PR #345) — concluída (PR #345, merge em 2026-12-23)
+- [x] FC19-T07 — Ícone da bandeja indica o resultado da publicação (R19-V7). Grav.: média. Onde: `main/bandeja/bandeja.ts`, `main/index.ts`, `resources/`. Correção: ícone de sucesso ou falha e dica até a janela ser aberta. Aceite: teste `rf15`; linha de base passa. Depende de: nada. — entregue (PR #346) — concluída (PR #346, merge em 2026-12-23)
+- [x] FC19-T08 — Seção "Sobre" com o logo por tema e a versão (R19-V9). Grav.: baixa (incluída por decisão do usuário). Onde: `App.tsx`, `lib/strings.ts`. Aceite: teste `rf29`; linha de base passa. Depende de: nada. — entregue (PR #347) — concluída (PR #347, merge em 2026-12-23)
 
 ### Problemas conhecidos (R19)
 
@@ -689,11 +681,11 @@ Base: `fix/FC19-T08-sobre` (PR #344 a #347). Auditores: `logic-auditor` (cumprim
 
 ### Tarefas (R20)
 
-- [~] FC20-T01 — Não apagar o arquivo recém-gerado quando o antigo e o novo são o mesmo arquivo (R2-B1). Grav.: alta. Correção: comparar por identidade (`os.path.samefile` ou `resolve()` nos dois lados) antes de apagar, nos quatro handlers. Aceite: teste de regressão `test_alias` (corte, 9:16, legendas e quadros, com `..` e symlink) falha antes e passa depois. Depende de: nada. — entregue (PR #348)
-- [~] FC20-T02 — Pasta de trabalho indisponível vira erro temporário (R2-B2, R2-A1). Grav.: alta. Correção: converter `OSError` da preparação da pasta em `TemporaryJobError` (na `na_pasta_de_derivados` ou no `mkdir` dos handlers); o job volta à fila. Aceite: teste `test_rf22_pasta_indisponivel_volta_para_a_fila` falha antes (estado `falhou`) e passa depois (`na_fila`). Depende de: nada. — entregue (PR #349)
-- [~] FC20-T03 — Não sobrescrever o vídeo bruto (R2-B3). Grav.: média. Correção: recusar a etapa, ou usar outro nome, quando o destino for o próprio `source_path`. Aceite: teste `test_c_bruto_nao_e_sobrescrito` (os bytes do bruto não mudam). Depende de: FC20-T01 (mesmos handlers). — entregue (PR #350)
-- [~] FC20-T04 — Limpeza com disco offline mantém a linha (R2-A2, R2-B4). Grav.: média. Correção: só tratar o arquivo como já apagado quando a pasta-mãe existir; senão, registrar e manter a linha para `repetir_limpezas_pendentes`. Aceite: teste `test_rf21_disco_offline_mantem_a_linha` falha antes e passa depois. Depende de: nada. — entregue (PR #351)
-- [~] FC20-T05 — Salvar ou restaurar a tabela de picos atualiza a Revisão (R2-A3). Grav.: média. Correção: disparar `EVENTO_PICOS_MUDARAM` após salvar ou restaurar; a Revisão reconsulta o próximo horário sem apagar o horário digitado. Aceite: teste no app em que o horário sugerido muda depois de salvar (falha antes, passa depois). Depende de: nada. — entregue (PR #352)
+- [x] FC20-T01 — Não apagar o arquivo recém-gerado quando o antigo e o novo são o mesmo arquivo (R2-B1). Grav.: alta. Correção: comparar por identidade (`os.path.samefile` ou `resolve()` nos dois lados) antes de apagar, nos quatro handlers. Aceite: teste de regressão `test_alias` (corte, 9:16, legendas e quadros, com `..` e symlink) falha antes e passa depois. Depende de: nada. — entregue (PR #348) — concluída (PR #348, merge em 2026-12-23)
+- [x] FC20-T02 — Pasta de trabalho indisponível vira erro temporário (R2-B2, R2-A1). Grav.: alta. Correção: converter `OSError` da preparação da pasta em `TemporaryJobError` (na `na_pasta_de_derivados` ou no `mkdir` dos handlers); o job volta à fila. Aceite: teste `test_rf22_pasta_indisponivel_volta_para_a_fila` falha antes (estado `falhou`) e passa depois (`na_fila`). Depende de: nada. — entregue (PR #349) — concluída (PR #349, merge em 2026-12-23)
+- [x] FC20-T03 — Não sobrescrever o vídeo bruto (R2-B3). Grav.: média. Correção: recusar a etapa, ou usar outro nome, quando o destino for o próprio `source_path`. Aceite: teste `test_c_bruto_nao_e_sobrescrito` (os bytes do bruto não mudam). Depende de: FC20-T01 (mesmos handlers). — entregue (PR #350) — concluída (PR #350, merge em 2026-12-23)
+- [x] FC20-T04 — Limpeza com disco offline mantém a linha (R2-A2, R2-B4). Grav.: média. Correção: só tratar o arquivo como já apagado quando a pasta-mãe existir; senão, registrar e manter a linha para `repetir_limpezas_pendentes`. Aceite: teste `test_rf21_disco_offline_mantem_a_linha` falha antes e passa depois. Depende de: nada. — entregue (PR #351) — concluída (PR #351, merge em 2026-12-23)
+- [x] FC20-T05 — Salvar ou restaurar a tabela de picos atualiza a Revisão (R2-A3). Grav.: média. Correção: disparar `EVENTO_PICOS_MUDARAM` após salvar ou restaurar; a Revisão reconsulta o próximo horário sem apagar o horário digitado. Aceite: teste no app em que o horário sugerido muda depois de salvar (falha antes, passa depois). Depende de: nada. — entregue (PR #352) — concluída (PR #352, merge em 2026-12-23)
 
 ### Corrigidos (R20)
 
@@ -736,13 +728,13 @@ Base: `fix/FC20-T05-picos-atualiza-revisao`. Auditor: `bug-hunter`, só gravidad
 
 ### Tarefas (R21)
 
-- [~] FC21-T01 — (PR aberto) — Remoção de derivados não apaga o bruto de nenhum item (R3-A1). Grav.: crítica. Correção: nas três remoções, antes do `unlink`, não apagar o arquivo se ele for o `source_path` de qualquer item (`mesmo_arquivo`); remover só a linha. Aceite: teste `test_fc21_t01_bruto_de_outro_item_nao_e_apagado` (descarte e nova execução) falha antes e passa depois. Depende de: nada.
+- [x] FC21-T01 — Remoção de derivados não apaga o bruto de nenhum item (R3-A1). Grav.: crítica. Correção: nas três remoções, antes do `unlink`, não apagar o arquivo se ele for o `source_path` de qualquer item (`mesmo_arquivo`); remover só a linha. Aceite: teste `test_fc21_t01_bruto_de_outro_item_nao_e_apagado` (descarte e nova execução) falha antes e passa depois. Depende de: nada. — concluída (PR #353, merge em 2026-12-23)
 
 ### Corrigidos (R21)
 
 - R3-A1 (crítica, FC21-T01): as três remoções de derivados só protegiam, quando protegiam, o bruto do próprio item, e um derivado importado como outro item era apagado junto com o vídeo desse item. Agora `_apaga_derivados` (`jobs/cleanup.py`), `remove_derivados` e `_remove_derivados_de_corte` consultam `e_video_bruto` (`pipeline/edit/etapas.py`, compara com o `source_path` de todos os itens): o arquivo fica e só a linha sai. Teste: `test_fc21_t01_bruto_de_outro_item_nao_e_apagado` em `engine/tests/integration/test_fc21_t01_bruto_alheio.py`.
 
-- [~] FC21-T02 — Corte antigo com pasta offline para o job com erro temporário (R3-B1, regressão da FC20-T04). Grav.: média. Correção: em `_remove_derivados_de_corte`, pasta-mãe ausente vira `TemporaryJobError` em vez de manter a linha e seguir. Aceite: `test_fc20_t04_regerar_corte_com_pasta_offline_mantem_a_linha` passa a exigir o erro temporário e a linha mantida. Depende de: FC21-T01. PR aberto.
+- [x] FC21-T02 — Corte antigo com pasta offline para o job com erro temporário (R3-B1, regressão da FC20-T04). Grav.: média. Correção: em `_remove_derivados_de_corte`, pasta-mãe ausente vira `TemporaryJobError` em vez de manter a linha e seguir. Aceite: `test_fc20_t04_regerar_corte_com_pasta_offline_mantem_a_linha` passa a exigir o erro temporário e a linha mantida. Depende de: FC21-T01. PR aberto. — concluída (PR #354, merge em 2026-12-23)
 
 ### Rodada 4 (confirmação, FC-T00, 2026-12-23): rodada limpa
 
@@ -780,13 +772,13 @@ Vulnerabilidades (`pnpm audit --prod` e `pip-audit`), sem correção nesta rodad
 
 ### Tarefas (R22)
 
-- [~] FC22-T01 — (PR aberto) — RF-01, aviso de vídeo longo na tela (R22-V1). Grav.: crítica. Correção: o app lê `warnings` do item e mostra o aviso na Revisão/Importação. Aceite: teste `test_rf01_aviso_de_video_longo_aparece` no app.
-- [~] FC22-T02 — (PR aberto) — RF-17, legenda dentro da área segura em 9:16 (R22-V2). Grav.: alta. Correção: quebrar também pela largura estimada, ou reduzir a fonte. Decisão de `WrapStyle` (que muda "uma linha") vai para a caixa. Aceite: nenhum pixel de texto nas colunas da margem; teste com "Hoje vamos falar sobre planejamento financeiro" em 1080x1920.
-- [~] FC22-T03 — (PR aberto) — RF-17, destaque por palavra até o início da próxima (R22-V3). Grav.: média. Aceite: teste com pausa de 0,5 a 0,8 s.
-- [~] FC22-T04 — (PR aberto) — privacidade, nenhum texto do usuário em log nem em `Job.error` (R22-V4). Grav.: média. Correção: `hide_parameters=True` no `create_engine`; `Job.error` sem `{exc}` bruto. Aceite: teste de regressão no log.
-- [~] FC22-T05 — (PR aberto) — RF-17, palavra de duração zero isolada sumia do vídeo (regressão da FC22-T02). Grav.: média. Correção: duração mínima de 1 cs, tirada do bloco vizinho. Aceite: todo `Dialogue` com fim maior que o início e nenhum texto perdido.
-- [~] FC22-T06 — (PR aberto) — RF-17, legenda cortada em vídeo mais estreito que 9:16 sem reenquadramento (R2-2). Grav.: média. Correção: linha útil proporcional à proporção do vídeo. Aceite: nenhum pixel de texto nas colunas da margem em 1080x2400; 1080x1920 idêntico.
-- [~] FC22-T07 — (PR aberto) — RF-17, a duração de 1 cs da FC22-T05 é menor que um quadro e a palavra não aparecia no vídeo. Grav.: média. Correção: duração mínima de 25 cs, tirada do silêncio e dos blocos vizinhos. Aceite: a palavra aparece em ao menos um quadro a 30 fps.
+- [~] FC22-T01 — (PR #356) — RF-01, aviso de vídeo longo na tela (R22-V1). Grav.: crítica. Correção: o app lê `warnings` do item e mostra o aviso na Revisão/Importação. Aceite: teste `test_rf01_aviso_de_video_longo_aparece` no app.
+- [~] FC22-T02 — (PR #357) — RF-17, legenda dentro da área segura em 9:16 (R22-V2). Grav.: alta. Correção: quebrar também pela largura estimada, ou reduzir a fonte. Decisão de `WrapStyle` (que muda "uma linha") vai para a caixa. Aceite: nenhum pixel de texto nas colunas da margem; teste com "Hoje vamos falar sobre planejamento financeiro" em 1080x1920.
+- [~] FC22-T03 — (PR #358) — RF-17, destaque por palavra até o início da próxima (R22-V3). Grav.: média. Aceite: teste com pausa de 0,5 a 0,8 s.
+- [~] FC22-T04 — (PR #359) — privacidade, nenhum texto do usuário em log nem em `Job.error` (R22-V4). Grav.: média. Correção: `hide_parameters=True` no `create_engine`; `Job.error` sem `{exc}` bruto. Aceite: teste de regressão no log.
+- [~] FC22-T05 — (PR #360) — RF-17, palavra de duração zero isolada sumia do vídeo (regressão da FC22-T02). Grav.: média. Correção: duração mínima de 1 cs, tirada do bloco vizinho. Aceite: todo `Dialogue` com fim maior que o início e nenhum texto perdido.
+- [~] FC22-T06 — (PR #361) — RF-17, legenda cortada em vídeo mais estreito que 9:16 sem reenquadramento (R2-2). Grav.: média. Correção: linha útil proporcional à proporção do vídeo. Aceite: nenhum pixel de texto nas colunas da margem em 1080x2400; 1080x1920 idêntico.
+- [~] FC22-T07 — (PR #362) — RF-17, a duração de 1 cs da FC22-T05 é menor que um quadro e a palavra não aparecia no vídeo. Grav.: média. Correção: duração mínima de 25 cs, tirada do silêncio e dos blocos vizinhos. Aceite: a palavra aparece em ao menos um quadro a 30 fps.
 
 ### Corrigidos (R22)
 
