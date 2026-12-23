@@ -14,13 +14,17 @@ from __future__ import annotations
 
 import logging
 import random
+import sys
 import threading
 import time
+import traceback
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
 from typing import Any
+
+from sqlalchemy.exc import SQLAlchemyError
 
 from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
 from youchannel_engine.jobs.queue import KIND_PRIORITARIO, ClaimedJob, JobQueue
@@ -31,6 +35,26 @@ logger = logging.getLogger(__name__)
 ESPERAS_DA_GRAVACAO = (0.1, 0.5)
 # Quanto espera para rodar de novo o job devolvido à fila, para não repetir em laço.
 ESPERA_DO_REPROCESSO = timedelta(minutes=1)
+
+
+def _registra_falha(mensagem: str, *args: object) -> None:
+    """Como `logger.exception`, sem a mensagem das exceções do banco.
+
+    Ela pode trazer texto do usuário: ficam só o tipo e a pilha de chamadas.
+    """
+    exc = sys.exc_info()[1]
+    if not isinstance(exc, SQLAlchemyError):
+        logger.exception(mensagem, *args)
+        return
+    pilha = "".join(traceback.format_tb(exc.__traceback__))
+    logger.error(f"{mensagem}\n%s%s", *args, pilha, type(exc).__name__)
+
+
+def _motivo_da_falha(exc: Exception) -> str:
+    """Texto de `Job.error`, exibido na tela Fila."""
+    if isinstance(exc, SQLAlchemyError):
+        return f"{type(exc).__name__}: falha ao acessar o banco de dados"
+    return f"{type(exc).__name__}: {exc}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,9 +134,9 @@ class Worker:
         except TemporaryJobError as exc:
             gravacao = partial(self._queue.fail_temporary, reservado.id, str(exc), now, self._rng)
         except Exception as exc:
-            logger.exception("job %s (%s) falhou de forma definitiva", reservado.id, reservado.kind)
+            _registra_falha("job %s (%s) falhou de forma definitiva", reservado.id, reservado.kind)
             gravacao = partial(
-                self._queue.fail_definitive, reservado.id, f"{type(exc).__name__}: {exc}", now
+                self._queue.fail_definitive, reservado.id, _motivo_da_falha(exc), now
             )
         else:
             gravacao = partial(self._queue.complete, reservado.id, now)
@@ -122,7 +146,7 @@ class Worker:
             try:
                 self._ao_terminar(reservado)
             except Exception:
-                logger.exception("job %s: falha depois de terminar", reservado.id)
+                _registra_falha("job %s: falha depois de terminar", reservado.id)
 
     def _grava(self, job_id: int, gravacao: Callable[[], object], now: datetime | None) -> None:
         """Grava o estado final, repetindo; se não der, devolve o job à fila (R16-07)."""
@@ -131,7 +155,7 @@ class Worker:
                 gravacao()
                 return
             except Exception:
-                logger.exception("job %s: falha ao gravar o estado final", job_id)
+                _registra_falha("job %s: falha ao gravar o estado final", job_id)
             if espera is not None:
                 time.sleep(espera)
         self._libera(job_id, now)
@@ -140,7 +164,7 @@ class Worker:
         try:
             self._queue.release(job_id, ESPERA_DO_REPROCESSO, now)
         except Exception:
-            logger.exception("job %s: não voltou à fila; nova tentativa depois", job_id)
+            _registra_falha("job %s: não voltou à fila; nova tentativa depois", job_id)
             self._presos.add(job_id)
         else:
             self._presos.discard(job_id)
@@ -198,7 +222,7 @@ class WorkerPool:
                 ocupado = worker.process_next()
             except Exception:
                 # Erro de banco não pode matar a thread: registra e tenta de novo depois.
-                logger.exception("erro no worker; nova tentativa em %s s", self._intervalo)
+                _registra_falha("erro no worker; nova tentativa em %s s", self._intervalo)
                 ocupado = False
             if not ocupado:
                 self._parar.wait(self._intervalo)
