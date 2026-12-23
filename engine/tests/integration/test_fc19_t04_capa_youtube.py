@@ -61,6 +61,8 @@ class _Transporte:
     def __call__(
         self, metodo: str, url: str, cabecalhos: dict[str, str], corpo: bytes, timeout: float
     ) -> Resposta:
+        if metodo == "GET" and "processingDetails" in url:
+            return 200, {}, (GRAVADAS / "status_video.json").read_bytes()
         if "thumbnails/set" in url:
             self.capas.append((url, bytes(corpo)))
             return self._resposta_da_capa
