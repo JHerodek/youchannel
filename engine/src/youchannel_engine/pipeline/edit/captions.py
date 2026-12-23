@@ -4,8 +4,9 @@ A transcrição (palavras com tempo) vira blocos de até MAX_PALAVRAS numa linha
 também por pausas longas e pela largura estimada do texto (o bloco tem de caber na tela). Cada
 bloco vai para um arquivo ASS com `\\k` (destaque por palavra, que dura até a palavra seguinte
 começar, pausa incluída); palavra que sozinha é mais larga que a linha ganha um `\\fs` menor só no
-evento dela (o texto nunca é cortado). Segmento sem tempo por palavra é dividido em palavras, com
-o tempo dele repartido pelo número de caracteres.
+evento dela (o texto nunca é cortado). Em vídeo mais estreito que 9:16 o libass amplia a fonte
+pela altura, e a linha útil encolhe na mesma proporção. Segmento sem tempo por palavra é dividido
+em palavras, com o tempo dele repartido pelo número de caracteres.
 O FFmpeg queima com o filtro `ass` (libass). O arquivo ASS fica ao lado do destino e o FFmpeg
 roda com esse diretório como cwd, para não escapar caminhos do Windows no filtro. O nome do ASS
 deriva do destino (um por item, sem colisão entre workers) e o arquivo é apagado no fim.
@@ -23,7 +24,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
-from youchannel_engine.pipeline.edit.reframe import _ffprobe_ao_lado
+from youchannel_engine.pipeline.edit.reframe import _ffprobe_ao_lado, le_dimensoes
 from youchannel_engine.pipeline.edit.silence import (
     FILTRO_DIMENSOES_PARES,
     SilenceError,
@@ -126,7 +127,17 @@ def _largura_estimada(palavras: list[Palavra]) -> float:
     )
 
 
-def blocos_de_legenda(palavras: list[Palavra]) -> list[Bloco]:
+def _largura_util(largura_video: int, altura_video: int) -> float:
+    """Largura da linha, nas unidades do PlayRes, para um vídeo com essas dimensões.
+
+    O libass amplia a fonte por altura_video / ALTURA_TELA; em vídeo mais estreito que 9:16 cabe
+    proporcionalmente menos texto. Em 9:16 ou mais largo vale LARGURA_LINHA.
+    """
+    proporcao = (largura_video / altura_video) / (LARGURA_TELA / ALTURA_TELA)
+    return LARGURA_LINHA * min(1.0, proporcao)
+
+
+def blocos_de_legenda(palavras: list[Palavra], largura_util: float = LARGURA_LINHA) -> list[Bloco]:
     """Agrupa palavras em blocos de até MAX_PALAVRAS que caibam numa linha.
 
     Quebra também em pausas longas.
@@ -139,7 +150,7 @@ def blocos_de_legenda(palavras: list[Palavra]) -> list[Bloco]:
             if (
                 len(atual) >= MAX_PALAVRAS
                 or pausa > PAUSA_QUEBRA_S
-                or _largura_estimada([*atual, palavra]) > LARGURA_LINHA
+                or _largura_estimada([*atual, palavra]) > largura_util
             ):
                 blocos.append(Bloco(atual[0].inicio, atual[-1].fim, tuple(atual)))
                 atual = []
@@ -167,12 +178,12 @@ def _texto_ass(texto: str) -> str:
     return texto.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}").replace("\n", " ")
 
 
-def _ajuste_de_fonte(bloco: Bloco) -> str:
+def _ajuste_de_fonte(bloco: Bloco, largura_util: float) -> str:
     """Override `\\fs` para o bloco que não cabe na linha (palavra longa demais); senão, vazio."""
     largura = _largura_estimada(list(bloco.palavras))
-    if largura <= LARGURA_LINHA:
+    if largura <= largura_util:
         return ""
-    return f"{{\\fs{int(TAMANHO_FONTE * LARGURA_LINHA / largura)}}}"
+    return f"{{\\fs{int(TAMANHO_FONTE * largura_util / largura)}}}"
 
 
 def _intervalos_cs(blocos: list[Bloco]) -> list[tuple[int, int]]:
@@ -202,17 +213,31 @@ def _intervalos_cs(blocos: list[Bloco]) -> list[tuple[int, int]]:
     return list(zip(inicios, fins, strict=True))
 
 
-def gera_ass(blocos: list[Bloco], largura: int = LARGURA_TELA, altura: int = ALTURA_TELA) -> str:
+def gera_ass(
+    blocos: list[Bloco], largura_video: int = LARGURA_TELA, altura_video: int = ALTURA_TELA
+) -> str:
     """Conteúdo do arquivo ASS: um evento por bloco, com `\\k` por palavra (duração em cs).
 
     Cada `\\k` vai do início da palavra ao da próxima (na última, ao fim do bloco).
     Todo evento dura ao menos 1 cs (palavra de duração zero isolada continua visível).
+    O PlayRes é sempre o mesmo; as dimensões do vídeo só definem quanto texto cabe na linha.
     """
+    largura_util = _largura_util(largura_video, altura_video)
+    # Bloco largo demais para este vídeo vira blocos com menos palavras.
+    blocos = [
+        parte
+        for bloco in blocos
+        for parte in (
+            blocos_de_legenda(list(bloco.palavras), largura_util)
+            if _largura_estimada(list(bloco.palavras)) > largura_util
+            else [bloco]
+        )
+    ]
     cabecalho = [
         "[Script Info]",
         "ScriptType: v4.00+",
-        f"PlayResX: {largura}",
-        f"PlayResY: {altura}",
+        f"PlayResX: {LARGURA_TELA}",
+        f"PlayResY: {ALTURA_TELA}",
         "WrapStyle: 2",
         "",
         "[V4+ Styles]",
@@ -244,7 +269,7 @@ def gera_ass(blocos: list[Bloco], largura: int = LARGURA_TELA, altura: int = ALT
                 partes.append(f"{{\\k{duracao_cs}}}{_texto_ass(palavra.texto)}")
         eventos.append(
             f"Dialogue: 0,{_tempo_ass(inicio_bloco / 100)},{_tempo_ass(fim_bloco / 100)},"
-            "Padrao,,0,0,0,," + _ajuste_de_fonte(bloco) + " ".join(partes)
+            "Padrao,,0,0,0,," + _ajuste_de_fonte(bloco, largura_util) + " ".join(partes)
         )
     return "\n".join(cabecalho + eventos) + "\n"
 
@@ -303,7 +328,9 @@ def queima_legendas(
     pasta.mkdir(parents=True, exist_ok=True)
     # Nome por destino (um por item) e só com caracteres seguros para o filtro `ass`.
     ass = pasta / f"{re.sub(r'[^A-Za-z0-9_-]', '_', destino.stem)}.ass"
-    ass.write_text(gera_ass(blocos), encoding="utf-8")
+    # Sem arquivo não há o que medir: o FFmpeg relata o erro.
+    dimensoes = le_dimensoes(video, ffmpeg) if video.is_file() else (LARGURA_TELA, ALTURA_TELA)
+    ass.write_text(gera_ass(blocos, *dimensoes), encoding="utf-8")
     try:
         audio = _argumentos_de_audio(video, ffmpeg)
         with limite_de_tempo("queimar as legendas"), saida_atomica(destino) as parcial:

@@ -9,6 +9,7 @@ from youchannel_engine.pipeline.edit.captions import (
     MAX_PALAVRAS,
     Bloco,
     Palavra,
+    _largura_estimada,
     blocos_de_legenda,
     gera_ass,
     palavras_da_transcricao,
@@ -158,3 +159,33 @@ def test_fc22_t05_bloco_sem_palavras_nao_quebra_gera_ass() -> None:
     (evento,) = [e.split(",", 9) for e in ass.splitlines() if e.startswith("Dialogue")]
     assert evento[2] > evento[1]
     assert evento[9] == ""
+
+
+def test_fc22_t06_video_mais_estreito_que_9_16_usa_largura_util_proporcional() -> None:
+    """RF-17: em 1080x2400 o libass amplia a fonte em 2400/1920; a linha útil encolhe junto."""
+    textos = "desenvolvimento profissional organizacional".split()
+    palavras = [Palavra(i * 0.5, i * 0.5 + 0.5, texto) for i, texto in enumerate(textos)]
+    blocos = blocos_de_legenda(palavras)
+
+    ass = gera_ass(blocos, 1080, 2400)
+
+    disponivel = (1080 - 2 * (60 + 5)) / (2400 / 1920)
+    vistas: list[str] = []
+    for evento in [e for e in ass.splitlines() if e.startswith("Dialogue")]:
+        texto = evento.split(",,", 2)[-1]
+        reducao = re.search(r"\\fs(\d+)", texto)
+        termos = re.sub(r"\{[^}]*\}", "", texto).split()
+        largura = _largura_estimada([Palavra(0.0, 1.0, t) for t in termos])
+        assert largura * (int(reducao.group(1)) if reducao else 72) / 72 <= disponivel, termos
+        assert reducao is None or len(termos) == 1, termos  # primeiro menos palavras
+        vistas += termos
+    assert vistas == textos
+    assert "PlayResX: 1080\nPlayResY: 1920" in ass
+
+
+def test_fc22_t06_9_16_e_mais_largo_nao_mudam() -> None:
+    blocos = blocos_de_legenda(_palavras(MAX_PALAVRAS * 2 + 1))
+    referencia = gera_ass(blocos)
+
+    for largura, altura in [(1080, 1920), (540, 960), (1920, 1080), (1080, 1080)]:
+        assert gera_ass(blocos, largura, altura) == referencia, (largura, altura)

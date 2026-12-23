@@ -104,6 +104,24 @@ def test_fc22_t02_legenda_longa_nao_invade_as_margens(tmp_path: Path) -> None:
         assert int(bordas.max()) < 90, [p.texto for p in bloco.palavras]
 
 
+def test_fc22_t06_video_estreito_nao_invade_as_margens(tmp_path: Path) -> None:
+    """RF-17: em 1080x2400 (reenquadramento desligado) o texto ampliado continua nas margens."""
+    largura, altura, margem = 1080, 2400, 60
+    textos = "desenvolvimento profissional organizacional".split()
+    palavras = [Palavra(i * 0.5, i * 0.5 + 0.5, texto) for i, texto in enumerate(textos)]
+    video = _video_preto(tmp_path / "bruto.mp4", largura, altura)
+    destino = tmp_path / "legendado.mp4"
+
+    queima_legendas(video, blocos_de_legenda(palavras), destino)
+
+    for palavra in palavras:
+        instante = (palavra.inicio + palavra.fim) / 2
+        quadro = _quadro(destino, instante, largura, altura)
+        assert _pixels_brancos(quadro) + _pixels_amarelos(quadro) > 500
+        bordas = np.concatenate([quadro[:, :margem], quadro[:, -margem:]], axis=1)
+        assert int(bordas.max()) < 90, palavra.texto
+
+
 def test_fc1_t15_ass_por_item_e_apagado_mesmo_com_falha(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
