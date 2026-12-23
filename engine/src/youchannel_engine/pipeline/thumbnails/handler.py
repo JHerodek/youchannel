@@ -18,6 +18,7 @@ from youchannel_engine.jobs.worker import Handler, JobContext
 from youchannel_engine.pipeline.edit.etapas import (
     ETAPA_QUADROS,
     etapa_ativa,
+    mesmo_arquivo,
     remove_derivados,
     video_final,
 )
@@ -85,7 +86,9 @@ def criar_handler_thumbnails(engine: Engine, pasta: Path, ffmpeg: str = "ffmpeg"
         with Session(engine) as session:
             # Pasta de trabalho trocada: os arquivos substituídos saem da pasta anterior (RF-22).
             substituidos = [
-                a for a in _antigos(session, ctx.item_id) if Path(a.path).parent != pasta_item
+                a
+                for a in _antigos(session, ctx.item_id)
+                if not mesmo_arquivo(Path(a.path).parent, pasta_item)
             ]
             remove_derivados(session, substituidos, pasta_item)
             for antigo in _antigos(session, ctx.item_id):
