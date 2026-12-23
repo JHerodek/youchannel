@@ -61,6 +61,9 @@ def criar_handler_legendar(
             raise TemporaryJobError(str(erro)) from erro
 
         with Session(engine) as session:
+            # Pasta de trabalho trocada: o arquivo substituído sai da pasta anterior (RF-22).
+            substituidos = [a for a in _antigos(session, ctx.item_id) if Path(a.path) != destino]
+            remove_derivados(session, substituidos, pasta_derivados)
             for antigo in _antigos(session, ctx.item_id):
                 session.delete(antigo)
             session.add(

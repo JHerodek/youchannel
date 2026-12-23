@@ -70,10 +70,7 @@ from youchannel_engine.jobs.queue import ClaimedJob, JobQueue
 from youchannel_engine.jobs.rotinas import KIND_ANALISAR_COMENTARIOS_SEMANAL, enfileira_rotinas
 from youchannel_engine.jobs.worker import Handler, JobContext, WorkerPool
 from youchannel_engine.pipeline.automatico import aplica_modo_automatico
-from youchannel_engine.pipeline.edit.handler import (
-    DERIVADOS_DIRNAME,
-    criar_handler_cortar_silencios,
-)
+from youchannel_engine.pipeline.edit.handler import criar_handler_cortar_silencios
 from youchannel_engine.pipeline.edit.handler_legendas import criar_handler_legendar
 from youchannel_engine.pipeline.edit.handler_reenquadrar import criar_handler_reenquadrar
 from youchannel_engine.pipeline.edit.silence import apagar_parciais_orfaos
@@ -190,27 +187,25 @@ def handlers_do_pipeline(
         # Quadros e capa leem os metadados (título da capa), então vêm depois deles (F4-T06).
         fila.enqueue(ctx.item_id, KIND_QUADROS)
 
+    def na_pasta_de_derivados(criar: Callable[..., Handler]) -> Handler:
+        # A pasta é lida a cada job: a troca nas Configurações vale sem reiniciar (RF-22).
+        def rodar(ctx: JobContext) -> None:
+            pasta = settings_store.pasta_de_derivados(engine, settings.data_dir)
+            criar(engine, pasta, ffmpeg=settings.ffmpeg)(ctx)
+
+        return rodar
+
     transcrever = criar_handler_transcrever(engine, transcritor)
     transcrever = depois_da_transcricao(fila, transcrever)
-    cortar = criar_handler_cortar_silencios(
-        engine, settings.data_dir / DERIVADOS_DIRNAME, ffmpeg=settings.ffmpeg
-    )
+    cortar = na_pasta_de_derivados(criar_handler_cortar_silencios)
     cortar = depois_do_corte(fila, arquivo_em_uso_e_temporario(cortar))
     reenquadrar = depois_do_reenquadramento(
         fila,
-        arquivo_em_uso_e_temporario(
-            criar_handler_reenquadrar(
-                engine, settings.data_dir / DERIVADOS_DIRNAME, ffmpeg=settings.ffmpeg
-            )
-        ),
+        arquivo_em_uso_e_temporario(na_pasta_de_derivados(criar_handler_reenquadrar)),
     )
     legendar = depois_da_legendagem(
         fila,
-        arquivo_em_uso_e_temporario(
-            criar_handler_legendar(
-                engine, settings.data_dir / DERIVADOS_DIRNAME, ffmpeg=settings.ffmpeg
-            )
-        ),
+        arquivo_em_uso_e_temporario(na_pasta_de_derivados(criar_handler_legendar)),
         REDES_DOS_METADADOS,
     )
     tipos: dict[str, Handler] = {}
@@ -225,9 +220,7 @@ def handlers_do_pipeline(
     tipos[KIND_REENQUADRAR] = reenquadrar
     tipos[KIND_LEGENDAR] = legendar
     tipos[KIND_QUADROS] = arquivo_em_uso_e_temporario(
-        criar_handler_thumbnails(
-            engine, settings.data_dir / DERIVADOS_DIRNAME, ffmpeg=settings.ffmpeg
-        )
+        na_pasta_de_derivados(criar_handler_thumbnails)
     )
     if settings.fake_pipeline:
         # Métricas de teste, sem rede (RF-26): o job de coleta usa o coletor falso.
@@ -338,7 +331,9 @@ def create_app(
         # Ordem: primeiro devolve os jobs interrompidos à fila, só depois sobem os workers.
         fila: JobQueue = app.state.queue
         fila.recover_interrupted()
-        apagar_parciais_orfaos(settings.data_dir / DERIVADOS_DIRNAME)
+        # A de dados guarda o que foi gerado antes de haver pasta de trabalho.
+        apagar_parciais_orfaos(settings.data_dir / settings_store.DERIVADOS_DIRNAME)
+        apagar_parciais_orfaos(settings_store.pasta_de_derivados(engine, settings.data_dir))
 
         def limpeza_adiada(job: ClaimedJob) -> None:
             # R17-02: a limpeza que esperava a edição roda quando o último job dela termina.

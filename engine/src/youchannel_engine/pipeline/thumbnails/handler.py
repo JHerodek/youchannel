@@ -83,6 +83,11 @@ def criar_handler_thumbnails(engine: Engine, pasta: Path, ffmpeg: str = "ffmpeg"
             raise TemporaryJobError(str(erro)) from erro
 
         with Session(engine) as session:
+            # Pasta de trabalho trocada: os arquivos substituídos saem da pasta anterior (RF-22).
+            substituidos = [
+                a for a in _antigos(session, ctx.item_id) if Path(a.path).parent != pasta_item
+            ]
+            remove_derivados(session, substituidos, pasta_item)
             for antigo in _antigos(session, ctx.item_id):
                 session.delete(antigo)
             for posicao, instante, quadro in quadros:

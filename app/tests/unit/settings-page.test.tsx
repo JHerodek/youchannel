@@ -61,6 +61,22 @@ describe('tela Configurações (RF-22)', () => {
     )
   })
 
+  it('rf22_pasta_de_trabalho_recusada_mostra_o_motivo_do_motor', async () => {
+    const motivo = 'A pasta de trabalho não existe.'
+    instalar({
+      gravarConfiguracoes: vi
+        .fn()
+        .mockRejectedValue(new Error(`Error: o motor respondeu HTTP 422: ${motivo}`)),
+    })
+    render(<SettingsPage />)
+    fireEvent.change(await screen.findByLabelText('Pasta de trabalho'), {
+      target: { value: 'C:\\nao-existe' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar configurações' }))
+    expect((await screen.findByRole('alert')).textContent).toBe(motivo)
+    expect(screen.queryByText('Etapas de edição ligadas (fase 4)')).toBeNull()
+  })
+
   it('rn08_chave_do_llm_vai_so_ao_canal_de_teste_e_some_da_tela', async () => {
     const api = instalar()
     render(<SettingsPage />)

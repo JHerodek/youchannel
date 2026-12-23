@@ -6,6 +6,8 @@ Só as chaves de `DEFAULTS` são gravadas. A chave do LLM não entra aqui (RN-08
 from __future__ import annotations
 
 from datetime import UTC, datetime, time, timedelta
+from pathlib import Path
+from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import Engine, select
@@ -17,6 +19,7 @@ TRANSCRIPTION_MODELS: tuple[str, ...] = ("tiny", "base", "small", "medium", "lar
 REVIEW_MODES: tuple[str, ...] = ("revisao", "automatico")
 PROVEDORES_LLM: tuple[str, ...] = ("anthropic", "openai", "gemini")
 LANGUAGE_AUTO = "auto"
+DERIVADOS_DIRNAME = "derivados"
 VISIBILIDADES_YOUTUBE: tuple[str, ...] = ("public", "unlisted", "private")
 
 DEFAULTS: dict[str, str] = {
@@ -54,10 +57,37 @@ def _numero(valor: str, nome: str) -> float:
         raise ValueError(f"{nome} deve ser um número") from erro
 
 
+def _exige_pasta_gravavel(pasta: Path) -> None:
+    """RF-22: testa a escrita com um arquivo próprio, sem listar a pasta do usuário."""
+    if not pasta.is_absolute():
+        raise ValueError("a pasta de trabalho deve ser o caminho completo de uma pasta")
+    if not pasta.is_dir():
+        try:
+            pasta.mkdir(parents=True)
+        except OSError as erro:
+            raise ValueError("o app não consegue criar a pasta de trabalho escolhida") from erro
+    derivados = pasta / DERIVADOS_DIRNAME
+    sonda = (derivados if derivados.exists() else pasta) / f".youchannel-{uuid4().hex}"
+    try:
+        sonda.touch(exist_ok=False)
+        sonda.unlink()
+    except OSError as erro:
+        raise ValueError("o app não consegue gravar na pasta de trabalho escolhida") from erro
+
+
+def pasta_de_derivados(engine: Engine, data_dir: Path) -> Path:
+    """Onde gravar os derivados novos; os antigos ficam no caminho guardado no banco."""
+    trabalho = valor(engine, "work_folder")
+    return (Path(trabalho) if trabalho else data_dir) / DERIVADOS_DIRNAME
+
+
 def valida(chave: str, valor: str) -> str:
     """Devolve o valor normalizado ou levanta ValueError com a mensagem para o usuário."""
     if chave == "work_folder":
-        return valor.strip()
+        pasta = valor.strip()
+        if pasta:
+            _exige_pasta_gravavel(Path(pasta))
+        return pasta
     if chave == "llm_model":
         return valor.strip()
     if chave == "llm_provider":

@@ -96,6 +96,18 @@ def salva_etapas_do_item(
         session.commit()
 
 
+def _em_pasta_de_derivados(pai: Path, pasta: Path) -> bool:
+    """`pai` é `pasta` ou a equivalente dela sob outra pasta de trabalho (RF-22).
+
+    `pasta` é `.../derivados` ou uma subpasta do item, como `.../derivados/thumbnails-1`.
+    """
+    if pai == pasta:
+        return True
+    if pasta.name == settings_store.DERIVADOS_DIRNAME:
+        return pai.name == settings_store.DERIVADOS_DIRNAME
+    return (pai.parent.name, pai.name) == (settings_store.DERIVADOS_DIRNAME, pasta.name)
+
+
 def remove_derivados(
     session: Session,
     derivados: Iterable[Derivative],
@@ -111,7 +123,7 @@ def remove_derivados(
     falha: OSError | None = None
     for derivado in derivados:
         caminho = Path(derivado.path)
-        if caminho != preservar and caminho.resolve().parent == pasta:
+        if caminho != preservar and _em_pasta_de_derivados(caminho.resolve().parent, pasta):
             try:
                 caminho.unlink(missing_ok=True)
             except OSError as erro:
