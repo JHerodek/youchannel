@@ -10,8 +10,8 @@ Regras:
 - O vídeo bruto fica no lugar, a menos que a opção "mandar o bruto para a Lixeira" esteja
   ligada; nesse caso vai à Lixeira do Windows, nunca é apagado em definitivo (RN-05).
 - Ao terminar, o item fica `concluido`.
-- Derivado que não pôde ser apagado (arquivo aberto) mantém a linha e é tentado de novo por
-  `repetir_limpezas_pendentes` (R18-12).
+- Derivado que não pôde ser apagado (arquivo aberto ou pasta indisponível) mantém a linha e é
+  tentado de novo por `repetir_limpezas_pendentes` (R18-12).
 """
 
 from __future__ import annotations
@@ -102,6 +102,12 @@ def _apaga_derivados(session: Session, item: Item) -> None:
         # Cada arquivo por conta própria: o que falhar (arquivo aberto, pasta de rede) fica
         # registrado e com a linha no lugar; o que já saiu não volta atrás.
         try:
+            # Sem a pasta (disco ou rede offline), a ausência não prova que o arquivo saiu.
+            if not Path(derivado.path).parent.is_dir():
+                _log.warning(
+                    "cleanup: folder unavailable, keeping %s (item %s)", derivado.path, item.id
+                )
+                continue
             Path(derivado.path).unlink(missing_ok=True)
         except OSError:
             _log.exception("cleanup: could not remove %s (item %s)", derivado.path, item.id)

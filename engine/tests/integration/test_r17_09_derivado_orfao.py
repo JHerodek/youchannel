@@ -112,6 +112,7 @@ def test_r17_09_arquivo_ja_ausente_nao_gera_erro(
     banco: Engine, tmp_path: Path, etapa: str, kind: str, sufixo: str, criar: CriarHandler
 ) -> None:
     pasta = tmp_path / "derivados"
+    pasta.mkdir()
     bruto = _video(tmp_path / "bruto.mp4")
     item_id = _item_com_derivado(banco, bruto, kind, pasta / f"item-1-{sufixo}.mp4")
 
