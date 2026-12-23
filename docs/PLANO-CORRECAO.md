@@ -772,13 +772,13 @@ Vulnerabilidades (`pnpm audit --prod` e `pip-audit`), sem correção nesta rodad
 
 ### Tarefas (R22)
 
-- [~] FC22-T01 — (PR #356) — RF-01, aviso de vídeo longo na tela (R22-V1). Grav.: crítica. Correção: o app lê `warnings` do item e mostra o aviso na Revisão/Importação. Aceite: teste `test_rf01_aviso_de_video_longo_aparece` no app.
-- [~] FC22-T02 — (PR #357) — RF-17, legenda dentro da área segura em 9:16 (R22-V2). Grav.: alta. Correção: quebrar também pela largura estimada, ou reduzir a fonte. Decisão de `WrapStyle` (que muda "uma linha") vai para a caixa. Aceite: nenhum pixel de texto nas colunas da margem; teste com "Hoje vamos falar sobre planejamento financeiro" em 1080x1920.
-- [~] FC22-T03 — (PR #358) — RF-17, destaque por palavra até o início da próxima (R22-V3). Grav.: média. Aceite: teste com pausa de 0,5 a 0,8 s.
-- [~] FC22-T04 — (PR #359) — privacidade, nenhum texto do usuário em log nem em `Job.error` (R22-V4). Grav.: média. Correção: `hide_parameters=True` no `create_engine`; `Job.error` sem `{exc}` bruto. Aceite: teste de regressão no log.
-- [~] FC22-T05 — (PR #360) — RF-17, palavra de duração zero isolada sumia do vídeo (regressão da FC22-T02). Grav.: média. Correção: duração mínima de 1 cs, tirada do bloco vizinho. Aceite: todo `Dialogue` com fim maior que o início e nenhum texto perdido.
-- [~] FC22-T06 — (PR #361) — RF-17, legenda cortada em vídeo mais estreito que 9:16 sem reenquadramento (R2-2). Grav.: média. Correção: linha útil proporcional à proporção do vídeo. Aceite: nenhum pixel de texto nas colunas da margem em 1080x2400; 1080x1920 idêntico.
-- [~] FC22-T07 — (PR #362) — RF-17, a duração de 1 cs da FC22-T05 é menor que um quadro e a palavra não aparecia no vídeo. Grav.: média. Correção: duração mínima de 25 cs, tirada do silêncio e dos blocos vizinhos. Aceite: a palavra aparece em ao menos um quadro a 30 fps.
+- [x] FC22-T01 — RF-01, aviso de vídeo longo na tela (R22-V1). Grav.: crítica. Correção: o app lê `warnings` do item e mostra o aviso na Revisão/Importação. Aceite: teste `test_rf01_aviso_de_video_longo_aparece` no app. — concluída (PR #356, merge em 2026-12-23)
+- [x] FC22-T02 — RF-17, legenda dentro da área segura em 9:16 (R22-V2). Grav.: alta. Correção: quebrar também pela largura estimada, ou reduzir a fonte. Decisão de `WrapStyle` (que muda "uma linha") vai para a caixa. Aceite: nenhum pixel de texto nas colunas da margem; teste com "Hoje vamos falar sobre planejamento financeiro" em 1080x1920. — concluída (PR #357, merge em 2026-12-23)
+- [x] FC22-T03 — RF-17, destaque por palavra até o início da próxima (R22-V3). Grav.: média. Aceite: teste com pausa de 0,5 a 0,8 s. — concluída (PR #358, merge em 2026-12-23)
+- [x] FC22-T04 — privacidade, nenhum texto do usuário em log nem em `Job.error` (R22-V4). Grav.: média. Correção: `hide_parameters=True` no `create_engine`; `Job.error` sem `{exc}` bruto. Aceite: teste de regressão no log. — concluída (PR #359, merge em 2026-12-23)
+- [x] FC22-T05 — RF-17, palavra de duração zero isolada sumia do vídeo (regressão da FC22-T02). Grav.: média. Correção: duração mínima de 1 cs, tirada do bloco vizinho. Aceite: todo `Dialogue` com fim maior que o início e nenhum texto perdido. — concluída (PR #360, merge em 2026-12-23)
+- [x] FC22-T06 — RF-17, legenda cortada em vídeo mais estreito que 9:16 sem reenquadramento (R2-2). Grav.: média. Correção: linha útil proporcional à proporção do vídeo. Aceite: nenhum pixel de texto nas colunas da margem em 1080x2400; 1080x1920 idêntico. — concluída (PR #361, merge em 2026-12-23)
+- [x] FC22-T07 — RF-17, a duração de 1 cs da FC22-T05 é menor que um quadro e a palavra não aparecia no vídeo. Grav.: média. Correção: duração mínima de 25 cs, tirada do silêncio e dos blocos vizinhos. Aceite: a palavra aparece em ao menos um quadro a 30 fps. — concluída (PR #362, merge em 2026-12-23)
 
 ### Corrigidos (R22)
 
