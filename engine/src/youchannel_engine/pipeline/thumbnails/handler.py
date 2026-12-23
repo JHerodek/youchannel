@@ -19,6 +19,7 @@ from youchannel_engine.pipeline.edit.etapas import (
     ETAPA_QUADROS,
     etapa_ativa,
     mesmo_arquivo,
+    preparar_pasta,
     remove_derivados,
     video_final,
 )
@@ -65,7 +66,7 @@ def criar_handler_thumbnails(engine: Engine, pasta: Path, ffmpeg: str = "ffmpeg"
             return
         origem = video_final(engine, ctx.item_id)
 
-        pasta_item.mkdir(parents=True, exist_ok=True)
+        preparar_pasta(pasta_item)
         ctx.report_progress(10)
         try:
             cabecalho = le_cabecalho(origem, ffmpeg)

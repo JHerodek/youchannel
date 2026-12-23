@@ -21,6 +21,7 @@ from youchannel_engine.pipeline.edit.etapas import (
     ETAPA_LEGENDAS,
     etapa_ativa,
     mesmo_arquivo,
+    preparar_pasta,
     remove_derivados,
     segmentos_da_edicao,
     video_de_entrada,
@@ -53,7 +54,7 @@ def criar_handler_legendar(
             return
 
         origem = video_de_entrada(engine, ctx.item_id, ETAPA_LEGENDAS)
-        pasta_derivados.mkdir(parents=True, exist_ok=True)
+        preparar_pasta(pasta_derivados)
         destino = pasta_derivados / f"item-{ctx.item_id}-legendado.mp4"
         ctx.report_progress(10)
         try:

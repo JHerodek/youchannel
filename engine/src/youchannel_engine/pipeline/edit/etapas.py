@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from youchannel_engine import settings_store
 from youchannel_engine.db.models import Derivative, Item, Transcript
+from youchannel_engine.jobs.errors import TemporaryJobError
 
 ETAPA_CORTE = "corte"
 ETAPA_REENQUADRAMENTO = "reenquadramento"
@@ -95,6 +96,19 @@ def salva_etapas_do_item(
                 atuais[etapa] = valor
         item.etapas = atuais or None
         session.commit()
+
+
+def preparar_pasta(pasta: Path) -> None:
+    """Cria a pasta dos derivados; indisponível (ex.: disco removido), o job tenta de novo.
+
+    `PermissionError` sobe como está: quem o trata é `arquivo_em_uso_e_temporario`.
+    """
+    try:
+        pasta.mkdir(parents=True, exist_ok=True)
+    except PermissionError:
+        raise
+    except OSError as erro:
+        raise TemporaryJobError(f"pasta de trabalho indisponível: {erro}") from erro
 
 
 def _em_pasta_de_derivados(pai: Path, pasta: Path) -> bool:

@@ -690,7 +690,7 @@ Base: `fix/FC19-T08-sobre` (PR #344 a #347). Auditores: `logic-auditor` (cumprim
 ### Tarefas (R20)
 
 - [~] FC20-T01 — Não apagar o arquivo recém-gerado quando o antigo e o novo são o mesmo arquivo (R2-B1). Grav.: alta. Correção: comparar por identidade (`os.path.samefile` ou `resolve()` nos dois lados) antes de apagar, nos quatro handlers. Aceite: teste de regressão `test_alias` (corte, 9:16, legendas e quadros, com `..` e symlink) falha antes e passa depois. Depende de: nada. — entregue (PR #348)
-- [ ] FC20-T02 — Pasta de trabalho indisponível vira erro temporário (R2-B2, R2-A1). Grav.: alta. Correção: converter `OSError` da preparação da pasta em `TemporaryJobError` (na `na_pasta_de_derivados` ou no `mkdir` dos handlers); o job volta à fila. Aceite: teste `test_rf22_pasta_indisponivel_volta_para_a_fila` falha antes (estado `falhou`) e passa depois (`na_fila`). Depende de: nada.
+- [~] FC20-T02 — Pasta de trabalho indisponível vira erro temporário (R2-B2, R2-A1). Grav.: alta. Correção: converter `OSError` da preparação da pasta em `TemporaryJobError` (na `na_pasta_de_derivados` ou no `mkdir` dos handlers); o job volta à fila. Aceite: teste `test_rf22_pasta_indisponivel_volta_para_a_fila` falha antes (estado `falhou`) e passa depois (`na_fila`). Depende de: nada. — entregue (PR #349)
 - [ ] FC20-T03 — Não sobrescrever o vídeo bruto (R2-B3). Grav.: média. Correção: recusar a etapa, ou usar outro nome, quando o destino for o próprio `source_path`. Aceite: teste `test_c_bruto_nao_e_sobrescrito` (os bytes do bruto não mudam). Depende de: FC20-T01 (mesmos handlers).
 - [ ] FC20-T04 — Limpeza com disco offline mantém a linha (R2-A2, R2-B4). Grav.: média. Correção: só tratar o arquivo como já apagado quando a pasta-mãe existir; senão, registrar e manter a linha para `repetir_limpezas_pendentes`. Aceite: teste `test_rf21_disco_offline_mantem_a_linha` falha antes e passa depois. Depende de: nada.
 - [ ] FC20-T05 — Salvar ou restaurar a tabela de picos atualiza a Revisão (R2-A3). Grav.: média. Correção: disparar `EVENTO_PICOS_MUDARAM` após salvar ou restaurar; a Revisão reconsulta o próximo horário sem apagar o horário digitado. Aceite: teste no app em que o horário sugerido muda depois de salvar (falha antes, passa depois). Depende de: nada.
@@ -698,6 +698,7 @@ Base: `fix/FC19-T08-sobre` (PR #344 a #347). Auditores: `logic-auditor` (cumprim
 ### Corrigidos (R20)
 
 - R2-B1 (alta, FC20-T01): a remoção do derivado substituído comparava o texto do caminho, e um apelido da mesma pasta (`..` ou link) apagava o arquivo recém-gravado. Agora os quatro handlers comparam a identidade do arquivo ou da pasta (`mesmo_arquivo` em `pipeline/edit/etapas.py`). Teste: `test_fc20_t01_alias_nao_apaga_o_resultado_novo` em `engine/tests/integration/test_fc20_t01_alias.py`.
+- R2-B2 / R2-A1 (alta, FC20-T02): a pasta de trabalho indisponível fazia o `mkdir` das etapas levantar `OSError`, que o worker tratava como falha definitiva. Agora os quatro handlers criam a pasta por `preparar_pasta` (`pipeline/edit/etapas.py`), que converte o erro em `TemporaryJobError` (`PermissionError` segue pelo tratamento anterior) e o job volta à fila. Teste: `test_fc20_t02_pasta_indisponivel_volta_para_a_fila` em `engine/tests/integration/test_fc20_t02_pasta_indisponivel.py`.
 
 ### Problemas conhecidos (R20, abaixo da gravidade mínima)
 
@@ -706,9 +707,11 @@ Base: `fix/FC19-T08-sobre` (PR #344 a #347). Auditores: `logic-auditor` (cumprim
 - R2-B7 (baixa): `silence.py:102`: o glob `thumbnails-*/*` apaga um `capa.ass` do usuário em `thumbnails-minhas`. Reproduzir: `test_c_capa_ass_do_usuario`. Observação: toca arquivo do usuário; a correção é pequena (exigir `thumbnails-\d+`) e pode entrar na R3 se o usuário preferir.
 - R2-B8 (baixa): `settings_store.py:66`: a pasta é criada mesmo quando a gravação dá 422. Reproduzir: `test_c_pasta_criada_com_422`.
 - R2-B9 (baixa): `TabelaDePicoPanel.tsx:98-103`: edição feita durante o salvamento é descartada. Reproduzir: `race.test.tsx` (esperado "15", recebido "10").
+- R2-C1 (dúvida da FC20-T02, decisão do usuário 2026-12-23): ponto de montagem no Linux, ou pasta apagada pelo usuário, é recriada e gravada no lugar errado em vez de repetir. Produto é Windows, onde a letra removida gera erro e o job repete.
 - R2-A4 (baixa, decisão do usuário 2026-12-23): o ciclo de publicação com a janela fechada não tem teste do ícone da bandeja (a lógica está correta).
 
 ### Decisões tomadas (R20)
 
 - 2026-12-23, R2-A2/A3: corrigir os médios agora, rodada extra só de correção (escolha do usuário, Recomendado).
 - 2026-12-23, R2-A4: registrar como conhecido (escolha do usuário, Recomendado).
+- 2026-12-23, FC20-T02 (pasta removida ou recriada): registrar como conhecido (escolha do usuário, Recomendado).
