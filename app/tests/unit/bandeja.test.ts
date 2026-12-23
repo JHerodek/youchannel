@@ -17,11 +17,15 @@ const TEXTOS = {
     pronto: 'pronto',
     falhou: 'falhou',
   },
+  resultado: { publicado: 'publicado', falhou: 'falha' },
 }
+
+const ICONES = { normal: 'tray.png', publicado: 'ok.png', falhou: 'erro.png' }
 
 function bandejaSimulada() {
   let clique: (() => void) | undefined
   const bandeja = {
+    setImage: vi.fn(),
     setToolTip: vi.fn(),
     setContextMenu: vi.fn(),
     on: vi.fn((_evento: 'click', listener: () => void) => {
@@ -70,7 +74,13 @@ describe('rf15: bandeja', () => {
     const { bandeja, mocks, disparar } = bandejaSimulada()
     const abrir = vi.fn()
     const sair = vi.fn()
-    const controlador = new ControladorDaBandeja(bandeja, { abrir, sair }, TEXTOS, menuFalso)
+    const controlador = new ControladorDaBandeja(
+      bandeja,
+      { abrir, sair },
+      TEXTOS,
+      menuFalso,
+      ICONES,
+    )
 
     controlador.iniciar()
     disparar()
@@ -92,6 +102,7 @@ describe('rf15: bandeja', () => {
       { abrir: vi.fn(), sair: vi.fn() },
       TEXTOS,
       menuFalso,
+      ICONES,
     )
 
     controlador.iniciar()

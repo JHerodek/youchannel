@@ -303,6 +303,9 @@ function createWindow(): void {
     webPreferences: buildSecureWebPreferences(join(__dirname, '../preload/index.js')),
   })
   janela = window
+  // Abrir a janela limpa a marca de resultado do ícone da bandeja (RF-15).
+  window.on('show', () => bandeja?.janelaAberta())
+  window.on('restore', () => bandeja?.janelaAberta())
   // Fechar a janela esconde o app na bandeja: o motor segue publicando (RF-15).
   window.on('close', (evento) => {
     if (ciclo.aoFecharJanela() === 'ocultar') {
@@ -324,9 +327,15 @@ function mostrarJanela(): void {
   if (!janela) createWindow()
   janela?.show()
   janela?.focus()
+  bandeja?.janelaAberta()
 }
 
 function criarBandeja(): void {
+  const icones = {
+    normal: join(app.getAppPath(), 'resources', 'tray.png'),
+    publicado: join(app.getAppPath(), 'resources', 'tray-publicado.png'),
+    falhou: join(app.getAppPath(), 'resources', 'tray-falhou.png'),
+  }
   const tray = new Tray(join(app.getAppPath(), 'resources', 'tray.png'))
   bandeja = new ControladorDaBandeja(
     tray,
@@ -339,6 +348,7 @@ function criarBandeja(): void {
     },
     TEXTOS_MAIN.bandeja,
     (modelo) => Menu.buildFromTemplate(modelo),
+    icones,
   )
   bandeja.iniciar()
 }
@@ -596,6 +606,7 @@ function mostrarLembrete(aviso: AvisoDeLembrete): void {
 }
 
 function mostrarAvisoDePublicacao(aviso: AvisoDePublicacao): void {
+  bandeja?.registrarPublicacao(aviso.tipo)
   if (!Notification.isSupported()) return
   new Notification(mensagemDoAviso(aviso)).show()
 }

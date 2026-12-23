@@ -17,6 +17,10 @@ export const TEXTOS_MAIN = {
       pronto: 'YouChannel: motor pronto',
       falhou: 'YouChannel: o motor não iniciou',
     },
+    resultado: {
+      publicado: 'YouChannel: publicação concluída',
+      falhou: 'YouChannel: uma publicação falhou',
+    },
   },
   /** Avisos do sistema sobre publicações (RF-16). A rede aparece pelo nome de exibição. */
   publicacoes: {

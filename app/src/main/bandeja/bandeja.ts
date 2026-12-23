@@ -3,16 +3,23 @@
 // Módulo puro: recebe a bandeja e o menu por parâmetro, então roda sem Electron.
 
 import type { Menu, MenuItemConstructorOptions } from 'electron'
+import type { TipoDeAviso } from '../notifications/avisos'
 
 /** Argumento que o início com o Windows passa: abre só na bandeja, sem a janela. */
 export const ARGUMENTO_OCULTO = '--hidden'
 
 export type EstadoDoMotorNaBandeja = 'iniciando' | 'pronto' | 'falhou'
 
+/** Resultado de publicação ainda não visto pelo usuário. */
+export type ResultadoNaBandeja = 'publicado' | 'falhou'
+
+export type IconesDaBandeja = Record<'normal' | ResultadoNaBandeja, string>
+
 export interface TextosDaBandeja {
   abrir: string
   sair: string
   dica: Record<EstadoDoMotorNaBandeja, string>
+  resultado: Record<ResultadoNaBandeja, string>
 }
 
 export function abreOcultoAoIniciar(argv: readonly string[]): boolean {
@@ -24,6 +31,14 @@ export function estadoDaBandeja(estadoDoMotor: string): EstadoDoMotorNaBandeja {
   if (estadoDoMotor === 'ready') return 'pronto'
   if (estadoDoMotor === 'failed') return 'falhou'
   return 'iniciando'
+}
+
+/** Aviso de publicação -> marca no ícone; `null` quando não é o resultado de um envio (RF-15). */
+export function estadoDoResultado(tipo: TipoDeAviso): ResultadoNaBandeja | null {
+  if (tipo === 'concluida') return 'publicado'
+  // `requer_acao`: o vídeo não foi publicado e o usuário precisa agir (decisão de 2026-12-23).
+  if (tipo === 'falha' || tipo === 'requer_acao') return 'falhou'
+  return null
 }
 
 export interface OpcoesDeInicio {
@@ -52,6 +67,7 @@ export class CicloDeVida {
 
 /** Subconjunto do `Tray` do Electron usado pelo controlador. */
 export interface BandejaLike {
+  setImage(caminho: string): void
   setToolTip(texto: string): void
   setContextMenu(menu: Menu | null): void
   on(evento: 'click', listener: () => void): unknown
@@ -63,11 +79,15 @@ export interface AcoesDaBandeja {
 }
 
 export class ControladorDaBandeja {
+  private motor: EstadoDoMotorNaBandeja = 'iniciando'
+  private resultado: ResultadoNaBandeja | null = null
+
   constructor(
     private readonly bandeja: BandejaLike,
     private readonly acoes: AcoesDaBandeja,
     private readonly textos: TextosDaBandeja,
     private readonly construirMenu: (modelo: MenuItemConstructorOptions[]) => Menu,
+    private readonly icones: IconesDaBandeja,
   ) {}
 
   /** Clique no ícone abre a janela; o menu tem "Abrir" e "Sair". */
@@ -78,7 +98,34 @@ export class ControladorDaBandeja {
   }
 
   atualizarEstado(estado: EstadoDoMotorNaBandeja): void {
-    this.bandeja.setToolTip(this.textos.dica[estado])
+    this.motor = estado
+    this.atualizarDica()
+  }
+
+  /** O último resultado fica no ícone e na dica até a janela ser aberta (RF-15). */
+  registrarPublicacao(tipo: TipoDeAviso): void {
+    const resultado = estadoDoResultado(tipo)
+    if (resultado === null) return
+    // Falha prevalece sobre sucesso até a janela abrir: um sucesso não esconde um problema.
+    if (this.resultado === 'falhou' && resultado === 'publicado') return
+    this.resultado = resultado
+    this.bandeja.setImage(this.icones[resultado])
+    this.atualizarDica()
+  }
+
+  janelaAberta(): void {
+    if (this.resultado === null) return
+    this.resultado = null
+    this.bandeja.setImage(this.icones.normal)
+    this.atualizarDica()
+  }
+
+  private atualizarDica(): void {
+    this.bandeja.setToolTip(
+      this.resultado === null
+        ? this.textos.dica[this.motor]
+        : this.textos.resultado[this.resultado],
+    )
   }
 
   modeloDoMenu(): MenuItemConstructorOptions[] {
