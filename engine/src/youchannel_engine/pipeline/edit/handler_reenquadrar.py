@@ -15,6 +15,7 @@ from youchannel_engine.pipeline.edit.etapas import (
     DERIVADO_DA_ETAPA,
     ETAPA_REENQUADRAMENTO,
     etapa_ativa,
+    mesmo_arquivo,
     remove_derivados,
     video_de_entrada,
 )
@@ -49,7 +50,11 @@ def criar_handler_reenquadrar(
 
         with Session(engine) as session:
             # Pasta de trabalho trocada: o arquivo substituído sai da pasta anterior (RF-22).
-            substituidos = [a for a in _antigos(session, ctx.item_id) if Path(a.path) != destino]
+            substituidos = [
+                a
+                for a in _antigos(session, ctx.item_id)
+                if not mesmo_arquivo(Path(a.path), destino)
+            ]
             remove_derivados(session, substituidos, pasta_derivados)
             _substitui(session, ctx.item_id, destino)
             session.commit()

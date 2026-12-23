@@ -695,6 +695,10 @@ Base: `fix/FC19-T08-sobre` (PR #344 a #347). Auditores: `logic-auditor` (cumprim
 - [ ] FC20-T04 — Limpeza com disco offline mantém a linha (R2-A2, R2-B4). Grav.: média. Correção: só tratar o arquivo como já apagado quando a pasta-mãe existir; senão, registrar e manter a linha para `repetir_limpezas_pendentes`. Aceite: teste `test_rf21_disco_offline_mantem_a_linha` falha antes e passa depois. Depende de: nada.
 - [ ] FC20-T05 — Salvar ou restaurar a tabela de picos atualiza a Revisão (R2-A3). Grav.: média. Correção: disparar `EVENTO_PICOS_MUDARAM` após salvar ou restaurar; a Revisão reconsulta o próximo horário sem apagar o horário digitado. Aceite: teste no app em que o horário sugerido muda depois de salvar (falha antes, passa depois). Depende de: nada.
 
+### Corrigidos (R20)
+
+- R2-B1 (alta, FC20-T01): a remoção do derivado substituído comparava o texto do caminho, e um apelido da mesma pasta (`..` ou link) apagava o arquivo recém-gravado. Agora os quatro handlers comparam a identidade do arquivo ou da pasta (`mesmo_arquivo` em `pipeline/edit/etapas.py`). Teste: `test_fc20_t01_alias_nao_apaga_o_resultado_novo` em `engine/tests/integration/test_fc20_t01_alias.py`.
+
 ### Problemas conhecidos (R20, abaixo da gravidade mínima)
 
 - R2-B5 (baixa): `etapas.py:99-108` e `:126`: com `derivados` como link para outra pasta, o caminho resolvido não bate com o nome; a linha some e o arquivo fica. Reproduzir: `test_c_derivados_symlink`.

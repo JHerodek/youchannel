@@ -21,6 +21,7 @@ from youchannel_engine.jobs.worker import Handler, JobContext
 from youchannel_engine.pipeline.edit.etapas import (
     ETAPA_CORTE,
     etapa_ativa,
+    mesmo_arquivo,
     remove_derivados,
 )
 from youchannel_engine.pipeline.edit.silence import (
@@ -57,7 +58,7 @@ def _remove_derivados_de_corte(
     ).all()
     for antigo in antigos:
         caminho = Path(antigo.path)
-        if caminho != source and caminho != manter:
+        if caminho != source and (manter is None or not mesmo_arquivo(caminho, manter)):
             caminho.unlink(missing_ok=True)
         session.delete(antigo)
 

@@ -10,6 +10,7 @@ handlers usam estas funções, para que a regra não fique espalhada.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -106,6 +107,14 @@ def _em_pasta_de_derivados(pai: Path, pasta: Path) -> bool:
     if pasta.name == settings_store.DERIVADOS_DIRNAME:
         return pai.name == settings_store.DERIVADOS_DIRNAME
     return (pai.parent.name, pai.name) == (settings_store.DERIVADOS_DIRNAME, pasta.name)
+
+
+def mesmo_arquivo(caminho: Path, outro: Path) -> bool:
+    """Se os caminhos levam ao mesmo arquivo ou pasta, ainda que o texto difira (link, `..`)."""
+    try:
+        return os.path.samefile(caminho, outro)
+    except OSError:  # um deles não existe: compara os caminhos resolvidos
+        return caminho.resolve() == outro.resolve()
 
 
 def remove_derivados(

@@ -20,6 +20,7 @@ from youchannel_engine.pipeline.edit.etapas import (
     DERIVADO_DA_ETAPA,
     ETAPA_LEGENDAS,
     etapa_ativa,
+    mesmo_arquivo,
     remove_derivados,
     segmentos_da_edicao,
     video_de_entrada,
@@ -62,7 +63,11 @@ def criar_handler_legendar(
 
         with Session(engine) as session:
             # Pasta de trabalho trocada: o arquivo substituído sai da pasta anterior (RF-22).
-            substituidos = [a for a in _antigos(session, ctx.item_id) if Path(a.path) != destino]
+            substituidos = [
+                a
+                for a in _antigos(session, ctx.item_id)
+                if not mesmo_arquivo(Path(a.path), destino)
+            ]
             remove_derivados(session, substituidos, pasta_derivados)
             for antigo in _antigos(session, ctx.item_id):
                 session.delete(antigo)
