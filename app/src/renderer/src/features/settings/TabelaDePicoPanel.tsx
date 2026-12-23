@@ -103,6 +103,8 @@ export function TabelaDePicoPanel() {
       )
       setErro(null)
       setMensagem(sucesso)
+      // A Revisão pede de novo o horário sugerido (RF-11).
+      window.dispatchEvent(new Event(EVENTO_PICOS_MUDARAM))
     } catch {
       setErro(falha)
     }

@@ -11,6 +11,7 @@ import type {
 } from '../../../../shared/ipc'
 import { TEXTOS } from '../../lib/strings'
 import { EVENTO_CONFIGURACOES_SALVAS } from '../settings/eventoDeConfiguracoes'
+import { EVENTO_PICOS_MUDARAM } from '../settings/eventoDePicos'
 import {
   contadoresDaRede,
   motivoDoMotor,
@@ -164,24 +165,30 @@ export function ReviewPage() {
         }
       }
     }
+    // O pico guardado deixou de valer: pede outro. O horário digitado não muda (RF-11).
+    const pedirPicoDeNovo = (): void => {
+      setPicoUtc(null)
+      const aberta = revisaoAbertaRef.current
+      if (aberta) void sugerirPico(aberta, aberturaRef.current)
+    }
     const reler = (): void => {
       clearTimeout(timer)
       setFuso(null)
       void ler(++leitura)
-      // O pico guardado é do fuso antigo: pede outro. O horário digitado não muda (RF-11).
-      setPicoUtc(null)
+      pedirPicoDeNovo()
       const aberta = revisaoAbertaRef.current
       if (!aberta) return
-      void sugerirPico(aberta, aberturaRef.current)
       // O padrão das etapas vem das Configurações.
       void recarregarEtapas(aberta.item.id, aberturaRef.current)
     }
     void ler(leitura)
     window.addEventListener(EVENTO_CONFIGURACOES_SALVAS, reler)
+    window.addEventListener(EVENTO_PICOS_MUDARAM, pedirPicoDeNovo)
     return () => {
       ativo = false
       clearTimeout(timer)
       window.removeEventListener(EVENTO_CONFIGURACOES_SALVAS, reler)
+      window.removeEventListener(EVENTO_PICOS_MUDARAM, pedirPicoDeNovo)
     }
   }, [])
 
