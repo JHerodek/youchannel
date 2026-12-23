@@ -12,6 +12,8 @@ import pytest
 from youchannel_engine.jobs.errors import QuotaExceededError, TemporaryJobError
 from youchannel_engine.publishers.base import PedidoPublicacao, Retomada
 from youchannel_engine.publishers.youtube import (
+    CAPA_INTERVALO_PROCESSAMENTO_S,
+    CAPA_TENTATIVAS_PROCESSAMENTO,
     PublisherRejectedError,
     YouTubePublisher,
 )
@@ -211,11 +213,14 @@ def test_status_com_video_existente_e_ausente() -> None:
 def test_rf20_envia_capa_youtube(tmp_path: Path) -> None:
     imagem = tmp_path / "capa.jpg"
     imagem.write_bytes(b"\xff\xd8\xff" + bytes(200))
-    transporte = TransporteGravado([(200, {}, _gravada("capa_ok.json"))])
+    transporte = TransporteGravado(
+        [(200, {}, _gravada("status_video.json")), (200, {}, _gravada("capa_ok.json"))]
+    )
 
-    YouTubePublisher(transporte).definir_capa(TOKEN, VIDEO_ID, imagem)
+    YouTubePublisher(transporte, espera=lambda _s: None).definir_capa(TOKEN, VIDEO_ID, imagem)
 
-    metodo, url, cabecalhos, corpo = transporte.pedidos[0]
+    assert transporte.pedidos[0][0] == "GET"
+    metodo, url, cabecalhos, corpo = transporte.pedidos[1]
     assert metodo == "POST"
     assert "thumbnails/set" in url
     assert "uploadType=media" in url
@@ -227,10 +232,68 @@ def test_rf20_envia_capa_youtube(tmp_path: Path) -> None:
 def test_rf20_capa_com_quota_esgotada_vira_quota(tmp_path: Path) -> None:
     imagem = tmp_path / "capa.png"
     imagem.write_bytes(b"\x89PNG" + bytes(200))
-    transporte = TransporteGravado([(403, {}, _gravada("erro_quota.json"))])
+    transporte = TransporteGravado(
+        [(200, {}, _gravada("status_video.json")), (403, {}, _gravada("erro_quota.json"))]
+    )
 
     with pytest.raises(QuotaExceededError):
-        YouTubePublisher(transporte).definir_capa(TOKEN, VIDEO_ID, imagem)
+        YouTubePublisher(transporte, espera=lambda _s: None).definir_capa(TOKEN, VIDEO_ID, imagem)
+
+
+def _video_em_processamento(status: str) -> Resposta:
+    corpo = json.dumps(
+        {
+            "items": [
+                {
+                    "status": {"privacyStatus": "public"},
+                    "processingDetails": {"processingStatus": status},
+                }
+            ]
+        }
+    ).encode()
+    return 200, {}, corpo
+
+
+def test_rf20_capa_espera_o_processamento_antes_de_enviar(tmp_path: Path) -> None:
+    imagem = tmp_path / "capa.jpg"
+    imagem.write_bytes(b"\xff\xd8\xff" + bytes(200))
+    esperas: list[float] = []
+    respostas = [
+        _video_em_processamento("processing"),
+        _video_em_processamento("processing"),
+        _video_em_processamento("succeeded"),
+        (200, {}, _gravada("capa_ok.json")),
+    ]
+    transporte = TransporteGravado(respostas)
+
+    YouTubePublisher(transporte, espera=esperas.append).definir_capa(TOKEN, VIDEO_ID, imagem)
+
+    assert [m for m, *_ in transporte.pedidos] == ["GET", "GET", "GET", "POST"]
+    assert esperas == [CAPA_INTERVALO_PROCESSAMENTO_S, CAPA_INTERVALO_PROCESSAMENTO_S]
+
+
+def test_rf20_capa_nao_enviada_se_o_processamento_falha(tmp_path: Path) -> None:
+    imagem = tmp_path / "capa.jpg"
+    imagem.write_bytes(b"\xff\xd8\xff" + bytes(200))
+    transporte = TransporteGravado([_video_em_processamento("failed")])
+
+    with pytest.raises(PublisherRejectedError):
+        YouTubePublisher(transporte, espera=lambda _s: None).definir_capa(TOKEN, VIDEO_ID, imagem)
+    assert [m for m, *_ in transporte.pedidos] == ["GET"]
+
+
+def test_rf20_capa_nao_enviada_se_o_processamento_nao_termina(tmp_path: Path) -> None:
+    imagem = tmp_path / "capa.jpg"
+    imagem.write_bytes(b"\xff\xd8\xff" + bytes(200))
+    transporte = TransporteGravado(
+        [_video_em_processamento("processing")] * CAPA_TENTATIVAS_PROCESSAMENTO
+    )
+    esperas: list[float] = []
+
+    with pytest.raises(PublisherRejectedError):
+        YouTubePublisher(transporte, espera=esperas.append).definir_capa(TOKEN, VIDEO_ID, imagem)
+    assert len(transporte.pedidos) == CAPA_TENTATIVAS_PROCESSAMENTO
+    assert all(m == "GET" for m, *_ in transporte.pedidos)
 
 
 def test_rf20_capa_fora_do_formato_nao_chega_a_rede(tmp_path: Path) -> None:

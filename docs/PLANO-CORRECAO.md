@@ -573,20 +573,24 @@ Datas de 2026-12-22, salvo indicação. Escolhas do usuário, pela caixa de perg
 | R19-V1 | RF-12: nenhuma tela ou rota grava a regra de cross-posting; sem regra vale só YouTube, e RF-09/RF-10 não são criados no app real | grave | FC19-T01 |
 | R19-V4 | RF-21/RN-05: a limpeza e a opção "bruto vai para a Lixeira" não são graváveis pelo app (`cleanup_*` fora de `CHAVES_DE_CONFIGURACAO`) | média | FC19-T02 |
 | R19-V5 | RF-18: `silence_threshold_db` e `silence_min_duration_s` não são graváveis pelo app (fora de `ConfiguracoesIn` e da tela) | média | FC19-T03 |
+| R19-V6 | RF-20: a capa escolhida na Revisão não é enviada ao YouTube (`definir_capa` só era chamada por testes) | média | FC19-T04 |
 
 ### Tarefas (R19)
 
 - [~] FC19-T01 — Regra de cross-posting cadastrável no app: rota no motor e seção em Configurações (R19-V1). Grav.: grave. — PR #338 (merge pendente: PR em rascunho; o merge fica com o coordenador)
 - [~] FC19-T02 — Configuração de limpeza gravável pelo app (R19-V4). Grav.: média. — PR #339 (merge pendente: PR em rascunho; o merge fica com o coordenador)
 - [~] FC19-T03 — Limiar e duração mínima do silêncio configuráveis pelo app (R19-V5). Grav.: média. — PR #341 (merge pendente: PR em rascunho; o merge fica com o coordenador)
+- [x] FC19-T04 — Capa escolhida na Revisão enviada ao YouTube na publicação (R19-V6). Grav.: média. — concluída (PR #342, merge em 2026-12-23)
 
 ### Corrigidos (R19)
 - R19-V1 (grave, FC19-T01): só o modo de teste gravava `CrosspostRule`. Agora `GET`/`PUT /api/v1/regras-cross-posting` leem e substituem a regra (redes com adaptador, na ordem escolhida, e intervalo de 0 a 10080 minutos) e a seção "Regra de cross-posting" das Configurações a grava. Testes: `test_rf12_*` (motor) e `rf12_*` em `fc19-t01-regra-crosspost.test.tsx` (app).
 - R19-V4 (média, FC19-T02): `cleanup_enabled` e `cleanup_raw_to_trash` não estavam na lista que o main aceita e a tela mostrava a limpeza como "Em breve". Agora as duas chaves passam pela validação (booleanas) e têm caixas em Configurações, grupo Publicação; o comportamento da limpeza não mudou. Testes: `rf21_*` e `rn05_*` em `fc19-t02-limpeza-configuracoes.test.tsx`.
 - R19-V5 (média, FC19-T03): o handler do corte lia `silence_threshold_db` e `silence_min_duration_s`, mas a rota, o main e a tela não os aceitavam. Agora as duas chaves são gravadas pela rota e pelo app (faixas já validadas pelo motor: -90 a 0 dB e 0,1 a 60 s) e têm campos em Configurações, junto das etapas de edição. Testes: `test_rf18_*` (motor) e `rf18_*` em `fc19-t03-silencio-configuracoes.test.tsx` (app).
+- R19-V6 (média, FC19-T04): o despacho não chamava `definir_capa`. Agora, depois do envio ao YouTube e antes da limpeza, a imagem marcada na Revisão é enviada com o ID do vídeo; sem escolha nada é enviado, e a falha da capa só gera aviso no log (a publicação continua `publicado`). A capa só é enviada depois de `processingStatus` = `succeeded` (até 12 consultas com 10 s; sem isso, aviso no log e capa não enviada). Testes: `test_rf20_*` em `test_fc19_t04_capa_youtube.py` e em `contract/youtube/test_youtube_contrato.py`.
 
 ### Decisões tomadas (R19)
 - 2026-12-23, R19-V1, como cadastrar a regra: tela em Configurações e rota no motor (Recomendado, escolha do usuário).
+- 2026-12-23, R19-V6, capa em Shorts (processamento do YouTube pode não aplicar a capa): esperar o processamento dentro do envio, com limite de tentativas no adaptador (escolha do usuário, opção 1; a recomendação era job posterior).
 
 
 ## Rodadas

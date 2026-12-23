@@ -53,7 +53,9 @@ from youchannel_engine.jobs.queue import CANCELAVEIS, KIND_PRIORITARIO, JobQueue
 from youchannel_engine.jobs.retry import MAX_RETRIES
 from youchannel_engine.jobs.worker import Handler, JobContext
 from youchannel_engine.pipeline.edit.etapas import DERIVADO_DA_ETAPA, derivado_final
+from youchannel_engine.pipeline.thumbnails.escolha import imagem_escolhida
 from youchannel_engine.publishers.base import (
+    ComCapa,
     PedidoPublicacao,
     Privacidade,
     Publisher,
@@ -273,6 +275,23 @@ def _limpeza_apos_publicar(engine: Engine, item_id: int) -> None:
         limpar_se_concluido(engine, item_id)
     except Exception:
         _log.exception("limpeza do item %s falhou depois da publicação", item_id)
+
+
+def _envia_capa(
+    engine: Engine, adaptador: Publisher, token: str, item_id: int, video_id: str
+) -> None:
+    """RF-20: envia a capa escolhida, se a rede aceita. O vídeo já está na rede, então a falha
+    só vira aviso: não muda o estado da publicação nem refaz o envio.
+    """
+    if not isinstance(adaptador, ComCapa):
+        return
+    try:
+        with Session(engine) as session:
+            imagem = imagem_escolhida(session, item_id)
+        if imagem is not None:
+            adaptador.definir_capa(token, video_id, imagem)
+    except Exception:
+        _log.warning("thumbnail not sent for item %s (video %s)", item_id, video_id, exc_info=True)
 
 
 def _antes_do_horario(engine: Engine, publicacao_id: int) -> bool:
@@ -641,6 +660,7 @@ def criar_handler_publicacao(
             )
             # Sem derivado, a publicação envia o bruto (F4-T06: nenhuma etapa de edição ligada).
             item = session.get(Item, publicacao.item_id)
+            item_id = publicacao.item_id
             if item is None or meta is None:
                 _marca(engine, publicacao_id, (PUBLICANDO,), FALHOU)
                 raise ValueError("publicação sem item ou metadados")
@@ -800,6 +820,9 @@ def criar_handler_publicacao(
             raise
 
         _registra_tentativa(engine, publicacao_id, agora, TENTATIVA_PUBLICADA)
+        # Antes da limpeza, que apaga as imagens; antes de `publicado`, para uma queda aqui
+        # repetir o envio da capa junto com a confirmação (o vídeo não é reenviado, RN-11).
+        _envia_capa(engine, adaptador, token, item_id, resultado.external_id)
         with Session(engine) as session:
             session.execute(
                 update(Publication)
@@ -821,11 +844,7 @@ def criar_handler_publicacao(
                 )
             )
             session.commit()
-            item_id = session.scalar(
-                select(Publication.item_id).where(Publication.id == publicacao_id)
-            )
-        if item_id is not None:
-            _limpeza_apos_publicar(engine, item_id)
+        _limpeza_apos_publicar(engine, item_id)
         ctx.set_result({"publication_id": publicacao_id, "external_id": resultado.external_id})
 
     return publicar

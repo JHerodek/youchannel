@@ -14,6 +14,7 @@ from __future__ import annotations
 import http.client
 import json
 import re
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
@@ -42,6 +43,8 @@ MIME_CAPA = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
 API_URL = "https://www.googleapis.com/youtube/v3/videos"
 CHUNK_BYTES = 8 * 1024 * 1024  # múltiplo de 256 KiB, como a doc recomenda em conexões instáveis
 TIMEOUT_SECONDS = 120.0
+CAPA_TENTATIVAS_PROCESSAMENTO = 12  # 12 consultas com 10 s entre elas: ~2 min de espera
+CAPA_INTERVALO_PROCESSAMENTO_S = 10.0
 MIME_VIDEO = "video/mp4"
 ANALYTICS_URL = "https://youtubeanalytics.googleapis.com/v2/reports"
 # Métricas de um vídeo, nomes exatos da doc (YouTube Analytics, `reports.query`).
@@ -169,10 +172,14 @@ class YouTubePublisher:
     network = "youtube"
 
     def __init__(
-        self, transporte: Transporte | None = None, chunk_bytes: int = CHUNK_BYTES
+        self,
+        transporte: Transporte | None = None,
+        chunk_bytes: int = CHUNK_BYTES,
+        espera: Callable[[float], None] = time.sleep,
     ) -> None:
         self._transporte: Transporte = transporte or transporte_urllib
         self._chunk_bytes = chunk_bytes
+        self._espera = espera
 
     def upload(
         self,
@@ -267,12 +274,28 @@ class YouTubePublisher:
             raise PublisherRejectedError("a capa precisa ser JPEG ou PNG")
         if imagem.stat().st_size > MAX_CAPA_BYTES:
             raise PublisherRejectedError("a capa passa de 50 MiB, limite de thumbnails.set")
+        self._aguarda_processamento(token, video_id)
         corpo = imagem.read_bytes()
         cabecalhos = {"Authorization": f"Bearer {token}", "Content-Type": mime}
         url = f"{CAPA_URL}?{urlencode({'uploadType': 'media', 'videoId': video_id})}"
         status, _cab, dados = self._transporte("POST", url, cabecalhos, corpo, TIMEOUT_SECONDS)
         if status != 200:
             raise _erro_da_rede(status, dados)
+
+    def _aguarda_processamento(self, token: str, video_id: str) -> None:
+        """Espera o YouTube terminar de processar o vídeo: antes de `succeeded`, `thumbnails.set`
+        pode não ser aplicado (sobretudo em Shorts, docs/INTEGRACOES.md). Limite fixo de
+        tentativas, sem loop; sem processamento concluído, a capa não é enviada.
+        """
+        for tentativa in range(CAPA_TENTATIVAS_PROCESSAMENTO):
+            estado = self.status(token, video_id)
+            if estado.processamento == "succeeded":
+                return
+            if not estado.existe or estado.processamento in ("failed", "terminated"):
+                raise PublisherRejectedError("o YouTube não processou o vídeo; capa não enviada")
+            if tentativa < CAPA_TENTATIVAS_PROCESSAMENTO - 1:
+                self._espera(CAPA_INTERVALO_PROCESSAMENTO_S)
+        raise PublisherRejectedError("vídeo ainda em processamento no YouTube; capa não enviada")
 
     def _publica(
         self,
