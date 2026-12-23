@@ -4,7 +4,7 @@
 
 ### FP-T01
 
-FP-T01 — Prontidão: secrets do workflow, `latest.yml`, backup do SQLite antes de migrar, health check, smoke test do instalador, logs. Depende de: todas as FD. Aceite: checklist do passo 2 do `/implantar` verde. Condições registradas em 2026-12-23: (a) validar a licença: a `av` leva libx264 e libx265 (GPL) para dentro do processo do motor e o repositório não tem LICENSE; (b) rever `pillow` 13.0.0 (CVE-2026-137940), sem versão corrigida no `pip-audit` desta data; (c) atualizar a EF (linha "Sem homologação") por `/especificar mudanca`, porque vale o canal de teste.
+FP-T01 — Prontidão: secrets do workflow, `latest.yml`, backup do SQLite antes de migrar, health check, smoke test do instalador, logs. Depende de: todas as FD. Aceite: checklist do passo 2 do `/implantar` verde. Condições registradas em 2026-12-23: (a) validar a licença: a `av` leva libx264 e libx265 (GPL) para dentro do processo do motor e o repositório não tem LICENSE; (b) rever `pillow` 13.0.0 (CVE-2026-137940), sem versão corrigida no `pip-audit` desta data; (c) atualizar a EF (linha "Sem homologação") por `/especificar mudanca`, porque vale o canal de teste. (d) reunir os textos integrais de licença no instalador, conferir a licença do modelo BlazeFace e submeter `docs/manual/PRIVACIDADE.md` à revisão jurídica.
 
 ### FP-T02
 
