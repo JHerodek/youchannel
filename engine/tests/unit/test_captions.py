@@ -7,6 +7,7 @@ from itertools import pairwise
 
 from youchannel_engine.pipeline.edit.captions import (
     MAX_PALAVRAS,
+    Bloco,
     Palavra,
     blocos_de_legenda,
     gera_ass,
@@ -131,3 +132,29 @@ def test_fc22_t02_segmento_sem_words_vira_palavras_com_tempo_proporcional() -> N
 def test_fc22_t02_legenda_normal_nao_muda_o_tamanho_da_fonte() -> None:
     ass = gera_ass(blocos_de_legenda(_palavras(MAX_PALAVRAS * 2 + 1)))
     assert "\\fs" not in ass
+
+
+def test_fc22_t05_palavra_de_duracao_zero_aparece() -> None:
+    tempos = [
+        ("desenvolvimento", 0.0, 0.6),
+        ("profissional", 0.6, 1.1),
+        ("internacionalização", 1.1, 1.1),
+        ("responsabilidade", 1.1, 1.8),
+    ]
+    words = [{"text": t, "start": i, "end": f} for t, i, f in tempos]
+
+    ass = gera_ass(blocos_de_legenda(palavras_da_transcricao([{"words": words}])))
+
+    eventos = [e.split(",", 9) for e in ass.splitlines() if e.startswith("Dialogue")]
+    assert all(campos[2] > campos[1] for campos in eventos), eventos
+    textos = " ".join(campos[9] for campos in eventos)
+    for texto, _, _ in tempos:
+        assert texto in textos
+
+
+def test_fc22_t05_bloco_sem_palavras_nao_quebra_gera_ass() -> None:
+    ass = gera_ass([Bloco(0.0, 1.0, ())])
+
+    (evento,) = [e.split(",", 9) for e in ass.splitlines() if e.startswith("Dialogue")]
+    assert evento[2] > evento[1]
+    assert evento[9] == ""
