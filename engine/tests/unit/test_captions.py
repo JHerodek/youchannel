@@ -53,6 +53,32 @@ def test_rf17_escapa_chaves_no_texto() -> None:
     assert "\\{x\\}" in ass
 
 
+def test_fc22_t03_destaque_acompanha_a_pausa() -> None:
+    palavras = [
+        Palavra(0.2, 0.4, "um"),
+        Palavra(1.1, 1.3, "dois"),
+        Palavra(1.8, 2.0, "três"),
+        Palavra(2.8, 3.0, "quatro"),
+    ]
+    ass = gera_ass(blocos_de_legenda(palavras))
+
+    # Cada destaque começa quando a palavra é falada: a pausa fica com a palavra anterior.
+    assert [int(k) for k in re.findall(r"\\k(\d+)", ass)] == [90, 70, 100, 20]
+
+
+def test_fc22_t03_soma_dos_k_bate_com_o_tempo_do_bloco() -> None:
+    # Tempos quebrados: arredondar cada palavra isolada perderia ou ganharia centésimos.
+    palavras = [Palavra(0.004 + i * 0.333, 0.104 + i * 0.333, f"p{i}") for i in range(6)]
+    eventos = [e for e in gera_ass(blocos_de_legenda(palavras)).splitlines() if "Dialogue" in e]
+
+    assert len(eventos) == 1
+    duracoes = [int(k) for k in re.findall(r"\\k(\d+)", eventos[0])]
+    assert eventos[0].startswith("Dialogue: 0,0:00:00.00,0:00:01.77,")
+    assert sum(duracoes) == 177
+    inicios = [sum(duracoes[:i]) for i in range(6)]
+    assert inicios == [round(p.inicio * 100) for p in palavras]
+
+
 def test_fc22_t02_legenda_cabe_na_largura() -> None:
     # Larguras em px no 1080x1920 (Arial Bold, fonte 72), medidas na Liberation Sans Bold.
     larguras = {
