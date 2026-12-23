@@ -4,7 +4,7 @@ App desktop para Windows que recebe vídeos brutos, processa tudo na sua máquin
 
 Os vídeos ficam no seu computador. Só o upload final vai para a rede escolhida, e ao LLM vai apenas texto (transcrição e contexto).
 
-> **Status:** em desenvolvimento. Ainda não há versão publicada. Quando houver, ela aparece na aba *Releases* deste repositório.
+> **Status:** a versão 1.0.0 está em canal de teste (beta). As versões publicadas ficam na aba *Releases* deste repositório.
 
 ## Requisitos
 

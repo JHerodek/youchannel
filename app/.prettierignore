@@ -9,3 +9,4 @@ playwright-report/
 
 src/renderer/src/lib/api/schema.ts
 src/renderer/src/lib/api/openapi.json
+resources/licenses/

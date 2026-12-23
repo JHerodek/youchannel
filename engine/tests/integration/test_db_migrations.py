@@ -13,6 +13,7 @@ import pytest
 from alembic import command
 from alembic.script import ScriptDirectory
 
+from youchannel_engine import __version__
 from youchannel_engine.db.backup import backups_dir, create_backup, prune_backups
 from youchannel_engine.db.migrate import (
     ENGINE_ROOT,
@@ -107,7 +108,7 @@ def test_rp04_backup_antes_de_migrar(tmp_path: Path) -> None:
 
     copias = sorted(backups_dir(dados).glob("youchannel-*.sqlite3"))
     assert len(copias) == 1
-    assert "v0.1.0" in copias[0].name
+    assert f"v{__version__}" in copias[0].name
     assert "20261215" in copias[0].name
     assert _revisao(copias[0]) == REVISAO_ATUAL
     assert "teste" not in _tabelas(copias[0])
