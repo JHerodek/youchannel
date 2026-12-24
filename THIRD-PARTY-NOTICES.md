@@ -2,17 +2,17 @@
 
 Dependências de produção do YouChannel e suas licenças, lidas dos metadados dos pacotes. Cada componente continua sob a licença do seu autor.
 
-**Ainda falta:** reunir os textos integrais de licença e copyright dentro do instalador. Esta lista não os substitui.
+Os textos integrais de licença vão no instalador, na pasta `resources/licenses`, gerada no build por `scripts/collect-licenses.py`.
 
 ## Componentes que pedem atenção
 
 | Componente | Licença | Observação |
 |---|---|---|
 | FFmpeg (`win64-gpl`, build `N-129999-g28c10b376f`) | GPL | Vai no instalador com sua licença; código-fonte indicado no [README](README.md) |
-| `av` (usado pelo faster-whisper) | BSD-3-Clause no pacote | O pacote para Windows leva libx264 e libx265 (GPL) no processo do motor |
+| `av` (usado pelo faster-whisper) | BSD-3-Clause no pacote | O pacote para Windows leva libx264 e libx265 (GPL) no processo do motor; código-fonte pelo projeto [PyAV](https://github.com/PyAV-Org/PyAV) |
 | PyInstaller (bootloader do motor) | GPL-2.0 com exceção para o programa empacotado | Ferramenta de build |
 | `certifi`, `tqdm` | MPL-2.0 (ou combinada) | Copyleft por arquivo |
-| Modelo BlazeFace (`blaze_face_short_range.tflite`) | Apache-2.0, segundo o projeto MediaPipe (não conferida neste repositório) | Vai no motor |
+| Modelo BlazeFace (`blaze_face_short_range.tflite`) | Apache-2.0, conforme o [model card oficial](https://storage.googleapis.com/mediapipe-assets/MediaPipe%20BlazeFace%20Model%20Card%20(Short%20Range).pdf) | Vai no motor |
 | Modelos do faster-whisper | Baixados pelo usuário | Não vão no instalador |
 
 ## App (Electron)

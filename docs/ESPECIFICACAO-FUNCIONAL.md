@@ -3,7 +3,7 @@
 ## 1. Identificação
 | Projeto | Versão | Data | Autor | Aprovador | Status |
 |---|---|---|---|---|---|
-| YouChannel | 1.6 | 2026-12-22 | Claude Code (`/especificar`) | JHerodek (usuário, pela caixa de perguntas) | Aprovada |
+| YouChannel | 1.7 | 2026-12-23 | Claude Code (`/especificar`) | JHerodek (usuário, pela caixa de perguntas) | Aprovada |
 
 ## 2. Objetivo e contexto
 **Problema.** Criador de conteúdo que publica vídeos curtos (Shorts, Reels, TikTok) e longos gasta tempo repetindo o mesmo trabalho manual para cada rede: transcrever, escrever título, descrição e hashtags, recortar, legendar, reenquadrar para 9:16, gerar capa e agendar em cada plataforma.
@@ -224,7 +224,7 @@ Ao abrir e a cada 6 h com o app aberto, o app consulta o GitHub Releases; havend
 - Um desenvolvedor; desenvolvimento na nuvem Linux, build Windows só no CI.
 - O projeto registra um app por rede (Google, Meta, TikTok) e passa pelas verificações/auditorias de cada plataforma; isso depende das plataformas e não tem prazo garantido.
 - Publicação antes das auditorias (fontes em `docs/INTEGRACOES.md`): no YouTube, a restrição a privado para projeto de API não verificado foi revogada em 02/11/2026 (histórico de revisões da API: "no longer restricted to private viewing mode"); no TikTok, cliente não auditado só publica com visibilidade `SELF_ONLY` e no máximo 5 contas por 24 h (Content Sharing Guidelines). Até a auditoria do TikTok, a publicação real nele fica só privada.
-- Sem homologação: a release vai direto aos usuários; mitigado por smoke test em toda fase.
+- Homologação por canal de teste: antes da release pública, uma pré-release (`-beta.N`) no GitHub Releases passa pelo smoke test; além disso, há smoke test em toda fase.
 - Um serviço externo do projeto (callback OAuth) passa a existir; ele não guarda dados (RN-15) e é a única exceção ao "sem servidor".
 - O escopo de agenda entra no mesmo app Google do YouTube e pode ampliar a verificação OAuth do Google (EF-Q34); a leitura de comentários pode pedir escopo diferente do upload (EF-Q35). No Instagram, a leitura de comentários pede a permissão `instagram_manage_comments`: quem já conectou a conta precisa autorizar de novo, e a permissão pode exigir revisão do app pela Meta (EF-Q43).
 - Riscos detalhados: seção 14 do plano.
@@ -374,3 +374,4 @@ Toda tarefa de verificação registra a fonte e o trecho em `docs/INTEGRACOES.md
 | 1.4 | 2026-12-16 | RN-15 permite ao callback renovar o token quando a rede exige o segredo do app na renovação (TikTok); FL-02 e seção 11 corrigidas (TikTok vai pelo callback, não pelo loopback); rastreabilidade de RN-15 inclui F3-1-T04; EF-Q41 decidida | O PR #47 (F3-1-T04) foi mergeado com a renovação do TikTok no Worker, divergindo da RN-15; o TikTok exige o `client_secret` em toda chamada de token | Nenhuma tarefa nova: o código da `main` já cumpre a nova RN-15 (testes `rn15_*` do Worker cobrem a rota de renovação); F3-1-T04 continua concluída | JHerodek |
 | 1.5 | 2026-12-17 | RF-32 inclui o Instagram (comentários e respostas dos vídeos da conta profissional, sem dados do autor); TikTok fica fora; EF-Q35 e EF-Q36 resolvidas; novas pendentes EF-Q42 e EF-Q43; integração do Instagram e riscos atualizados | F6-2-T01 confirmou API oficial de leitura de comentários no Instagram e nenhuma para o criador no TikTok (fontes em `docs/INTEGRACOES.md`) | Nova tarefa F6-2-T02b (coleta do Instagram e permissão `instagram_manage_comments` no OAuth da Meta); F6-2-T05 depende dela e simula o Instagram; F3-1-T03 (concluída) não é reaberta: a permissão nova entra pela F6-2-T02b | JHerodek |
 | 1.6 | 2026-12-22 | RN-13 e RF-01: texto, imagem (inclusive GIF e APNG animados) e áudio com capa são recusados na importação; RN-05 e RF-05: descartar um item apaga os derivados, com a limpeza ligada; RN-19 e RF-31: evento recorrente do Google entra só com a primeira ocorrência, com aviso; RN-15 e RF-07: o callback troca o token de curta duração da Meta pelo de longa duração; nova pendente EF-Q44 | Decisões do usuário na fase de correção (R16 a R18) que a EF ainda não descrevia; o Worker entrega hoje o token de curta duração da Meta | RN-13, RN-05 e RN-19: nenhuma tarefa nova, o código da `main` já cumpre (PRs #317, #327 e #324). RN-15: nova tarefa F3-1-T05, pendente; F3-1-T02 e F3-1-T03 (concluídas) não são reabertas | JHerodek |
+| 1.7 | 2026-12-23 | Seção 14: "Sem homologação" vira homologação por canal de teste (pré-release) | Decisão do canal de teste no `/implantar` | FP-T04; sem mudança de código | JHerodek (caixa, FP-T01) |

@@ -24,6 +24,9 @@ extraResources:
     to: engine
   - from: resources/ffmpeg
     to: ffmpeg
+  # Textos de licença das dependências (scripts/collect-licenses.py).
+  - from: resources/licenses
+    to: licenses
 publish:
   provider: github
   owner: JHerodek

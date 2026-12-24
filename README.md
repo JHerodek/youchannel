@@ -46,7 +46,7 @@ O app verifica novas versões ao abrir e a cada 6 horas. Quando uma versão nova
 
 ## Licença
 
-O código do YouChannel ainda **não tem licença definida**: o repositório é público, mas não traz arquivo `LICENSE`. As dependências e seus avisos estão em [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+O código do YouChannel é livre, sob a [GNU GPL versão 3 ou posterior](LICENSE) (`GPL-3.0-or-later`). As dependências e seus avisos estão em [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Licença de terceiros: FFmpeg
 
