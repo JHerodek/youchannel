@@ -75,11 +75,11 @@ describe('R15-09: IDs OAuth públicos no build de produção', () => {
     }
   })
 
-  it('o release.yml define os IDs e a marca no passo de build; o ci.yml não liga a marca', () => {
+  it('o release.yml define os IDs como padrão e não liga a checagem (decisão de 2026-12-24)', () => {
     const release = ler('../../../.github/workflows/release.yml')
     const passo = release.split(/\n {6}- /).find((trecho) => trecho.includes('run: make build'))
     for (const id of IDS) expect(passo).toContain(`MAIN_VITE_${id}: \${{ vars.${id} }}`)
-    expect(passo).toContain("YOUCHANNEL_REQUIRE_OAUTH_IDS: '1'")
+    expect(passo).not.toContain('YOUCHANNEL_REQUIRE_OAUTH_IDS')
     expect(ler('../../../.github/workflows/ci.yml')).not.toContain('YOUCHANNEL_REQUIRE_OAUTH_IDS')
   })
 })

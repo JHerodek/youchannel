@@ -344,6 +344,27 @@ def remapear_segmentos(
     return novos
 
 
+LIMITE_DO_GRAFO_NA_LINHA = 8000
+"""Acima disso, o grafo vai em arquivo (o Windows aceita ~32 mil caracteres na linha)."""
+
+
+def argumentos_do_grafo(grafo: str, pasta: Path) -> tuple[list[str], Path | None]:
+    """Argumentos que passam o grafo ao ffmpeg, e o arquivo criado (ou None).
+
+    `-filter_complex` na linha de comando vale em todas as versões do FFmpeg. Já
+    `-filter_complex_script` saiu do FFmpeg recente (o build Windows do release falhou com
+    "Unrecognized option"), então ele só entra para grafos longos demais para a linha.
+    """
+    if len(grafo) <= LIMITE_DO_GRAFO_NA_LINHA:
+        return ["-filter_complex", grafo], None
+    with tempfile.NamedTemporaryFile(
+        "w", suffix=".ffgraph", encoding="utf-8", dir=pasta, delete=False
+    ) as arquivo:
+        arquivo.write(grafo)
+    script = Path(arquivo.name)
+    return ["-filter_complex_script", str(script)], script
+
+
 def cortar_silencios(
     video: Path,
     fala: list[Intervalo],
@@ -383,17 +404,12 @@ def cortar_silencios(
     else:
         partes.append(f"{rotulos}concat=n={len(fala)}:v=0:a=1[outa]")
         mapas = ["-map", "[outa]"]
-    # O grafo vai em arquivo: com muitos trechos ele passa do limite de linha de comando do Windows.
-    with tempfile.NamedTemporaryFile(
-        "w", suffix=".ffgraph", encoding="utf-8", dir=destino.parent, delete=False
-    ) as arquivo:
-        arquivo.write(";".join(partes))
-        script = Path(arquivo.name)
+    argumentos_grafo, script = argumentos_do_grafo(";".join(partes), destino.parent)
     try:
         with limite_de_tempo("cortar os silêncios"), saida_atomica(destino) as parcial:
             comando = [
                 ffmpeg, "-y", "-v", "error", "-i", str(video),
-                "-filter_complex_script", str(script), *mapas,
+                *argumentos_grafo, *mapas,
                 "-c:a", "aac", "-movflags", "+faststart", str(parcial),
             ]  # fmt: skip
             subprocess.run(
@@ -409,5 +425,6 @@ def cortar_silencios(
     except subprocess.CalledProcessError as erro:
         raise SilenceError(f"ffmpeg falhou ao cortar: {erro.stderr[-300:]}") from erro
     finally:
-        with contextlib.suppress(OSError):
-            script.unlink()
+        if script is not None:
+            with contextlib.suppress(OSError):
+                script.unlink()

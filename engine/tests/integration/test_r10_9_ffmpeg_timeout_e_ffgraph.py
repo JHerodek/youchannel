@@ -34,7 +34,7 @@ def _ffmpeg_falso(pasta: Path, duracao: str = "00:00:10.00", dorme_em: str = "")
         f'case "$*" in *"{dorme_em}"*) exec sleep 30;; esac\n'
         'case "$*" in\n'
         "  *silencedetect*) printf 'silence_start: 2\\nsilence_end: 4\\n' >&2;;\n"
-        "  *filter_complex_script*) ;;\n"
+        "  *filter_complex*) ;;\n"
         f"  *) printf 'Duration: {duracao}\\nStream #0:0: Video: h264, 640x360\\n"
         "Stream #0:1: Audio: aac\\n' >&2;;\n"
         "esac\n"
@@ -80,7 +80,7 @@ def _roda_corte(tmp_path: Path, ffmpeg: str) -> Job:
 
 
 @falso
-@pytest.mark.parametrize("dorme_em", ["silencedetect", "filter_complex_script"])
+@pytest.mark.parametrize("dorme_em", ["silencedetect", "filter_complex"])
 def test_r10_9_tempo_esgotado_do_ffmpeg_vira_retentativa(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dorme_em: str
 ) -> None:
@@ -124,7 +124,7 @@ def test_r10_9_limite_do_corte_cresce_com_a_duracao_do_video(
     original = subprocess.run
 
     def espiao(comando: list[str], **opcoes: Any) -> Any:
-        if "-filter_complex_script" in comando:
+        if any(argumento.startswith("-filter_complex") for argumento in comando):
             limites.append(opcoes["timeout"])
         return original(comando, **opcoes)
 

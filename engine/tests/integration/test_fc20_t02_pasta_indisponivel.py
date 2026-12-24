@@ -6,6 +6,7 @@ gravada direto no banco, sem a validação da tela.
 
 from __future__ import annotations
 
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -20,6 +21,9 @@ from youchannel_engine.db.models import ItemMetadata, Job, Setting, Transcript
 from youchannel_engine.jobs.queue import JobQueue, JobState
 from youchannel_engine.jobs.worker import Worker
 from youchannel_engine.main import handlers_do_pipeline
+
+# /proc não se cria nada, nem como root. No Windows, a unidade Z: não existe.
+PASTA_INEXISTENTE = Path("Z:/nope/w") if sys.platform == "win32" else Path("/proc/nope/w")
 
 __all__ = ["banco", "settings"]  # fixtures reaproveitadas
 
@@ -68,7 +72,7 @@ def test_fc20_t02_pasta_indisponivel_volta_para_a_fila(
     (tmp_path / "arquivo").write_bytes(b"x")
     pasta = {
         # Em /proc não se cria nada, nem como root: `FileNotFoundError`.
-        "pasta_inexistente": Path("/proc/nope/w"),
+        "pasta_inexistente": PASTA_INEXISTENTE,
         "sob_um_arquivo": tmp_path / "arquivo" / "w",  # `NotADirectoryError`
     }[caso]
     kind, chave = ETAPAS[etapa]

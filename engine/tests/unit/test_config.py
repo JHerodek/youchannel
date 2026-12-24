@@ -50,6 +50,13 @@ def test_rp04_config_rejeita_diretorio_de_dados_relativo() -> None:
         )
 
 
+@pytest.fixture(autouse=True)
+def _sem_taskkill(monkeypatch: pytest.MonkeyPatch) -> None:
+    # run() encerra a árvore de processos ao sair. No Windows isso é `taskkill /T /F` sobre o
+    # PID atual: mataria o próprio pytest (run do CI, job "Instalador (Windows)", #366).
+    monkeypatch.setattr("youchannel_engine.main.encerrar_arvore_de_processos", lambda pid: None)
+
+
 @pytest.mark.parametrize("porta", ["", "abc", "0", "65536"])
 def test_rnf06_config_rejeita_porta_invalida(porta: str) -> None:
     with pytest.raises(ConfigError):

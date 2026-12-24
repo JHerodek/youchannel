@@ -39,7 +39,9 @@ def test_r16_09_video_curto_usa_recorte_central(tmp_path: Path) -> None:
 
     resultado = reenquadrar(origem, destino)
 
-    assert resultado.amostras == 0
+    # Sem rosto e com recorte central. A contagem de amostras não é afirmada: o `fps` do
+    # FFmpeg emite ou não um quadro em t=0 num clipe de 0,2 s, conforme a versão
+    # (Linux 6.1: 0 amostras; Windows, build novo: 1).
     assert resultado.com_rosto == 0
     centro = (resultado.largura_fonte - resultado.recorte_w) / 2
     assert resultado.trajetoria == [(0.0, centro)]

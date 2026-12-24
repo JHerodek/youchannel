@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -40,7 +41,21 @@ BOM = b"derivado anterior valido"
 
 
 def _ffmpeg_falso(pasta: Path, saida: int) -> str:
-    """Grava parte do arquivo de saída (último argumento) e sai com o código `saida`."""
+    """Grava parte do arquivo de saída (último argumento) e sai com o código `saida`.
+
+    No Windows não há script sh: um `.cmd` chama o Python, que faz o mesmo trabalho.
+    """
+    if sys.platform == "win32":
+        ajudante = pasta / f"ffmpeg-falso-{saida}.py"
+        ajudante.write_text(
+            "import pathlib, sys\n"
+            "pathlib.Path(sys.argv[-1]).write_bytes(b'parcial')\n"
+            f"sys.exit({saida})\n",
+            encoding="utf-8",
+        )
+        script = pasta / f"ffmpeg-falso-{saida}.cmd"
+        script.write_text(f'@echo off\r\n"{sys.executable}" "{ajudante}" %*\r\n', encoding="utf-8")
+        return str(script)
     script = pasta / f"ffmpeg-falso-{saida}"
     script.write_text(
         f'#!/bin/sh\nfor a; do ultimo=$a; done\nprintf parcial > "$ultimo"\nexit {saida}\n'

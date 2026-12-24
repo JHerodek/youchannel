@@ -26,9 +26,33 @@ def _reset(conexao: socket.socket) -> None:
     conexao.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
 
 
+def _le_pedido(conexao: socket.socket) -> None:
+    """Lê cabeçalhos e corpo (Content-Length) antes de responder.
+
+    Fechar o socket com bytes do pedido ainda não lidos faz o Windows mandar RST, e o cliente
+    perde a resposta (WinError 10054). No Linux isso passa despercebido.
+    """
+    pedido = b""
+    while b"\r\n\r\n" not in pedido:
+        bloco = conexao.recv(65536)
+        if not bloco:
+            return
+        pedido += bloco
+    cabecalhos, _, corpo = pedido.partition(b"\r\n\r\n")
+    tamanho = 0
+    for linha in cabecalhos.split(b"\r\n"):
+        if linha.lower().startswith(b"content-length:"):
+            tamanho = int(linha.split(b":", 1)[1])
+    while len(corpo) < tamanho:
+        bloco = conexao.recv(65536)
+        if not bloco:
+            return
+        corpo += bloco
+
+
 def _responde(dados: bytes) -> Callable[[socket.socket], None]:
     def atende(conexao: socket.socket) -> None:
-        conexao.recv(65536)
+        _le_pedido(conexao)
         conexao.sendall(dados)
 
     return atende

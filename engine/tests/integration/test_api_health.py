@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from youchannel_engine import __version__
 from youchannel_engine.core.config import Settings
 from youchannel_engine.main import create_app
 
@@ -18,7 +19,7 @@ def test_rp06_health_ok(client: TestClient) -> None:
     response = client.get("/api/v1/health", headers={"Authorization": f"Bearer {TOKEN}"})
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "version": "0.1.0"}
+    assert response.json() == {"status": "ok", "version": __version__}
     assert response.headers["content-type"].startswith("application/json")
 
 

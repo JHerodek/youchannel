@@ -269,7 +269,7 @@ Documentos escolhidos em 2026-12-21 (ver "Decisões tomadas"), em português do 
 ### 11.2 Fase de implementação em produção (`executor: implantar`)
 - [~] FP-T01 — Prontidão: secrets do workflow, `latest.yml`, backup do SQLite antes de migrar, health check, smoke test do instalador, logs. Depende de: todas as FD. Aceite: checklist do passo 2 do `/implantar` verde. Condições registradas em 2026-12-23: (a) validar a licença: a `av` leva libx264 e libx265 (GPL) para dentro do processo do motor e o repositório não tem LICENSE; (b) rever `pillow` 13.0.0 (CVE-2026-137940), sem versão corrigida no `pip-audit` desta data; (c) atualizar a EF (linha "Sem homologação") por `/especificar mudanca`, porque vale o canal de teste. (d) reunir os textos integrais de licença no instalador, conferir a licença do modelo BlazeFace e submeter `docs/manual/PRIVACIDADE.md` à revisão jurídica. — entregue (PR #365): (a) GPL-3.0-or-later; (b) sem correção do `pillow`, o motor não o importa nem chama `ImageMath`; (c) EF 1.7; (d) textos de licença no instalador, BlazeFace Apache-2.0, privacidade segue rascunho sem bloquear
 - [x] FP-T02 — Integração na `main` dos PRs que ficaram com merge pendente (`- [~]`), na ordem do plano. Depende de: FP-T01. Aceite: todas as tarefas anteriores `- [x]`. — concluída (PRs #355 a #364, merge em 2026-12-23)
-- [ ] FP-T03 — Fechar a versão (versão + CHANGELOG). Depende de: FP-T02. Aceite: CI Windows verde na `main`.
+- [~] FP-T03 — Fechar a versão (versão + CHANGELOG). Depende de: FP-T02. Aceite: CI Windows verde na `main`. — entregue (PR #366): `1.0.0-beta.1` para o canal de teste; a `1.0.0` sai depois do beta
 - [ ] FP-T04 — Confirmação do usuário e publicação (tag → `release.yml`). Depende de: FP-T03. Aceite: release `vX.Y.Z` pública com `.exe` e `latest.yml`.
 - [ ] FP-T05 — Verificação em produção, janela de observação e retrospectiva. Depende de: FP-T04. Aceite: smoke do instalador publicado e health check OK, observação concluída e retrospectiva registradas em `docs/IMPLANTACAO.md`.
 
@@ -474,6 +474,8 @@ Documentos escolhidos em 2026-12-21 (ver "Decisões tomadas"), em português do 
 | 2026-12-23 | FP-T01 | Revisão jurídica de `PRIVACIDADE.md` | Não bloquear a release (escolha do usuário); o documento continua marcado como rascunho e o risco vai para o registro de implantação |
 | 2026-12-23 | FP-T01 | Branches da fase | `chore/FP-T0N-*`, uma por tarefa, com PR e CI verde (Recomendado, escolha do usuário) |
 | 2026-12-23 | FP-T01 | EF "Sem homologação" | Corrigir só essa linha, versão 1.7 (Recomendado, escolha do usuário) |
+| 2026-12-23 | FP-T03 | IDs OAuth do beta | Tela Configurações com os quatro IDs, guardados no motor; o valor do build vira padrão e a tela sobrescreve (escolha do usuário) |
+| 2026-12-24 | FP-T03 | Checagem dos IDs no release | Removida: o build do release só avisa quando os IDs faltam; cada instalação digita os seus (escolha do usuário). Muda R15-09 e RN-15 da EF: pendente `/especificar mudanca` |
 
 ### Bloqueios
 Regida por `.claude/rules/plan-status.md` (seção "Bloqueios"). Uma linha por tarefa bloqueada; sai só quando a tarefa volta a `- [ ]` ou é concluída, com a resolução em "Decisões tomadas".
