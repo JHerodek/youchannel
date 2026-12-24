@@ -66,12 +66,12 @@ jobs:
         run: make build
         shell: bash
         env:
-          # IDs públicos embutidos no app (R15-09); nenhum segredo entra no bundle.
+          # IDs públicos, padrão do instalador (R15-09). Sem eles, o build só avisa: cada instalação
+          # digita os seus na tela Configurações (decisão de 2026-12-24). Nenhum segredo entra no bundle.
           MAIN_VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
           MAIN_VITE_META_APP_ID: ${{ vars.META_APP_ID }}
           MAIN_VITE_TIKTOK_CLIENT_KEY: ${{ vars.TIKTOK_CLIENT_KEY }}
           MAIN_VITE_OAUTH_CALLBACK_URL: ${{ vars.OAUTH_CALLBACK_URL }}
-          YOUCHANNEL_REQUIRE_OAUTH_IDS: '1'
 
       - name: Reunir os textos de licença
         run: uv run --project engine python scripts/collect-licenses.py

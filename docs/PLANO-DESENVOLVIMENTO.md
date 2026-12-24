@@ -474,6 +474,8 @@ Documentos escolhidos em 2026-12-21 (ver "Decisões tomadas"), em português do 
 | 2026-12-23 | FP-T01 | Revisão jurídica de `PRIVACIDADE.md` | Não bloquear a release (escolha do usuário); o documento continua marcado como rascunho e o risco vai para o registro de implantação |
 | 2026-12-23 | FP-T01 | Branches da fase | `chore/FP-T0N-*`, uma por tarefa, com PR e CI verde (Recomendado, escolha do usuário) |
 | 2026-12-23 | FP-T01 | EF "Sem homologação" | Corrigir só essa linha, versão 1.7 (Recomendado, escolha do usuário) |
+| 2026-12-23 | FP-T03 | IDs OAuth do beta | Tela Configurações com os quatro IDs, guardados no motor; o valor do build vira padrão e a tela sobrescreve (escolha do usuário) |
+| 2026-12-24 | FP-T03 | Checagem dos IDs no release | Removida: o build do release só avisa quando os IDs faltam; cada instalação digita os seus (escolha do usuário). Muda R15-09 e RN-15 da EF: pendente `/especificar mudanca` |
 
 ### Bloqueios
 Regida por `.claude/rules/plan-status.md` (seção "Bloqueios"). Uma linha por tarefa bloqueada; sai só quando a tarefa volta a `- [ ]` ou é concluída, com a resolução em "Decisões tomadas".
